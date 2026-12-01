@@ -219,7 +219,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         Alert.alert(
           'Notice',
           err?.response?.data?.error?.message ||
-            'Could not complete routine. Please check your network connection.'
+          'Could not complete routine. Please check your network connection.'
         );
       } finally {
         setSubmittingId(null);
@@ -229,32 +229,56 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   );
 
   // ─── "Ask for Help" Action ──────────────────────────────────────────────────
-  const handleAskForHelp = useCallback((occurrence: RoutineOccurrence) => {
-    setHelpOccurrence({
-      id: occurrence.id,
-      title: occurrence.title,
-      scheduled_time: occurrence.scheduled_time,
-      instructions_md: occurrence.instructions_md || occurrence.description,
-      description: occurrence.description,
-      photo_url: occurrence.photo_url,
-    });
-  }, []);
+  const handleViewInstructions = useCallback(
+    (occurrence: RoutineOccurrence) => {
+      setHelpOccurrence({
+        id: occurrence.id,
+        patientId: occurrence.patient_id,
+        title: occurrence.title,
+        scheduled_time: occurrence.scheduled_time,
+        instructions_md:
+          occurrence.instructions_md ||
+          occurrence.description,
+
+        instructions:
+          occurrence.instructions ?? null,
+
+        notes:
+          occurrence.notes ?? null,
+
+        description: occurrence.description,
+        photo_url: occurrence.photo_url,
+      });
+    },
+    [],
+  );
 
   // ─── Schedule Item Click ────────────────────────────────────────────────────
   const handleScheduleItemPress = useCallback(
     (item: ScheduleItemData) => {
-      const occ = item.rawItem as RoutineOccurrence;
+      const occ =
+        item.rawItem as RoutineOccurrence;
+
       if (item.type === 'ROUTINE') {
-        handleAskForHelp(occ);
+        handleViewInstructions(occ);
       } else if (item.type === 'ACTIVITY') {
-        if (occ.instructions_md || occ.description) {
-          handleAskForHelp(occ);
+        if (
+          occ.instructions_md ||
+          occ.description ||
+          occ.instructions?.length ||
+          occ.notes ||
+          occ.photo_url
+        ) {
+          handleViewInstructions(occ);
         } else {
-          navigation.navigate('PatientTabs', { screen: 'ActivitiesTab' } as any);
+          navigation.navigate(
+            'PatientTabs',
+            { screen: 'ActivitiesTab' } as any,
+          );
         }
       }
     },
-    [handleAskForHelp, navigation]
+    [handleViewInstructions, navigation],
   );
 
   // ─── Manage Routine Press (Self-Managed Patient) ─────────────────────────────
@@ -436,7 +460,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         <CurrentRoutineCard
           occurrence={currentOccurrence}
           onComplete={handleRoutineComplete}
-          onAskForHelp={handleAskForHelp}
+          onAskForHelp={handleViewInstructions}
           isSubmitting={submittingId !== null}
         />
 

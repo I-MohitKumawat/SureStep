@@ -17,9 +17,41 @@ export const clearFirebaseTokenResolver = () => {
   _getFirebaseToken = null;
 };
 
+export const getFirebaseToken = async (): Promise<string | null> => {
+  if (!_getFirebaseToken) return null;
+  try {
+    return await _getFirebaseToken();
+  } catch (error) {
+    console.error('[apiClient] Error resolving Firebase token:', error);
+    return null;
+  }
+};
+
+export const API_BASE_URL =
+  (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1').replace(/\/+$/, '');
+
+export function resolveApiResourceUrl(pathOrUrl: string): string {
+  const trimmed = pathOrUrl.trim();
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('file://') ||
+    trimmed.startsWith('content://') ||
+    trimmed.startsWith('ph://')
+  ) {
+    return trimmed;
+  }
+  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  if (normalizedPath.startsWith('/api/v1/')) {
+    const origin = API_BASE_URL.replace(/\/api\/v1$/, '');
+    return `${origin}${normalizedPath}`;
+  }
+  return `${API_BASE_URL}${normalizedPath}`;
+}
+
 // ─── Axios instance ────────────────────────────────────────────────────────────
 const apiClient: AxiosInstance = axios.create({
-  baseURL: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1',
+  baseURL: API_BASE_URL,
   timeout: 45_000,
   headers: { 'Content-Type': 'application/json' },
 });

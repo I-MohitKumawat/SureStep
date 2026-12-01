@@ -1,7 +1,10 @@
-import React from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '../../../theme/ThemeContext';
+import type { RoutineInstruction } from '../../../services/routineService';
+import { parseRoutineContent } from '../../../utils/routineUtils';
+import { AuthorizedRoutineImage } from '../../routines/AuthorizedRoutineImage';
 
 export interface RoutineOccurrence {
   id: string;
@@ -13,6 +16,8 @@ export interface RoutineOccurrence {
   title: string;
   category: string;
   description?: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   photo_url?: string | null;
   instructions_md?: string | null;
   completed_by?: string | null;
@@ -62,6 +67,17 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
   const { mode } = useTheme();
   const [imageError, setImageError] = React.useState(false);
 
+  // Extract visual instruction preview & photo via shared parser
+  const parsedContent = occurrence ? parseRoutineContent(occurrence) : null;
+  const previewText = parsedContent?.steps[0]?.title || '';
+  const photoUrl = occurrence
+    ? occurrence.photo_url || parsedContent?.steps.find((s) => s.photoUri)?.photoUri || null
+    : null;
+
+  useEffect(() => {
+    setImageError(false);
+  }, [photoUrl]);
+
   if (!occurrence) {
     return (
       <View className="rounded-[28px] p-6 my-2 border border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]">
@@ -95,34 +111,19 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
       ? 'Morning'
       : occurrence.category.charAt(0) + occurrence.category.slice(1).toLowerCase();
 
-  // Extract visual instruction preview & photo from routine configuration
-  let previewText = occurrence.description || '';
-  let photoUrl = occurrence.photo_url || null;
-
-  // Check if instructions_md or description has JSON steps
-  const rawInstructions = occurrence.instructions_md || occurrence.description;
-  if (rawInstructions && rawInstructions.trim().startsWith('[')) {
-    try {
-      const parsed = JSON.parse(rawInstructions);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        if (!previewText && parsed[0].text) {
-          previewText = parsed[0].text;
-        }
-        if (!photoUrl && parsed[0].photo_url) {
-          photoUrl = parsed[0].photo_url;
-        }
-      }
-    } catch {
-      // Keep plain text fallback
-    }
-  }
-
   const isCompleted = occurrence.status === 'COMPLETED';
   const isDark = mode === 'dark';
 
   return (
     <View
-      className="rounded-[28px] p-5 my-2 border shadow-sm border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]"
+      className="rounded-[28px] p-5 my-2 border border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]"
+      style={{
+        shadowColor: '#000',
+        shadowOpacity: isDark ? 0 : 0.05,
+        shadowOffset: { width: 0, height: 1 },
+        shadowRadius: 2,
+        elevation: isDark ? 0 : 1,
+      }}
     >
       {/* Top Details & Optional Photo */}
       <View className="flex-row items-start justify-between">
@@ -169,11 +170,13 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
         {/* Routine Image Thumbnail (rendered if configured and loaded) */}
         {!!photoUrl && !imageError && (
           <View className="w-28 h-28 rounded-2xl overflow-hidden border border-[#E5E0D8] dark:border-[#2C3835] bg-[#FAF8F5] dark:bg-[#121816]">
-            <Image
-              source={{ uri: photoUrl }}
-              style={{ width: '100%', height: '100%' }}
+            <AuthorizedRoutineImage
+              uri={photoUrl}
+              className="w-full h-full"
               resizeMode="cover"
-              onError={() => setImageError(true)}
+              hideOnError
+              accessibilityLabel={`${occurrence.title} reference image`}
+              onImageError={() => setImageError(true)}
             />
           </View>
         )}
@@ -187,11 +190,16 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
           disabled={isCompleted || isSubmitting}
           accessibilityRole="button"
           accessibilityLabel="I've done this"
-          className="flex-[1.5] flex-row items-center justify-center py-3.5 px-4 rounded-2xl shadow-sm"
+          className="flex-[1.5] flex-row items-center justify-center py-3.5 px-4 rounded-2xl"
           style={({ pressed }) => [
             {
               backgroundColor: isCompleted ? '#065F46' : '#0E7A67',
               opacity: isCompleted ? 0.9 : pressed ? 0.85 : 1,
+              shadowColor: '#000',
+              shadowOpacity: 0.05,
+              shadowOffset: { width: 0, height: 1 },
+              shadowRadius: 2,
+              elevation: 1,
             },
           ]}
         >

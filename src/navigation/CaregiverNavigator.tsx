@@ -16,6 +16,7 @@ import { CaregiverAssessmentScreen }      from '../screens/caregiver/CaregiverAs
 import { CaregiverPatientMapScreen }      from '../screens/caregiver/CaregiverPatientMapScreen';
 import { CaregiverPatientLocationEditScreen } from '../screens/caregiver/CaregiverPatientLocationEditScreen';
 import { SharedPatientRoutinesScreen }    from '../screens/shared/SharedPatientRoutinesScreen';
+import { CaregiverRoutineEditorScreen }   from '../screens/caregiver/CaregiverRoutineEditorScreen';
 import { CaregiverPatientAlertsScreen }   from '../screens/caregiver/CaregiverPatientAlertsScreen';
 import { CaregiverAssessmentViewScreen }  from '../screens/caregiver/CaregiverAssessmentViewScreen';
 import { CaregiverAlertFeedScreen }       from '../screens/caregiver/CaregiverAlertFeedScreen';
@@ -43,6 +44,7 @@ const CaregiverStack: React.FC = () => (
     <Stack.Screen name="CaregiverPatientMapScreen"      component={CaregiverPatientMapScreen} />
     <Stack.Screen name="CaregiverPatientLocationEditScreen" component={CaregiverPatientLocationEditScreen} />
     <Stack.Screen name="CaregiverPatientRoutinesScreen" component={SharedPatientRoutinesScreen} />
+    <Stack.Screen name="CaregiverRoutineEditorScreen" component={CaregiverRoutineEditorScreen as any} />
     <Stack.Screen name="CaregiverPatientAlertsScreen"   component={CaregiverPatientAlertsScreen} />
     <Stack.Screen name="CaregiverAlertFeedScreen"       component={CaregiverAlertFeedScreen} />
     <Stack.Screen name="CaregiverProfileEditScreen"     component={CaregiverProfileEditScreen} />

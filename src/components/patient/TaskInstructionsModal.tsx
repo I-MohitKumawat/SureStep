@@ -1,15 +1,22 @@
 import React from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
+import type { RoutineInstruction } from '../../services/routineService';
+import { parseRoutineContent } from '../../utils/routineUtils';
+import { AuthorizedRoutineImage } from '../routines/AuthorizedRoutineImage';
 
 export interface TaskInstructionData {
   id?: string;
+  patientId?: string;
+  patient_id?: string;
   title: string;
   time?: string;
   scheduled_time?: string;
   instructionsMd?: string | null;
   instructions_md?: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   description?: string | null;
   photo_url?: string | null;
 }
@@ -28,40 +35,17 @@ export const TaskInstructionsModal: React.FC<Props> = ({
   const { mode } = useTheme();
   if (!task) return null;
 
-  const rawInstructions =
-    task.instructionsMd ||
-    task.instructions_md ||
-    task.description ||
-    '';
-
   const timeDisplay = task.time || task.scheduled_time || '';
 
-  const renderSteps = (instructions: string) => {
-    if (!instructions || !instructions.trim()) {
-      return (
-        <View className="py-6 items-center justify-center">
-          <Text
-            className="text-sm font-medium text-center"
-            style={{ color: mode === 'dark' ? '#9EABA7' : '#52605D' }}
-          >
-            No step-by-step instructions configured.
-          </Text>
-        </View>
-      );
-    }
+  const parsedContent = parseRoutineContent(task);
+  const steps = parsedContent.steps.map((s) => ({
+    text: s.title,
+    description: s.description,
+    photo_url: s.photoUri || task.photo_url || undefined,
+  }));
 
-    let steps: Array<{ text: string; photo_url?: string }> = [];
-    try {
-      if (instructions.trim().startsWith('[')) {
-        steps = JSON.parse(instructions);
-      } else {
-        steps = [{ text: instructions }];
-      }
-    } catch {
-      steps = [{ text: instructions }];
-    }
-
-    if (steps.length === 0 || (steps.length === 1 && !steps[0].text && !steps[0].photo_url)) {
+  const renderSteps = () => {
+    if (steps.length === 0) {
       return (
         <View className="py-6 items-center justify-center">
           <Text
@@ -93,11 +77,20 @@ export const TaskInstructionsModal: React.FC<Props> = ({
                   {step.text}
                 </Text>
               )}
+              {!!step.description && (
+                <Text
+                  className="text-xs leading-4 mt-1"
+                  style={{ color: mode === 'dark' ? '#9EABA7' : '#52605D' }}
+                >
+                  {step.description}
+                </Text>
+              )}
               {!!step.photo_url && (
-                <Image
-                  source={{ uri: step.photo_url }}
+                <AuthorizedRoutineImage
+                  uri={step.photo_url}
                   className="w-full h-40 rounded-xl mt-2"
                   resizeMode="cover"
+                  accessibilityLabel={step.text || `${task.title} step ${idx + 1}`}
                 />
               )}
             </View>
@@ -166,7 +159,23 @@ export const TaskInstructionsModal: React.FC<Props> = ({
             >
               STEPS
             </Text>
-            {renderSteps(rawInstructions)}
+            {renderSteps()}
+            {!!parsedContent.notes && (
+              <View className="mt-4 p-3 rounded-2xl border border-[#E5E0D8] dark:border-[#2C3835] bg-[#FAF8F5] dark:bg-[#121816]">
+                <Text
+                  className="text-xs font-bold tracking-wider uppercase mb-1"
+                  style={{ color: mode === 'dark' ? '#9EABA7' : '#52605D' }}
+                >
+                  Care Notes
+                </Text>
+                <Text
+                  className="text-sm leading-5"
+                  style={{ color: mode === 'dark' ? '#F5F7F6' : '#161E1C' }}
+                >
+                  {parsedContent.notes}
+                </Text>
+              </View>
+            )}
           </ScrollView>
 
           {/* Got it CTA */}

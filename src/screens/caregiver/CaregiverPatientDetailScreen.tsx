@@ -40,6 +40,7 @@ import { styles, rSumStyles } from '../../components/caregiver/dashboard/dashboa
 import { DashboardHomeTab }    from '../../components/caregiver/dashboard/DashboardHomeTab';
 import { DashboardAlertsTab }  from '../../components/caregiver/dashboard/DashboardAlertsTab';
 import { DashboardManageTab }  from '../../components/caregiver/dashboard/DashboardManageTab';
+import { TaskInstructionsModal, type TaskInstructionData } from '../../components/patient/TaskInstructionsModal';
 import { F } from '../../theme/fonts';
 import { C } from '../../theme/colors';
 import { getPatientProfile } from '../../services/userService';
@@ -47,8 +48,10 @@ import { getLanguageDisplayName } from '../../constants/languages';
 import { useAuth } from '../../context/AuthContext';
 import { usePatientTracking } from '../../context/PatientTrackingContext';
 import { useAlerts } from '../../context/AlertContext';
+import { useRoutinePermissions } from '../../hooks/useRoutinePermissions';
 import { fetchRoutineDefinitions } from '../../services/routineService';
 import { getCarePlan } from '../../services/carePlanService';
+import { getSocket } from '../../services/socketClient';
 import {
   resolveCircleIdForPatient,
   listCircleCaregivers,
@@ -57,6 +60,7 @@ import {
   type CaregiverRelationship,
 } from '../../services/careCircleService';
 import { getCategoryIcon } from '../../components/shared/RoutineCapsule';
+import { parseRoutineContent } from '../../utils/routineUtils';
 import { Feather, Ionicons } from '@expo/vector-icons';
 
 type CaregiverDepartureReason =
@@ -125,6 +129,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   // ── Routines & Care Plan states ──────────────────────────────────────────
   const [templatesList, setTemplatesList] = useState<any[]>([]);
   const [routinesLoading, setRoutinesLoading] = useState(true);
+  const [viewingOverviewTask, setViewingOverviewTask] = useState<TaskInstructionData | null>(null);
   const [relStatus, setRelStatus] = useState<string | null>(null);
   const [carePlan, setCarePlan] = useState<any | null>(null);
   const [familyCount, setFamilyCount] = useState(0);
@@ -137,6 +142,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   const [submittingNotice, setSubmittingNotice] = useState(false);
 
   const { user } = useAuth();
+  const routinePermissions = useRoutinePermissions(patientId);
 
   const loadRelationshipAndCarePlan = useCallback(async () => {
     try {
@@ -198,15 +204,32 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
     }
   };
 
-  // Load templates only — templates change rarely (user-triggered), no need to poll
+  // Load templates only — templates change rarely (user-triggered or socket), no need to poll
   const loadTemplates = useCallback(async () => {
     try {
-      const definitions = await fetchRoutineDefinitions(patientId);
+      const definitions = await fetchRoutineDefinitions(patientId, true);
       setTemplatesList(definitions);
     } catch (err) {
       console.warn('Failed to load routines:', err);
     }
   }, [patientId]);
+
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket || !patientId) return;
+    socket.emit('join:patient', patientId);
+    const onDefChanged = (payload: any) => {
+      const targetId = payload?.patientId ?? payload?.patient_id;
+      if (targetId && targetId !== patientId) return;
+      void loadTemplates();
+    };
+    socket.on('routine:definition:updated', onDefChanged);
+    socket.on('routine:update', onDefChanged);
+    return () => {
+      socket.off('routine:definition:updated', onDefChanged);
+      socket.off('routine:update', onDefChanged);
+    };
+  }, [loadTemplates, patientId]);
 
   // Load tasks for context (used by manageTasks) — called once on focus
   // We don't poll this because the patient's optimistic state would get clobbered.
@@ -374,13 +397,14 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
         }
       }
 
+      const firstStepPreview = parseRoutineContent(t).steps[0]?.title || '';
       return {
         key: t.id,
         category: t.category,
         iconName: t.iconName,
         emoji: t.icon,
         title: t.title,
-        meta: t.description ? `${t.time} · ${t.description}` : t.time,
+        meta: firstStepPreview ? `${t.time} · ${firstStepPreview}` : t.time,
         done: t.status === 'done',
         status: derivedStatus,
         scheduledTime: t.scheduledTimestamp ? new Date(t.scheduledTimestamp).getTime() : 0,
@@ -465,6 +489,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
             templates={templatesList}
             loading={routinesLoading || tasksLoading}
             onRefresh={loadRoutines}
+            permissions={routinePermissions}
           />
         ) : (
           <DashboardHomeTab
@@ -557,15 +582,41 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                       <Text style={[rSumStyles.sectionTitle, { color: section.textColor }]}>{section.label} ({filtered.length})</Text>
                     </View>
                     {filtered.map(t => (
-                      <View key={t.id} style={[rSumStyles.taskRow, { backgroundColor: section.bg, borderColor: section.border }]}>
+                      <Pressable
+                        key={t.id}
+                        onPress={() => {
+                          setShowRoutineSummary(false);
+                          setViewingOverviewTask({
+                            id: t.id,
+                            patientId: t.patientId,
+                            title: t.title,
+                            time: t.time,
+                            instructions: t.instructions ?? null,
+                            notes: t.notes ?? null,
+                            description: t.description ?? null,
+                            instructionsMd: t.instructionsMd ?? null,
+                          });
+                        }}
+                        style={({ pressed }) => [
+                          rSumStyles.taskRow,
+                          { backgroundColor: section.bg, borderColor: section.border },
+                          pressed && { opacity: 0.78 },
+                        ]}
+                      >
                         <View style={{ marginRight: 10, width: 24, alignItems: 'center', justifyContent: 'center' }}>
                           <Feather name={getCategoryIcon(t.category) as any} size={18} color={section.textColor} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <Text style={[rSumStyles.taskTitle, { color: section.textColor }]}>{t.title}</Text>
-                          <Text style={rSumStyles.taskMeta}>{t.time}{t.description ? ` · ${t.description}` : ''}</Text>
+                          <Text style={rSumStyles.taskMeta}>
+                            {t.time}
+                            {parseRoutineContent(t).steps[0]?.title
+                              ? ` · ${parseRoutineContent(t).steps[0]!.title}`
+                              : ''}
+                          </Text>
                         </View>
-                      </View>
+                        <Feather name="chevron-right" size={16} color={section.textColor} />
+                      </Pressable>
                     ))}
                   </View>
                 );
@@ -579,6 +630,11 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
       </Modal>
 
       {/* Patient Profile Modal */}
+      <TaskInstructionsModal
+        visible={Boolean(viewingOverviewTask)}
+        task={viewingOverviewTask}
+        onClose={() => setViewingOverviewTask(null)}
+      />
       <Modal visible={showPatientProfile} transparent animationType="slide" onRequestClose={() => setShowPatientProfile(false)}>
         <Pressable style={styles.profileModalOverlay} onPress={() => setShowPatientProfile(false)}>
           <Pressable style={styles.profileModalSheet} onPress={e => e.stopPropagation()}>

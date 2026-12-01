@@ -17,6 +17,15 @@ export interface CareCircle {
 
 export type SafeZone = SafeZoneItem;
 
+export const MANAGE_ROUTINES_PERMISSION = 'Manage Routines' as const;
+
+export interface CirclePermissionRecord {
+  id?: string;
+  permission_name: string;
+  patient_id?: string | null;
+  granted_at?: string;
+}
+
 export interface CircleMember {
   id: string;
   user_id: string;
@@ -28,6 +37,8 @@ export interface CircleMember {
   is_owner: boolean;
   joined_at: string;
   permissions?: string[];
+  routine_patient_ids?: string[];
+  permission_records?: CirclePermissionRecord[];
 }
 
 export interface CirclePatient {
@@ -206,6 +217,8 @@ export async function listCircleMembers(circleId: string): Promise<CircleMember[
       permissions: Array.isArray(m.permissions)
         ? m.permissions.map((p: any) => (typeof p === 'string' ? p : p.permission_name))
         : [],
+      routine_patient_ids: Array.isArray(m.routine_patient_ids) ? m.routine_patient_ids : [],
+      permission_records: Array.isArray(m.permission_records) ? m.permission_records : [],
     }));
   } catch (err) {
     console.warn('[careCircleService] listCircleMembers error:', err);
@@ -281,30 +294,45 @@ export async function removeCircleMember(circleId: string, memberId: string): Pr
 export async function grantMemberPermission(
   circleId: string,
   memberId: string,
-  permissionName: string
+  permissionName: string,
+  patientId?: string | null
 ): Promise<void> {
-  await apiClient.post(`/care-circles/${circleId}/members/${memberId}/permissions`, { permissionName });
+  await apiClient.post(`/care-circles/${circleId}/members/${memberId}/permissions`, {
+    permissionName,
+    ...(patientId ? { patientId } : {}),
+  });
 }
 
 export async function revokeMemberPermission(
   circleId: string,
   memberId: string,
-  permissionName: string
+  permissionName: string,
+  patientId?: string | null
 ): Promise<void> {
   await apiClient.delete(`/care-circles/${circleId}/members/${memberId}/permissions`, {
-    params: { permissionName },
+    params: {
+      permissionName,
+      ...(patientId ? { patientId } : {}),
+    },
   });
 }
 
 export async function updateMemberPermissions(
   circleId: string,
   memberId: string,
-  permissions: string[]
+  permissions: string[],
+  options?: { routinePatientIds?: string[] | null }
 ): Promise<void> {
+  const payload = {
+    permissions,
+    ...(options?.routinePatientIds !== undefined
+      ? { routinePatientIds: options.routinePatientIds }
+      : {}),
+  };
   try {
-    await apiClient.put(`/care-circles/${circleId}/members/${memberId}/permissions`, { permissions });
+    await apiClient.put(`/care-circles/${circleId}/members/${memberId}/permissions`, payload);
   } catch (err) {
-    await apiClient.patch(`/care-circles/${circleId}/members/${memberId}/permissions`, { permissions });
+    await apiClient.patch(`/care-circles/${circleId}/members/${memberId}/permissions`, payload);
   }
 }
 

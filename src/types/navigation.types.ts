@@ -84,6 +84,7 @@ export type CaregiverStackParams = {
   CaregiverPatientMapScreen:      { patientId: string; patientName?: string };
   CaregiverPatientLocationEditScreen: { patientId: string; patientName?: string };
   CaregiverPatientRoutinesScreen: { patientId: string; patientName: string };
+  CaregiverRoutineEditorScreen:   { patientId: string; patientName?: string; mode: 'create' | 'edit'; routine?: any };
   CaregiverPatientAlertsScreen:   { patientId: string; patientName: string };
   CaregiverAlertFeedScreen:       undefined;
   CaregiverProfileEditScreen:     undefined;

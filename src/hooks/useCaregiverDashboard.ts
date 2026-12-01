@@ -408,6 +408,9 @@ export const useCaregiverDashboard = () => {
     socket.on('alert:resolved', refreshPatientData);
     socket.on('geofences:change', refreshPatientData);
     socket.on('task:change', refreshPatientData);
+    socket.on('routine:occurrence:updated', refreshPatientData);
+    socket.on('routine:definition:updated', refreshPatientData);
+    socket.on('routine:update', refreshPatientData);
     socket.on('relationship:change', refreshRelationships);
     socket.on('circle:member_removed', refreshRelationships);
     socket.on('circle:member_left', refreshRelationships);
@@ -431,6 +434,9 @@ export const useCaregiverDashboard = () => {
       socket.off('alert:resolved', refreshPatientData);
       socket.off('geofences:change', refreshPatientData);
       socket.off('task:change', refreshPatientData);
+      socket.off('routine:occurrence:updated', refreshPatientData);
+      socket.off('routine:definition:updated', refreshPatientData);
+      socket.off('routine:update', refreshPatientData);
       socket.off('relationship:change', refreshRelationships);
       socket.off('circle:member_removed', refreshRelationships);
       socket.off('circle:member_left', refreshRelationships);

@@ -11,6 +11,7 @@
  * There is no Skip, Missed, Snoozed, or "unsure" state. The only care
  * participation mutation is signing off a scheduled/ongoing occurrence.
  */
+import { Platform } from 'react-native';
 import apiClient from './apiClient';
 
 export type RoutineCategory =
@@ -29,12 +30,29 @@ export interface RoutineSchedulePattern {
   times?: string[];
 }
 
+export interface RoutineInstruction {
+  id: string;
+  title: string;
+  description?: string;
+  mediaId?: string | null;
+  photoUrl?: string | null;
+}
+
+export interface UploadedRoutineMedia {
+  mediaId: string;
+  photoUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface RoutineDefinition {
   id: string;
   patient_id: string;
   title: string;
   category: RoutineCategory;
   description: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   schedule_pattern: RoutineSchedulePattern;
   is_active: boolean;
   created_by: string;
@@ -49,6 +67,8 @@ export interface RoutineOccurrence {
   title: string;
   category: RoutineCategory;
   description: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   scheduled_date: string;
   scheduled_time: string;
   status: RoutineStatus;
@@ -65,6 +85,8 @@ export interface CreateRoutineDTO {
   title: string;
   category: RoutineCategory;
   description?: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   schedulePattern: RoutineSchedulePattern;
 }
 
@@ -72,6 +94,8 @@ export interface UpdateRoutineDTO {
   title?: string;
   category?: RoutineCategory;
   description?: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   schedulePattern?: RoutineSchedulePattern;
   isActive?: boolean;
 }
@@ -82,7 +106,9 @@ export async function fetchRoutineDefinitions(
   patientId: string,
   includeInactive = false
 ): Promise<RoutineDefinition[]> {
-  const res = await apiClient.get(`/patients/${patientId}/routines`);
+  const res = await apiClient.get(`/patients/${patientId}/routines`, {
+    params: includeInactive ? { includeInactive: 'true' } : undefined,
+  });
   const routines: RoutineDefinition[] = res.data?.data?.routines ?? res.data?.routines ?? [];
   return includeInactive ? routines : routines.filter((r) => r.is_active !== false);
 }
@@ -119,6 +145,66 @@ export async function deleteRoutineDefinition(
   await apiClient.delete(`/patients/${patientId}/routines/${routineId}`);
 }
 
+export async function uploadRoutineInstructionImage(
+  patientId: string,
+  asset: {
+    uri: string;
+    fileName?: string | null;
+    mimeType?: string | null;
+  },
+  onProgress?: (percent: number) => void,
+): Promise<UploadedRoutineMedia> {
+  const rawName = asset.fileName || asset.uri.split('/').pop()?.split('?')[0] || `step_${Date.now()}.jpg`;
+  const extMatch = /\.(\w+)$/.exec(rawName);
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+  const normalizedExt = ext === 'png' || ext === 'webp' ? ext : 'jpg';
+  const filename = extMatch ? rawName : `step_${Date.now()}.${normalizedExt}`;
+  const mimeType =
+    asset.mimeType && ['image/jpeg', 'image/png', 'image/webp'].includes(asset.mimeType.toLowerCase())
+      ? asset.mimeType.toLowerCase()
+      : normalizedExt === 'png'
+        ? 'image/png'
+        : normalizedExt === 'webp'
+          ? 'image/webp'
+          : 'image/jpeg';
+
+  const formData = new FormData();
+  if (Platform.OS === 'web' && (asset.uri.startsWith('blob:') || asset.uri.startsWith('data:'))) {
+    const resp = await fetch(asset.uri);
+    const blob = await resp.blob();
+    formData.append('photo', blob, filename);
+  } else {
+    formData.append('photo', {
+      uri: asset.uri,
+      name: filename,
+      type: mimeType,
+    } as any);
+  }
+
+  const res = await apiClient.post(`/patients/${patientId}/routines/media`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    timeout: 60_000,
+    onUploadProgress: (evt) => {
+      if (!onProgress) return;
+      if (evt.total && evt.total > 0) {
+        onProgress(Math.min(99, Math.round((evt.loaded / evt.total) * 100)));
+      }
+    },
+  });
+
+  const payload = res.data?.data ?? res.data;
+  if (!payload?.mediaId || !payload?.photoUrl) {
+    throw new Error('Image upload succeeded but did not return a valid media reference.');
+  }
+  onProgress?.(100);
+  return {
+    mediaId: payload.mediaId,
+    photoUrl: payload.photoUrl,
+    mimeType: payload.mimeType || mimeType,
+    sizeBytes: Number(payload.sizeBytes ?? 0),
+  };
+}
+
 // ─── Routine Occurrences & Sign-Off ───────────────────────────────────────────
 
 export async function fetchOccurrences(
@@ -145,7 +231,10 @@ const CATEGORY_ALIASES: Record<string, RoutineCategory> = {
   MEDICATION: 'MEDICATION',
   MEDS: 'MEDICATION',
   MEAL: 'MEAL',
+  MEALS: 'MEAL',
   FOOD: 'MEAL',
+  NUTRITION: 'MEAL',
+  NUTRITION_MEALS: 'MEAL',
   EXERCISE: 'EXERCISE',
   ACTIVITY: 'EXERCISE',
   WALK: 'EXERCISE',
@@ -155,18 +244,20 @@ const CATEGORY_ALIASES: Record<string, RoutineCategory> = {
   THERAPY: 'APPOINTMENT',
 };
 
+/**
+ * Returns the canonical RoutineCategory for recognized values/aliases, or
+ * null when empty or unrecognized (never coerces unknown values silently).
+ */
+export function tryNormalizeRoutineCategory(value?: string | null): RoutineCategory | null {
+  const cleaned = (value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/&/g, ' ')
+    .replace(/\s+/g, '_');
+  if (!cleaned) return null;
+  return CATEGORY_ALIASES[cleaned] ?? null;
+}
+
 export function normalizeRoutineCategory(value?: string | null): RoutineCategory {
-  return CATEGORY_ALIASES[(value || '').toUpperCase()] ?? 'APPOINTMENT';
-}
-
-export function routineTime(definition: Pick<RoutineDefinition, 'schedule_pattern'>): string {
-  return definition.schedule_pattern?.time || definition.schedule_pattern?.times?.[0] || '09:00';
-}
-
-export function routineDays(definition: Pick<RoutineDefinition, 'schedule_pattern'>): number[] {
-  return definition.schedule_pattern?.daysOfWeek ?? [];
-}
-
-export function routineFrequency(definition: Pick<RoutineDefinition, 'schedule_pattern'>): 'DAILY' | 'WEEKLY' {
-  return definition.schedule_pattern?.frequency === 'WEEKLY' ? 'WEEKLY' : 'DAILY';
+  return tryNormalizeRoutineCategory(value) ?? 'APPOINTMENT';
 }

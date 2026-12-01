@@ -21,6 +21,7 @@ import {
   fetchOccurrences,
   signOffOccurrence,
   type RoutineCategory,
+  type RoutineInstruction,
   type RoutineOccurrence,
 } from '../services/routineService';
 import type { TaskCategory, TaskPriority } from '../types/enums';
@@ -44,6 +45,8 @@ export type Task = {
   routineId: string;
   title: string;
   instructionsMd?: string;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   description?: string;
   category: TaskCategory;
   /** Display-only default: canonical routine definitions have no priority. */
@@ -63,13 +66,6 @@ export type Task = {
   updatedAt: string;
 };
 
-export type TaskDraft = {
-  patientId: string;
-  title: string;
-  description?: string;
-  category: RoutineCategory;
-  schedulePattern: { frequency?: string; time?: string; daysOfWeek?: number[]; times?: string[] };
-};
 
 type TaskContextValue = {
   tasks: Task[];
@@ -117,6 +113,8 @@ export function mapOccurrenceToTask(row: RoutineOccurrence): Task {
     routineId: row.routine_id,
     title: row.title ?? '',
     instructionsMd: row.description ?? '',
+    instructions: row.instructions ?? null,
+    notes: row.notes ?? null,
     description: row.description ?? '',
     category,
     priority: 'medium',
@@ -209,6 +207,8 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
 
     socket.on('routine:occurrence:updated', refreshPatient);
     socket.on('routine:occurrence:created', refreshPatient);
+    socket.on('routine:definition:updated', refreshPatient);
+    socket.on('routine:update', refreshPatient);
     socket.on('relationship:change', handleAccessRevoked);
     socket.on('circle:member_removed', handleAccessRevoked);
     socket.on('circle:member_left', handleAccessRevoked);
@@ -217,6 +217,8 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       socket.off('routine:occurrence:updated', refreshPatient);
       socket.off('routine:occurrence:created', refreshPatient);
+      socket.off('routine:definition:updated', refreshPatient);
+      socket.off('routine:update', refreshPatient);
       socket.off('relationship:change', handleAccessRevoked);
       socket.off('circle:member_removed', handleAccessRevoked);
       socket.off('circle:member_left', handleAccessRevoked);

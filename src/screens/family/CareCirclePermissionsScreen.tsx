@@ -27,7 +27,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { FamilyStackParams } from '../../types/navigation.types';
 import {
   listCircleMembers,
+  listCirclePatients,
+  MANAGE_ROUTINES_PERMISSION,
   updateMemberPermissions,
+  type CircleMember,
+  type CirclePatient,
 } from '../../services/careCircleService';
 import { useFamilyContext } from '../../context/FamilyContext';
 import { useAuth } from '../../context/AuthContext';
@@ -63,13 +67,18 @@ const DELEGATABLE_PERMISSIONS: PermissionItem[] = [
     title: 'Delegate Circle Permissions',
     description: 'Allows modifying access permissions for non-owner members of this circle.',
   },
+  {
+    key: MANAGE_ROUTINES_PERMISSION,
+    title: 'Manage routines',
+    description: 'Allows creating, editing, pausing, resuming, and removing routine definitions.',
+  },
 ];
 
 export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation }) => {
   const insets = useSafeAreaInsets();
   const { circleId, memberId, memberName } = route.params;
   const { user } = useAuth();
-  const { isOwner, hasPermission, careCircle } = useFamilyContext();
+  const { isOwner, hasPermission, careCircle, patients: contextPatients } = useFamilyContext();
 
   const actorMember = careCircle.find((m) => m.user_id === user?.id);
   const canManage = isOwner || hasPermission('Manage Member Permissions');
@@ -93,15 +102,27 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [targetMember, setTargetMember] = useState<CircleMember | null>(null);
+  const [circlePatients, setCirclePatients] = useState<CirclePatient[]>(contextPatients);
+  const [routinePatientIds, setRoutinePatientIds] = useState<string[]>([]);
 
   useEffect(() => {
     let active = true;
     const fetchMember = async () => {
       try {
-        const members = await listCircleMembers(circleId);
-        const target = members.find((m) => m.id === memberId);
-        if (active && target) {
-          setPermissions(target.permissions || []);
+        const [members, pts] = await Promise.all([
+          listCircleMembers(circleId),
+          contextPatients.length > 0 ? Promise.resolve(contextPatients) : listCirclePatients(circleId),
+        ]);
+        const target = members.find((m) => m.id === memberId) ?? null;
+        if (active) {
+          setCirclePatients(pts);
+          setTargetMember(target);
+          if (target) {
+            setPermissions(target.permissions || []);
+            const scopedIds = target.routine_patient_ids ?? [];
+            setRoutinePatientIds(scopedIds);
+          }
         }
       } catch (err) {
         console.warn('Failed to load member permissions:', err);
@@ -110,16 +131,57 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
       }
     };
 
-    fetchMember();
+    void fetchMember();
     return () => {
       active = false;
     };
-  }, [circleId, memberId]);
+  }, [circleId, memberId, contextPatients]);
 
   const togglePermission = (permKey: string) => {
-    setPermissions((prev) =>
-      prev.includes(permKey) ? prev.filter((p) => p !== permKey) : [...prev, permKey]
-    );
+    const isCaregiverTarget =
+      targetMember?.role_in_circle === 'CAREGIVER' ||
+      targetMember?.user_global_role === 'CAREGIVER';
+    if (
+      permKey === MANAGE_ROUTINES_PERMISSION &&
+      isCaregiverTarget &&
+      !permissions.includes(MANAGE_ROUTINES_PERMISSION) &&
+      circlePatients.length === 0
+    ) {
+      Alert.alert(
+        'No Patients in Circle',
+        'Add a patient to this Care Circle before granting "Manage routines" to a caregiver.'
+      );
+      return;
+    }
+
+    setPermissions((prev) => {
+      const removing = prev.includes(permKey);
+      if (permKey === MANAGE_ROUTINES_PERMISSION) {
+        if (removing) {
+          setRoutinePatientIds([]);
+        } else if (circlePatients.length === 1) {
+          setRoutinePatientIds([circlePatients[0].id]);
+        } else {
+          // Multi-patient Circle: require explicit patient selection instead of auto-granting all
+          setRoutinePatientIds((current) => current.filter((id) => circlePatients.some((p) => p.id === id)));
+        }
+      }
+      return removing ? prev.filter((p) => p !== permKey) : [...prev, permKey];
+    });
+  };
+
+  const toggleRoutinePatient = (patientId: string) => {
+    setRoutinePatientIds((prev) => {
+      const next = prev.includes(patientId)
+        ? prev.filter((id) => id !== patientId)
+        : [...prev, patientId];
+      if (next.length === 0) {
+        setPermissions((p) => p.filter((k) => k !== MANAGE_ROUTINES_PERMISSION));
+      } else if (!permissions.includes(MANAGE_ROUTINES_PERMISSION)) {
+        setPermissions((p) => [...p, MANAGE_ROUTINES_PERMISSION]);
+      }
+      return next;
+    });
   };
 
   const handleSave = async () => {
@@ -131,9 +193,25 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
       Alert.alert('Not allowed', 'You cannot modify your own permissions.');
       return;
     }
+    const isCaregiverTarget =
+      targetMember?.role_in_circle === 'CAREGIVER' ||
+      targetMember?.user_global_role === 'CAREGIVER';
+    const hasManageRoutines = permissions.includes(MANAGE_ROUTINES_PERMISSION);
+    if (isCaregiverTarget && hasManageRoutines && circlePatients.length > 0 && routinePatientIds.length === 0) {
+      Alert.alert('Select a Patient', 'Choose at least one patient for routine management permission.');
+      return;
+    }
     try {
       setSaving(true);
-      await updateMemberPermissions(circleId, memberId, permissions);
+      const effectiveRoutinePatientIds =
+        hasManageRoutines && isCaregiverTarget && circlePatients.length > 0
+          ? routinePatientIds
+          : hasManageRoutines
+            ? []
+            : [];
+      await updateMemberPermissions(circleId, memberId, permissions, {
+        routinePatientIds: hasManageRoutines ? effectiveRoutinePatientIds : undefined,
+      });
       Alert.alert('Permissions Updated', `Permissions for ${memberName} have been updated.`);
       navigation.goBack();
     } catch (err: any) {
@@ -200,18 +278,48 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
               const isEnabled = permissions.includes(item.key);
               const editable = canToggle(item.key);
               return (
-                <View key={item.key} style={[styles.permItem, !editable && { opacity: 0.55 }]}>
-                  <View style={styles.permTextWrap}>
-                    <Text style={styles.permTitle}>{item.title}</Text>
-                    <Text style={styles.permDesc}>{item.description}</Text>
+                <View key={item.key}>
+                  <View style={[styles.permItem, !editable && { opacity: 0.55 }]}>
+                    <View style={styles.permTextWrap}>
+                      <Text style={styles.permTitle}>{item.title}</Text>
+                      <Text style={styles.permDesc}>{item.description}</Text>
+                    </View>
+                    <Switch
+                      value={isEnabled}
+                      onValueChange={() => togglePermission(item.key)}
+                      disabled={!editable}
+                      trackColor={{ false: '#E5E0D8', true: '#0E7A67' }}
+                      thumbColor="#FFFFFF"
+                    />
                   </View>
-                  <Switch
-                    value={isEnabled}
-                    onValueChange={() => togglePermission(item.key)}
-                    disabled={!editable}
-                    trackColor={{ false: '#E5E0D8', true: '#0E7A67' }}
-                    thumbColor="#FFFFFF"
-                  />
+                  {item.key === MANAGE_ROUTINES_PERMISSION &&
+                    isEnabled &&
+                    (targetMember?.role_in_circle === 'CAREGIVER' || targetMember?.user_global_role === 'CAREGIVER') &&
+                    circlePatients.length >= 1 && (
+                      <View style={{ paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#FAF8F5' }}>
+                        <Text style={[styles.permDesc, { marginBottom: 8, fontFamily: F.semiBold }]}>
+                          Applies to patient(s):
+                        </Text>
+                        {circlePatients.map((pt) => {
+                          const checked = routinePatientIds.includes(pt.id);
+                          return (
+                            <View
+                              key={pt.id}
+                              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 6 }}
+                            >
+                              <Text style={styles.permTitle}>{pt.name}</Text>
+                              <Switch
+                                value={checked}
+                                onValueChange={() => toggleRoutinePatient(pt.id)}
+                                disabled={!editable}
+                                trackColor={{ false: '#E5E0D8', true: '#0E7A67' }}
+                                thumbColor="#FFFFFF"
+                              />
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
                 </View>
               );
             })}
