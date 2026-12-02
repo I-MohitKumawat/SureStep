@@ -1,8 +1,9 @@
 /**
  * SureStep — src/theme/fonts.ts
  * Inter font loader. Called once in AppShell via useInterFonts().
- * Migrated from: app/theme/fonts.ts (unchanged)
+ * Migrated from: app/theme/fonts.ts
  */
+import { useEffect } from 'react';
 import {
   useFonts,
   Inter_400Regular,
@@ -20,16 +21,27 @@ export {
   Inter_800ExtraBold,
 };
 
-/** Returns true once all Inter variants are loaded. Call once in AppShell. */
+/**
+ * Returns true once all Inter variants are loaded (or if font loading fails
+ * after logging, so AppShell never remains permanently blocked on splash).
+ * Call once in AppShell.
+ */
 export function useInterFonts(): boolean {
-  const [loaded] = useFonts({
+  const [loaded, error] = useFonts({
     Inter_400Regular,
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
     Inter_800ExtraBold,
   });
-  return loaded;
+
+  useEffect(() => {
+    if (error) {
+      console.warn('[fonts] Failed to load Inter font family:', error);
+    }
+  }, [error]);
+
+  return loaded || Boolean(error);
 }
 
 /** Convenience font-family strings — import F wherever fontFamily is needed. */

@@ -1,0 +1,630 @@
+/**
+ * SureStep — src/utils/routineUtils.ts
+ *
+ * Role-consistent parsing, formatting, strict validation, and schedule
+ * normalization helpers shared across the universal routine module.
+ */
+import {
+  CATEGORY_THEME_MAP,
+  DAYS_SHORT,
+  DEFAULT_ROUTINE_TIME,
+  ROUTINE_CATEGORY_OPTIONS,
+  STRICT_TIME_RE,
+  WEEKEND_INDICES,
+  WEEKDAY_INDICES,
+} from '../constants/routines';
+import {
+  tryNormalizeRoutineCategory,
+  type RoutineCategory,
+  type RoutineDefinition,
+  type RoutineInstruction,
+  type RoutineOccurrence,
+} from '../services/routineService';
+import type {
+  RoutineEditorValidationResult,
+  RoutineFormState,
+  RoutineRecurrencePreset,
+  RoutineStepDraft,
+  SerializedRoutinePayload,
+} from '../types/routineForm.types';
+
+let stepSeed = 0;
+
+export function createStepDraft(
+  title = '',
+  description = '',
+  photoUri: string | null = null,
+  existingId?: string,
+  mediaId: string | null = null,
+): RoutineStepDraft {
+  stepSeed += 1;
+  return {
+    id: existingId || `step_${Date.now()}_${stepSeed}`,
+    title,
+    description,
+    mediaId,
+    photoUri,
+    localPreviewUri: null,
+    uploadStatus: mediaId || photoUri ? 'uploaded' : 'idle',
+    uploadProgress: mediaId || photoUri ? 100 : 0,
+    uploadError: null,
+    pendingAsset: null,
+  };
+}
+
+/**
+ * Strictly validates 24-hour HH:MM input (00:00–23:59).
+ * Returns canonical zero-padded HH:MM or null if invalid.
+ */
+export function parseStrictHHMM(value: string | undefined | null): string | null {
+  const trimmed = (value ?? '').trim();
+  const match = trimmed.match(STRICT_TIME_RE);
+  if (!match) return null;
+  const hh = Number(match[1]);
+  const mm = Number(match[2]);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+    return null;
+  }
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+}
+
+export function formatTimeDisplay(time24?: string | null): string {
+  if (!time24) return '—';
+  const match = String(time24).trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return String(time24);
+  const hh = Number(match[1]);
+  const mm = match[2];
+  if (Number.isNaN(hh) || hh < 0 || hh > 23) return String(time24);
+  const suffix = hh >= 12 ? 'PM' : 'AM';
+  const h12 = hh % 12 || 12;
+  return `${h12}:${mm} ${suffix}`;
+}
+
+export function hhmmToDate(hhmm: string): Date {
+  const valid = parseStrictHHMM(hhmm) ?? DEFAULT_ROUTINE_TIME;
+  const [hStr, mStr] = valid.split(':');
+  const d = new Date();
+  d.setHours(Number(hStr), Number(mStr), 0, 0);
+  return d;
+}
+
+export function dateToHHMM(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+export function arraysEqualSorted(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  const sa = [...a].sort((x, y) => x - y);
+  const sb = [...b].sort((x, y) => x - y);
+  return sa.every((v, idx) => v === sb[idx]);
+}
+
+export function inferRecurrencePreset(
+  frequency: 'DAILY' | 'WEEKLY',
+  days: number[],
+): RoutineRecurrencePreset {
+  if (frequency === 'DAILY' || days.length === 0 || days.length === 7) return 'DAILY';
+  if (arraysEqualSorted(days, WEEKDAY_INDICES)) return 'WEEKDAYS';
+  if (arraysEqualSorted(days, WEEKEND_INDICES)) return 'WEEKENDS';
+  return 'CUSTOM';
+}
+
+export function formatRecurrenceSummary(
+  routine: Pick<RoutineDefinition, 'schedule_pattern'>,
+): string {
+  const freq = String(routine.schedule_pattern?.frequency ?? 'DAILY').toUpperCase();
+  const days = Array.isArray(routine.schedule_pattern?.daysOfWeek)
+    ? routine.schedule_pattern.daysOfWeek
+    : [];
+  if (freq === 'DAILY' || days.length === 0 || days.length === 7) return 'Daily';
+  if (arraysEqualSorted(days, WEEKDAY_INDICES)) return 'Weekdays';
+  if (arraysEqualSorted(days, WEEKEND_INDICES)) return 'Weekends';
+  return days
+    .filter((d) => d >= 0 && d <= 6)
+    .sort((a, b) => a - b)
+    .map((d) => DAYS_SHORT[d])
+    .join(' · ');
+}
+
+export function getRoutineTimes(routine?: Partial<RoutineDefinition> | null): string[] {
+  if (!routine) return [];
+  const patternTimes = routine.schedule_pattern?.times;
+  if (Array.isArray(patternTimes) && patternTimes.length > 0) {
+    return patternTimes
+      .map((t) => parseStrictHHMM(String(t)) ?? String(t).slice(0, 5))
+      .filter(Boolean);
+  }
+  const single = routine.schedule_pattern?.time;
+  if (single) {
+    const valid = parseStrictHHMM(String(single));
+    return [valid ?? String(single).slice(0, 5)];
+  }
+  return [];
+}
+
+export function getCategoryVisual(category?: string | null) {
+  const normalized = tryNormalizeRoutineCategory(category);
+  if (normalized) return CATEGORY_THEME_MAP[normalized];
+  if (category && category.trim()) {
+    return {
+      emoji: '📋',
+      label: category.trim(),
+      accentColor: '#475569',
+      softBg: '#F1F5F9',
+    };
+  }
+  return CATEGORY_THEME_MAP.APPOINTMENT;
+}
+
+export function getCategoryLabelForRole(
+  category: RoutineCategory,
+  role: 'patient' | 'family' | 'caregiver',
+): string {
+  const option = ROUTINE_CATEGORY_OPTIONS.find((opt) => opt.category === category);
+  if (option) {
+    return role === 'family' && option.familyLabel ? option.familyLabel : option.label;
+  }
+  return CATEGORY_THEME_MAP[category]?.label ?? category;
+}
+
+export interface ParsedRoutineContent {
+  steps: RoutineStepDraft[];
+  notes: string;
+}
+
+const ROUTINE_MEDIA_PATH_RE =
+  /^\/?(?:api\/v1\/)?patients\/[0-9a-f-]{36}\/routines\/media\/([0-9a-f-]{36})(?:[?#]|$)/i;
+
+export function isPersistedRemotePhotoUrl(uri: unknown): string | null {
+  if (typeof uri !== 'string') return null;
+  const trimmed = uri.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes('/uploads/')) return null;
+  if (ROUTINE_MEDIA_PATH_RE.test(trimmed)) {
+    return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  }
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  return null;
+}
+
+function resolvePersistedStepMedia(
+  item: any,
+  patientId?: string,
+): { mediaId: string | null; photoUri: string | null } {
+  const rawMediaId =
+    typeof item?.mediaId === 'string' && item.mediaId.trim()
+      ? item.mediaId.trim()
+      : null;
+  const rawPhoto = isPersistedRemotePhotoUrl(item?.photoUrl ?? item?.photo_url);
+
+  if (rawMediaId && patientId && !rawPhoto) {
+    return {
+      mediaId: rawMediaId,
+      photoUri: `/patients/${patientId}/routines/media/${rawMediaId}`,
+    };
+  }
+  if (!rawMediaId && rawPhoto) {
+    const match = rawPhoto.match(
+      /\/patients\/[0-9a-f-]{36}\/routines\/media\/([0-9a-f-]{36})(?:[?#]|$)/i,
+    );
+    return {
+      mediaId: match ? match[1] : null,
+      photoUri: rawPhoto,
+    };
+  }
+  return { mediaId: rawMediaId, photoUri: rawPhoto };
+}
+
+/**
+ * Canonical backward-compatible reader across structured `instructions` JSONB +
+ * `notes` TEXT and all legacy `description` formats (JSON object arrays, JSON
+ * string arrays, numbered lines `1. Title - Desc`, newline lists, and plain text).
+ */
+export function parseRoutineContent(source?: {
+  patient_id?: string | null;
+  patientId?: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
+  description?: string | null;
+  instructions_md?: string | null;
+  instructionsMd?: string | null;
+} | null): ParsedRoutineContent {
+  const storedNotes = typeof source?.notes === 'string' ? source.notes.trim() : '';
+  const rawPid = source?.patient_id ?? source?.patientId;
+  const patientId =
+    typeof rawPid === 'string' && rawPid.trim()
+      ? rawPid.trim()
+      : undefined;
+
+  if (Array.isArray(source?.instructions)) {
+    const steps = source.instructions
+      .map((item) => {
+        const media = resolvePersistedStepMedia(item, patientId);
+        return createStepDraft(
+          String(item?.title ?? '').trim(),
+          typeof item?.description === 'string' ? item.description.trim() : '',
+          media.photoUri,
+          typeof item?.id === 'string' && item.id.trim() ? item.id.trim() : undefined,
+          media.mediaId,
+        );
+      })
+      .filter((s) => s.title.length > 0 || (s.description ?? '').length > 0 || Boolean(s.photoUri) || Boolean(s.mediaId));
+    return { steps, notes: storedNotes };
+  }
+
+  const rawText = (
+    source?.description ??
+    source?.instructions_md ??
+    source?.instructionsMd ??
+    ''
+  ).trim();
+
+  if (!rawText) {
+    return { steps: [], notes: storedNotes };
+  }
+
+  if (rawText.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(rawText);
+      if (Array.isArray(parsed)) {
+        const steps = parsed
+          .map((item: any) => {
+            if (typeof item === 'string') {
+              return createStepDraft(item.trim(), '');
+            }
+            const media = resolvePersistedStepMedia(item, patientId);
+            return createStepDraft(
+              String(item?.title ?? item?.text ?? '').trim(),
+              typeof item?.description === 'string' ? item.description.trim() : '',
+              media.photoUri,
+              typeof item?.id === 'string' && item.id.trim() ? item.id.trim() : undefined,
+              media.mediaId,
+            );
+          })
+          .filter((s) => s.title.length > 0 || (s.description ?? '').length > 0 || Boolean(s.photoUri) || Boolean(s.mediaId));
+        return { steps, notes: storedNotes };
+      }
+    } catch {
+      // Fall back to line-based parsing preserving rawText verbatim
+    }
+  }
+
+  const lines = rawText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let extractedNotes = storedNotes;
+  const stepLines: string[] = [];
+  for (const line of lines) {
+    const notesMatch = line.match(/^(?:family\s+)?notes:\s*(.+)$/i);
+    if (notesMatch && !extractedNotes) {
+      extractedNotes = notesMatch[1].trim();
+      continue;
+    }
+    stepLines.push(line);
+  }
+
+  const steps: RoutineStepDraft[] = stepLines.map((line) => {
+    const withoutPrefix = line.replace(/^\d+[\.)]\s*/, '');
+    const dashIdx = withoutPrefix.indexOf(' - ');
+    if (dashIdx > 0) {
+      return createStepDraft(
+        withoutPrefix.slice(0, dashIdx).trim(),
+        withoutPrefix.slice(dashIdx + 3).trim(),
+      );
+    }
+    return createStepDraft(withoutPrefix, '');
+  });
+
+  return { steps, notes: extractedNotes };
+}
+
+/**
+ * Convenience parser used by occurrence/instruction viewers that display steps.
+ */
+export function parseRoutineInstructions(
+  rawInstructionsOrDescription:
+    | string
+    | RoutineInstruction[]
+    | undefined
+    | null,
+  fallbackDescription?: string | null,
+): RoutineStepDraft[] {
+  if (Array.isArray(rawInstructionsOrDescription)) {
+    return parseRoutineContent({
+      instructions: rawInstructionsOrDescription,
+      description: fallbackDescription,
+    }).steps;
+  }
+  return parseRoutineContent({
+    description: rawInstructionsOrDescription || fallbackDescription || '',
+  }).steps;
+}
+
+export function buildInitialRoutineFormState(
+  routine: Partial<RoutineDefinition> | undefined | null,
+): RoutineFormState {
+  const isEditing = Boolean(routine?.id);
+  const parsedCategory = routine?.category
+    ? tryNormalizeRoutineCategory(routine.category)
+    : null;
+  const legacyCategory =
+    isEditing && routine?.category && !parsedCategory
+      ? String(routine.category)
+      : null;
+
+  const rawFreq = String(routine?.schedule_pattern?.frequency ?? 'DAILY').toUpperCase();
+  const frequency: 'DAILY' | 'WEEKLY' = rawFreq === 'WEEKLY' ? 'WEEKLY' : 'DAILY';
+  const rawDays = Array.isArray(routine?.schedule_pattern?.daysOfWeek)
+    ? routine.schedule_pattern.daysOfWeek
+        .map((d) => Number(d))
+        .filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    : [];
+  const daysOfWeek =
+    frequency === 'WEEKLY'
+      ? Array.from(new Set(rawDays)).sort((a, b) => a - b)
+      : [0, 1, 2, 3, 4, 5, 6];
+
+  const times = isEditing ? getRoutineTimes(routine) : [];
+  const parsedContent = isEditing ? parseRoutineContent(routine) : { steps: [], notes: '' };
+
+  return {
+    title: routine?.title ?? '',
+    category: parsedCategory,
+    legacyCategory,
+    frequency,
+    recurrencePreset: isEditing ? inferRecurrencePreset(frequency, daysOfWeek) : 'DAILY',
+    times,
+    daysOfWeek,
+    steps: parsedContent.steps,
+    familyNotes: parsedContent.notes,
+  };
+}
+
+export function validateRoutineForm(
+  form: RoutineFormState,
+): RoutineEditorValidationResult {
+  if (!form.title.trim() || form.title.trim().length < 2) {
+    return {
+      valid: false,
+      message: 'Please enter a routine title of at least 2 characters.',
+    };
+  }
+
+  if (!form.category && !form.legacyCategory) {
+    return {
+      valid: false,
+      message: 'Please select a routine category.',
+    };
+  }
+
+  if (form.times.length === 0) {
+    return {
+      valid: false,
+      message: 'Please add at least one scheduled time.',
+    };
+  }
+
+  const normalizedTimes: string[] = [];
+  for (const rawTime of form.times) {
+    const strict = parseStrictHHMM(rawTime);
+    if (!strict) {
+      return {
+        valid: false,
+        message: 'One or more scheduled times are invalid. Use 24-hour HH:MM format (00:00-23:59).',
+      };
+    }
+    normalizedTimes.push(strict);
+  }
+
+  if (new Set(normalizedTimes).size !== normalizedTimes.length) {
+    return {
+      valid: false,
+      message: 'Duplicate scheduled times are not allowed.',
+    };
+  }
+
+  if (form.frequency === 'WEEKLY' && form.daysOfWeek.length === 0) {
+    return {
+      valid: false,
+      message: 'Please select at least one day of the week.',
+    };
+  }
+
+  for (let idx = 0; idx < form.steps.length; idx++) {
+    const step = form.steps[idx];
+    if (!step.title.trim()) {
+      return {
+        valid: false,
+        message: `Please enter instructions for step ${idx + 1} or remove empty steps.`,
+      };
+    }
+    if (step.uploadStatus === 'uploading') {
+      return {
+        valid: false,
+        message: `Please wait for step ${idx + 1} reference photo upload to finish.`,
+      };
+    }
+    if (step.uploadStatus === 'error') {
+      return {
+        valid: false,
+        message: `Step ${idx + 1} reference photo failed to upload. Retry or remove it before saving.`,
+      };
+    }
+  }
+
+  return { valid: true };
+}
+
+export function serializeRoutineForm(
+  form: RoutineFormState,
+): SerializedRoutinePayload {
+  const validTimes = Array.from(
+    new Set(
+      form.times
+        .map((t) => parseStrictHHMM(t))
+        .filter((t): t is string => t !== null),
+    ),
+  ).sort();
+
+  const isWeekly = form.frequency === 'WEEKLY';
+  const daysOfWeek = isWeekly
+    ? Array.from(new Set(form.daysOfWeek)).sort((a, b) => a - b)
+    : undefined;
+
+  const instructions: RoutineInstruction[] = form.steps
+    .map((step, idx) => {
+      const title = step.title.trim();
+      const desc = (step.description ?? '').trim();
+      const persistedPhoto = isPersistedRemotePhotoUrl(step.photoUri);
+      const mediaId =
+        typeof step.mediaId === 'string' && step.mediaId.trim()
+          ? step.mediaId.trim()
+          : undefined;
+      return {
+        id: step.id || `step_${idx + 1}`,
+        title,
+        ...(desc ? { description: desc } : {}),
+        ...(mediaId ? { mediaId } : {}),
+        ...(persistedPhoto ? { photoUrl: persistedPhoto } : {}),
+      };
+    })
+    .filter((s) => s.title.length > 0);
+
+  const descriptionText =
+    instructions.length > 0
+      ? instructions
+          .map((s) => (s.description ? `${s.title} - ${s.description}` : s.title))
+          .join('\n')
+      : null;
+
+  const trimmedNotes = form.familyNotes.trim();
+
+  return {
+    title: form.title.trim(),
+    ...(form.category ? { category: form.category } : {}),
+    description: descriptionText,
+    instructions,
+    notes: trimmedNotes ? trimmedNotes : null,
+    schedulePattern: {
+      frequency: isWeekly ? 'WEEKLY' : 'DAILY',
+      time: validTimes[0],
+      times: validTimes,
+      ...(isWeekly && daysOfWeek ? { daysOfWeek } : {}),
+    },
+  };
+}
+
+import { formatLocalHHMM } from './dateUtils';
+
+/**
+ * Selects the current focused occurrence for Patient Home.
+ *
+ * - Sorts occurrences chronologically by 24h `scheduled_time`.
+ * - Never falls back to a `CANCELLED` occurrence.
+ * - Allows explicit user selection (`selectedOccurrenceId`) of any non-cancelled occurrence.
+ * - Uses local device time (`now`) alongside canonical backend status:
+ *   1. Earliest `ONGOING` occurrence (preferring slots <= local HH:MM)
+ *   2. Earliest `SCHEDULED` occurrence whose local time has arrived (`<= nowHHMM`)
+ *   3. Next upcoming `SCHEDULED` occurrence (`> nowHHMM`)
+ *   4. Most recent `OVERDUE` occurrence (read-only informational state; not completable)
+ *   5. Most recently completed occurrence
+ */
+export function selectCurrentRoutineOccurrence<
+  T extends Pick<RoutineOccurrence, 'id' | 'scheduled_time' | 'status'>,
+>(
+  occurrences: readonly T[],
+  now: Date = new Date(),
+  selectedOccurrenceId?: string | null,
+): T | null {
+  if (!Array.isArray(occurrences) || occurrences.length === 0) return null;
+
+  const sortKey = (timeStr?: string | null) =>
+    parseStrictHHMM(timeStr) ?? String(timeStr ?? '');
+
+  const sorted = [...occurrences].sort((a, b) => {
+    const cmp = sortKey(a.scheduled_time).localeCompare(sortKey(b.scheduled_time));
+    return cmp !== 0 ? cmp : String(a.id).localeCompare(String(b.id));
+  });
+
+  const nonCancelled = sorted.filter((occ) => occ.status !== 'CANCELLED');
+  if (nonCancelled.length === 0) return null;
+
+  if (selectedOccurrenceId) {
+    const chosen = nonCancelled.find((occ) => occ.id === selectedOccurrenceId);
+    if (chosen) return chosen;
+  }
+
+  const nowHHMM = formatLocalHHMM(now);
+  const ongoing = nonCancelled.filter((occ) => occ.status === 'ONGOING');
+  if (ongoing.length > 0) {
+    const arrivedOngoing = ongoing.find(
+      (occ) => sortKey(occ.scheduled_time) <= nowHHMM,
+    );
+    return arrivedOngoing ?? ongoing[0];
+  }
+
+  const scheduled = nonCancelled.filter((occ) => occ.status === 'SCHEDULED');
+  if (scheduled.length > 0) {
+    const arrivedScheduled = scheduled.find(
+      (occ) => sortKey(occ.scheduled_time) <= nowHHMM,
+    );
+    return arrivedScheduled ?? scheduled[0];
+  }
+
+  const overdue = [...nonCancelled]
+    .reverse()
+    .find((occ) => occ.status === 'OVERDUE');
+  if (overdue) return overdue;
+
+  const completed = [...nonCancelled]
+    .reverse()
+    .find((occ) => occ.status === 'COMPLETED');
+  return completed ?? null;
+}
+
+/**
+ * Adapts a TaskContext projection (`Task`) into a `RoutineOccurrence`-shaped
+ * view model so shared `RoutineOccurrenceCard` renders identically in
+ * SharedPatientRoutinesScreen and DashboardManageTab.
+ */
+export function taskToOccurrenceView(task: any): RoutineOccurrence {
+  const canonicalStatus =
+    task.canonicalStatus ??
+    (task.status === 'done'
+      ? 'COMPLETED'
+      : task.status === 'overdue'
+        ? 'OVERDUE'
+        : task.status === 'cancelled'
+          ? 'CANCELLED'
+          : 'SCHEDULED');
+
+  const category = tryNormalizeRoutineCategory(task.category) ?? 'APPOINTMENT';
+
+  return {
+    id: task.id,
+    routine_id: task.routineId ?? task.routine_id ?? task.id,
+    patient_id: task.patientId ?? task.patient_id ?? '',
+    title: task.title ?? '',
+    category,
+    description:
+      task.instructionsMd ??
+      task.instructions_md ??
+      task.description ??
+      task.patient_hint ??
+      null,
+    instructions: Array.isArray(task.instructions) ? task.instructions : null,
+    notes: typeof task.notes === 'string' ? task.notes : null,
+    photo_url: typeof task.photo_url === 'string' ? task.photo_url : null,
+    scheduled_time: task.scheduled_time ?? task.time ?? '',
+    scheduled_date: task.scheduledDate ?? task.scheduled_date ?? '',
+    status: canonicalStatus,
+    completed_at: task.completedAt ?? null,
+    completed_by: task.completedBy ?? null,
+    completion_source: task.completionSource ?? null,
+    created_at: task.createdAt ?? '',
+  };
+}

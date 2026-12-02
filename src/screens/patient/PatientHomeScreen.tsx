@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
+  Pressable,
   RefreshControl,
   ScrollView,
   StatusBar,
@@ -16,13 +18,21 @@ import { useAuth } from '../../hooks/useAuth';
 import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import { useCaregiver } from '../../hooks/useCaregiver';
 import { usePatientTracking } from '../../context/PatientTrackingContext';
+import { useTasks } from '../../context/TaskContext';
 import { writeLocationPing } from '../../utils/geofenceUtils';
 import { getSocket } from '../../services/socketClient';
 import apiClient from '../../services/apiClient';
 import type { PatientStackParams } from '../../types/navigation.types';
 import { startBackgroundTracking, updateBackgroundTrackingMode } from '../../utils/locationTask';
 import { getBatteryPercentage, getNetworkStatus } from '../../utils/deviceTelemetry';
+import { formatLocalYYYYMMDD } from '../../utils/dateUtils';
+import {
+  formatTimeDisplay,
+  selectCurrentRoutineOccurrence,
+  taskToOccurrenceView,
+} from '../../utils/routineUtils';
 import { useTheme } from '../../theme/ThemeContext';
+import { fetchUnreadMemoriesStatus } from '../../services/memoryService';
 
 import { HomeHeader } from '../../components/patient/home/HomeHeader';
 import { PatientOrientation } from '../../components/patient/home/PatientOrientation';
@@ -36,32 +46,54 @@ import {
   TaskInstructionsModal,
   type TaskInstructionData,
 } from '../../components/patient/TaskInstructionsModal';
-import * as taskService from '../../services/taskService';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientHomeScreen'>;
 
 export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { user, status, careContext } = useAuth();
-  const { mode } = useTheme();
+  const { user, status } = useAuth();
+  const { mode, colors } = useTheme();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const { setActivePatientId } = usePatientTracking();
   const { reloadCaregiver } = useCaregiver();
+  const {
+    tasks,
+    loading: tasksLoading,
+    loadTasksForPatient,
+    updateTaskStatus,
+    getErrorForScope,
+    hasLoadedScope,
+  } = useTasks();
 
   const patientId = status === 'authenticated' && user?.id ? user.id : null;
   const displayName = user?.name || 'Friend';
   const photoUrl = (user as any)?.profile_photo_url || (user as any)?.photo_url || null;
 
-  // Patient management mode: self-managed has routine CRUD, assisted does not
-  const { isSelfManaged } = usePatientCareMode();
+  // Independent capability: routine configuration access (distinct from Care Circle membership)
+  const { canManageOwnRoutines, locationSharingEnabled } = usePatientCareMode();
 
   // Screen State
-  const [occurrences, setOccurrences] = useState<RoutineOccurrence[]>([]);
+  const [todayStr, setTodayStr] = useState<string>(() => formatLocalYYYYMMDD());
+  const [nowClock, setNowClock] = useState<Date>(() => new Date());
+  const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(null);
   const [hasNewMemories, setHasNewMemories] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [helpOccurrence, setHelpOccurrence] = useState<TaskInstructionData | null>(null);
+
+  const scrollViewRef = useRef<ScrollView | null>(null);
+  const submittingIdRef = useRef<string | null>(null);
+  const manualRefreshInFlightRef = useRef(false);
+  const memoriesSeqRef = useRef(0);
+  const activeScopeKey = patientId ? `${patientId}:${todayStr}` : '';
+
+  const syncLocalClockAndDay = useCallback(() => {
+    const now = new Date();
+    setNowClock(now);
+    const localDay = formatLocalYYYYMMDD(now);
+    setTodayStr((prev) => (prev === localDay ? prev : localDay));
+    return localDay;
+  }, []);
 
   // Backward-compatibility redirect if route params include initialTab
   useEffect(() => {
@@ -73,127 +105,109 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, [(route.params as any)?.initialTab, navigation]);
 
-  // Format today's date in YYYY-MM-DD for backend queries
-  const todayStr = useMemo(() => new Date().toISOString().split('T')[0], []);
+  // Reset UI selection & memory banner immediately when patient or local day changes
+  useEffect(() => {
+    memoriesSeqRef.current += 1;
+    setSelectedOccurrenceId(null);
+    setHelpOccurrence(null);
+    setSubmittingId(null);
+    submittingIdRef.current = null;
+    setHasNewMemories(false);
+  }, [activeScopeKey]);
 
-  // Format HH:MM 12h for schedule list
-  const formatTime12h = useCallback((timeStr: string) => {
-    if (!timeStr) return '';
-    const parts = timeStr.split(':');
-    if (parts.length >= 2) {
-      const h = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      const h12 = h % 12 || 12;
-      return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+  // ─── Independent Fresh/Unread Memory Check ──────────────────────────────────
+  const fetchMemoriesAvailability = useCallback(async () => {
+    if (!patientId) {
+      setHasNewMemories(false);
+      return;
     }
-    return timeStr;
-  }, []);
+    const reqSeq = ++memoriesSeqRef.current;
+    try {
+      const unread = await fetchUnreadMemoriesStatus(patientId);
+      if (reqSeq !== memoriesSeqRef.current) return;
+      setHasNewMemories(Boolean(unread.hasUnread));
+    } catch {
+      // Preserve prior state on transient failure; reset already ran on scope change
+    }
+  }, [patientId]);
 
-  // ─── Data Fetching ──────────────────────────────────────────────────────────
+  // ─── Authoritative Routine & Home Refresh ───────────────────────────────────
   const fetchHomeData = useCallback(
-    async (isManualRefresh = false) => {
+    async (isManualRefresh = false, forceRoutines = false) => {
       if (!patientId) return;
-      if (isManualRefresh) setRefreshing(true);
+      if (isManualRefresh && manualRefreshInFlightRef.current) return;
+
+      const currentDay = syncLocalClockAndDay();
+      if (isManualRefresh) {
+        manualRefreshInFlightRef.current = true;
+        setRefreshing(true);
+      }
 
       try {
-        // 1. Fetch Authoritative Routine Occurrences for today
-        const occRes = await apiClient
-          .get(`/patients/${patientId}/routines/occurrences`, {
-            params: { date: todayStr },
-          })
-          .catch(() => null);
-
-        let rawOccurrences: RoutineOccurrence[] = [];
-        if (occRes?.data?.data?.occurrences) {
-          rawOccurrences = occRes.data.data.occurrences;
-        }
-
-        // 2. Cross-reference with routine templates to attach photos and instruction steps if available
-        let templateMap: Record<string, any> = {};
-        try {
-          const tplRes = await taskService.getRoutineTemplates(patientId);
-          const templates = tplRes?.data?.data?.templates || tplRes?.data?.templates || [];
-          for (const tpl of templates) {
-            templateMap[tpl.id] = tpl;
-          }
-        } catch {
-          // Non-blocking fallback
-        }
-
-        // Merge instruction steps / media into occurrences
-        const enrichedOccurrences: RoutineOccurrence[] = rawOccurrences.map((occ) => {
-          const tpl = templateMap[occ.routine_id];
-          let photo = occ.photo_url || null;
-          let instructions = occ.instructions_md || occ.description || null;
-
-          if (tpl) {
-            if (!photo && tpl.attachments && tpl.attachments.length > 0) {
-              photo = tpl.attachments[0].file_url || null;
-            }
-            if (!instructions && tpl.instructions_md) {
-              instructions = tpl.instructions_md;
-            }
-          }
-
-          return {
-            ...occ,
-            photo_url: photo,
-            instructions_md: instructions,
-          };
-        });
-
-        setOccurrences(enrichedOccurrences);
-
-        // 3. Check for real memories
-        try {
-          const memRes = await apiClient
-            .get(`/patients/${patientId}/memories`, { params: { limit: 1 } })
-            .catch(() => null);
-          const memories = memRes?.data?.data?.memories || memRes?.data?.memories || [];
-          setHasNewMemories(Array.isArray(memories) && memories.length > 0);
-        } catch {
-          setHasNewMemories(false);
-        }
-      } catch (err) {
-        console.warn('[PatientHomeScreen] Failed to fetch home data:', err);
+        await Promise.all([
+          loadTasksForPatient(patientId, isManualRefresh || forceRoutines, currentDay),
+          fetchMemoriesAvailability(),
+        ]);
       } finally {
-        setLoading(false);
-        if (isManualRefresh) setRefreshing(false);
+        if (isManualRefresh) {
+          manualRefreshInFlightRef.current = false;
+          setRefreshing(false);
+        }
       }
     },
-    [patientId, todayStr]
+    [patientId, syncLocalClockAndDay, loadTasksForPatient, fetchMemoriesAvailability],
   );
 
+  // Focus & initial fetch
   useEffect(() => {
     if (patientId && isFocused) {
-      void fetchHomeData();
+      void fetchHomeData(false, true);
     }
+  }, [patientId, todayStr, isFocused, fetchHomeData]);
+
+  // Foreground resume rollover check + refresh
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active' && patientId && isFocused) {
+        void fetchHomeData(false, true);
+      }
+    });
+    return () => sub.remove();
   }, [patientId, isFocused, fetchHomeData]);
 
-  // Periodic background refresh every 60 seconds
+  // Periodic background refresh & midnight date check every 60 seconds
   useEffect(() => {
     if (!patientId || !isFocused) return;
     const interval = setInterval(() => {
-      void fetchHomeData();
+      void fetchHomeData(false, false);
     }, 60_000);
     return () => clearInterval(interval);
   }, [patientId, isFocused, fetchHomeData]);
 
+  // ─── Scoped Occurrences & Derived State ─────────────────────────────────────
+  const occurrences: RoutineOccurrence[] = useMemo(() => {
+    if (!patientId) return [];
+    return tasks
+      .filter((t) => t.patientId === patientId && (!t.scheduledDate || t.scheduledDate === todayStr))
+      .map((t) => {
+        const view = taskToOccurrenceView(t);
+        return {
+          ...view,
+          instructions_md: view.description ?? null,
+        } as RoutineOccurrence;
+      })
+      .sort((a, b) => (a.scheduled_time || '').localeCompare(b.scheduled_time || ''));
+  }, [tasks, patientId, todayStr]);
+
+  const routineError = patientId ? getErrorForScope(patientId, todayStr) : null;
+  const loadedForToday = patientId ? hasLoadedScope(patientId, todayStr) : false;
+  const loading = Boolean(patientId) && tasksLoading && !loadedForToday && occurrences.length === 0;
+
   // ─── Current Routine Occurrence ─────────────────────────────────────────────
-  // Determine the current actionable routine occurrence:
-  // First scheduled/ongoing occurrence, or first non-completed occurrence.
-  const currentOccurrence = useMemo(() => {
-    if (occurrences.length === 0) return null;
-    const ongoing = occurrences.find((o) => o.status === 'ONGOING');
-    if (ongoing) return ongoing;
-    const scheduled = occurrences.find((o) => o.status === 'SCHEDULED');
-    if (scheduled) return scheduled;
-    const overdue = occurrences.find((o) => o.status === 'OVERDUE');
-    if (overdue) return overdue;
-    // If all completed, show the most recently completed occurrence
-    return occurrences[occurrences.length - 1];
-  }, [occurrences]);
+  const currentOccurrence = useMemo(
+    () => selectCurrentRoutineOccurrence(occurrences, nowClock, selectedOccurrenceId),
+    [occurrences, nowClock, selectedOccurrenceId],
+  );
 
   // ─── Today Schedule Items ───────────────────────────────────────────────────
   const scheduleItems: ScheduleItemData[] = useMemo(() => {
@@ -213,80 +227,86 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         id: occ.id,
         type: isActivity ? 'ACTIVITY' : 'ROUTINE',
         title: occ.title,
-        timeStr: formatTime12h(occ.scheduled_time),
+        timeStr: formatTimeDisplay(occ.scheduled_time),
         status: occ.status,
         isActive: isCurrent,
         rawItem: occ,
       };
     });
-  }, [occurrences, currentOccurrence, formatTime12h]);
+  }, [occurrences, currentOccurrence]);
 
-  // ─── Routine Sign-Off ("I'VE DONE THIS") ─────────────────────────────────────
+  // ─── Routine Sign-Off ("I've done this") ────────────────────────────────────
   const handleRoutineComplete = useCallback(
     async (occurrenceId: string) => {
-      if (!patientId) return;
+      if (!patientId || submittingIdRef.current !== null) return;
+      submittingIdRef.current = occurrenceId;
       setSubmittingId(occurrenceId);
       try {
-        // Authoritative occurrence sign-off request
-        await apiClient.post(`/routines/occurrences/${occurrenceId}/sign-off`, {
-          notes: 'Completed by patient',
-        });
-
-        // Update local state optimistically then refetch
-        setOccurrences((prev) =>
-          prev.map((occ) =>
-            occ.id === occurrenceId
-              ? { ...occ, status: 'COMPLETED', signed_off_at: new Date().toISOString() }
-              : occ
-          )
-        );
-
-        // Authoritative refresh to ensure replacement rules and backend state match
-        await fetchHomeData();
+        await updateTaskStatus(occurrenceId, 'done', 'Completed by patient');
+        // Release pinned manual selection after sign-off so card advances to next pending routine
+        setSelectedOccurrenceId((prev) => (prev === occurrenceId ? null : prev));
       } catch (err: any) {
         console.warn('[PatientHomeScreen] Sign-off error:', err);
         Alert.alert(
           'Notice',
           err?.response?.data?.error?.message ||
-            'Could not complete routine. Please check your network connection.'
+            err?.message ||
+            'Could not complete routine. Please check your network connection.',
         );
       } finally {
+        submittingIdRef.current = null;
         setSubmittingId(null);
       }
     },
-    [patientId, fetchHomeData]
+    [patientId, updateTaskStatus],
   );
 
-  // ─── "Ask for Help" Action ──────────────────────────────────────────────────
-  const handleAskForHelp = useCallback((occurrence: RoutineOccurrence) => {
+  // ─── View Instructions Action ───────────────────────────────────────────────
+  const handleViewInstructions = useCallback((occurrence: RoutineOccurrence) => {
     setHelpOccurrence({
       id: occurrence.id,
+      patientId: occurrence.patient_id,
       title: occurrence.title,
       scheduled_time: occurrence.scheduled_time,
       instructions_md: occurrence.instructions_md || occurrence.description,
+      instructions: occurrence.instructions ?? null,
+      notes: occurrence.notes ?? null,
       description: occurrence.description,
       photo_url: occurrence.photo_url,
     });
   }, []);
 
-  // ─── Schedule Item Click ────────────────────────────────────────────────────
+  // ─── Schedule Item Selection (explicit inspection, zero accidental sign-off) ─
   const handleScheduleItemPress = useCallback(
     (item: ScheduleItemData) => {
       const occ = item.rawItem as RoutineOccurrence;
-      if (item.type === 'ROUTINE') {
-        handleAskForHelp(occ);
-      } else if (item.type === 'ACTIVITY') {
-        if (occ.instructions_md || occ.description) {
-          handleAskForHelp(occ);
-        } else {
-          navigation.navigate('PatientTabs', { screen: 'ActivitiesTab' } as any);
-        }
+      if (!occ || occ.status === 'CANCELLED') return;
+
+      // Selecting another item in Today's schedule focuses it in CurrentRoutineCard
+      // so the user can inspect details or explicitly tap "I've done this".
+      if (currentOccurrence?.id !== occ.id) {
+        setSelectedOccurrenceId(occ.id);
+        scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+        return;
+      }
+
+      const hasRichContent = Boolean(
+        occ.instructions_md ||
+          occ.description ||
+          occ.instructions?.length ||
+          occ.notes ||
+          occ.photo_url,
+      );
+      if (hasRichContent || item.type === 'ROUTINE') {
+        handleViewInstructions(occ);
+      } else {
+        navigation.navigate('PatientTabs', { screen: 'ActivitiesTab' } as any);
       }
     },
-    [handleAskForHelp, navigation]
+    [currentOccurrence?.id, handleViewInstructions, navigation],
   );
 
-  // ─── Manage Routine Press (Self-Managed Patient) ─────────────────────────────
+  // ─── Manage Routine Press (Self-Managed Patient) ────────────────────────────
   const handleManagePress = useCallback(() => {
     navigation.navigate('PatientRoutinesScreen' as any, {
       patientId: patientId || undefined,
@@ -298,13 +318,19 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
-    if (!patientId) return;
+    if (!patientId || locationSharingEnabled === false) {
+      if (locationSubRef.current) {
+        locationSubRef.current.remove();
+        locationSubRef.current = null;
+      }
+      return;
+    }
     let active = true;
 
     const startPublishing = async () => {
       try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== 'granted' || !active) return;
+        const { status: locStatus } = await Location.requestForegroundPermissionsAsync();
+        if (locStatus !== 'granted' || !active) return;
 
         const [batteryPct, networkStatus] = await Promise.all([
           getBatteryPercentage(),
@@ -343,7 +369,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
             } catch {
               // Silent background failure handling
             }
-          }
+          },
         );
       } catch {
         // Silent background failure handling
@@ -355,7 +381,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       active = false;
       locationSubRef.current?.remove();
     };
-  }, [patientId]);
+  }, [patientId, locationSharingEnabled]);
 
   useEffect(() => {
     if (patientId) {
@@ -364,7 +390,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     }
   }, [patientId, setActivePatientId]);
 
-  // WebSocket listeners for safety state & refresh
+  // WebSocket listeners for safety state & relationship changes (routines sync via TaskContext)
   useEffect(() => {
     const socket = getSocket();
     if (!socket || !patientId) return;
@@ -398,31 +424,36 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       void reloadCaregiver(patientId, true);
     };
 
-    const handleRoutineUpdate = () => {
-      void fetchHomeData();
+    const handleMemoryUpdate = (payload: any) => {
+      const targetId = payload?.patientId ?? payload?.patient_id;
+      if (targetId && targetId !== patientId) return;
+      void fetchMemoriesAvailability();
     };
 
     socket.on('location:request', handleLocationRequest);
     socket.on('state:change', handleStateChange);
     socket.on('relationship:change', handleRelationshipChange);
-    socket.on('routine:update', handleRoutineUpdate);
-    socket.on('task:update', handleRoutineUpdate);
+    socket.on('memory:created', handleMemoryUpdate);
+    socket.on('memory:updated', handleMemoryUpdate);
+    socket.on('memory:deleted', handleMemoryUpdate);
 
     return () => {
       socket.off('location:request', handleLocationRequest);
       socket.off('state:change', handleStateChange);
       socket.off('relationship:change', handleRelationshipChange);
-      socket.off('routine:update', handleRoutineUpdate);
-      socket.off('task:update', handleRoutineUpdate);
+      socket.off('memory:created', handleMemoryUpdate);
+      socket.off('memory:updated', handleMemoryUpdate);
+      socket.off('memory:deleted', handleMemoryUpdate);
     };
-  }, [patientId, reloadCaregiver, fetchHomeData]);
+  }, [patientId, reloadCaregiver, fetchMemoriesAvailability]);
 
   // ─── Render ─────────────────────────────────────────────────────────────────
   const screenBg = mode === 'dark' ? '#121816' : '#FAF8F5';
+  const isBusy = loading || refreshing;
 
   return (
     <View
-      className="flex-1 bg-[#FAF8F5] dark:bg-[#121816]"
+      className="flex-1"
       style={{
         paddingTop: Math.max(insets.top, 12),
         backgroundColor: screenBg,
@@ -435,47 +466,83 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       />
 
       <ScrollView
-        className="flex-1 px-4"
+        ref={scrollViewRef}
+        className="flex-1"
         contentContainerStyle={{
           paddingBottom: 28,
+          paddingHorizontal: 16,
         }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => fetchHomeData(true)}
+            onRefresh={() => void fetchHomeData(true)}
             tintColor="#0E7A67"
             colors={['#0E7A67']}
             progressBackgroundColor={mode === 'dark' ? '#1C2422' : '#FFFFFF'}
           />
         }
       >
-        {/* 1. Brand Header & SOS */}
-        <HomeHeader patientId={patientId} />
+        <View className="w-full max-w-[640px] self-center">
+          {/* 1. Brand Header & SOS */}
+          <HomeHeader patientId={patientId} />
 
-        {/* 2. Patient Orientation (Avatar, Memory Ring, Greeting, Name, Date) */}
-        <PatientOrientation
-          displayName={displayName}
-          photoUrl={photoUrl}
-          hasNewMemories={hasNewMemories}
-          onPressProfile={() => navigation.navigate('PatientSettingsScreen')}
-        />
+          {/* 2. Patient Orientation (Avatar, Greeting, Date, Memories entry) */}
+          <PatientOrientation
+            displayName={displayName}
+            photoUrl={photoUrl}
+            hasNewMemories={hasNewMemories}
+            onPressProfile={() => navigation.navigate('PatientSettingsScreen')}
+            onPressMemories={() => navigation.navigate('PatientMemoriesScreen')}
+          />
 
-        {/* 3. Current Routine Card */}
-        <CurrentRoutineCard
-          occurrence={currentOccurrence}
-          onComplete={handleRoutineComplete}
-          onAskForHelp={handleAskForHelp}
-          isSubmitting={submittingId !== null}
-        />
+          <Text className="font-inter-semibold text-[20px] leading-[27px] mb-3" style={{ color: colors.textPrimary }}>
+            Your routine
+          </Text>
+          {!!routineError && occurrences.length > 0 && (
+            <View
+              className="mb-3 rounded-xl border p-3 flex-row items-center gap-3"
+              style={{ borderColor: colors.borderSubtle, backgroundColor: colors.surface }}
+            >
+              <Text className="flex-1 font-inter-regular text-sm" style={{ color: colors.textSecondary }}>
+                Could not refresh. Showing previous routines.
+              </Text>
+              <Pressable
+                onPress={() => void fetchHomeData(true)}
+                disabled={isBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Retry refreshing routines"
+                accessibilityState={{ disabled: isBusy, busy: isBusy }}
+                className="min-h-[44px] justify-center px-2"
+                style={({ pressed }) => ({ opacity: pressed || isBusy ? 0.65 : 1 })}
+              >
+                <Text className="font-inter-semibold text-sm" style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}>
+                  Retry
+                </Text>
+              </Pressable>
+            </View>
+          )}
+          {/* 3. Current Routine Card */}
+          <CurrentRoutineCard
+            occurrence={currentOccurrence}
+            onComplete={handleRoutineComplete}
+            onViewInstructions={handleViewInstructions}
+            loading={loading}
+            error={routineError}
+            onRetry={isBusy ? undefined : () => void fetchHomeData(true)}
+            isSubmitting={submittingId !== null}
+          />
 
-        {/* 4. Today Schedule List */}
-        <TodaySchedule
-          items={scheduleItems}
-          isSelfManaged={isSelfManaged}
-          onManagePress={handleManagePress}
-          onItemPress={handleScheduleItemPress}
-        />
+          {/* 4. Today Schedule List */}
+          <TodaySchedule
+            items={scheduleItems}
+            isSelfManaged={canManageOwnRoutines}
+            onManagePress={handleManagePress}
+            onItemPress={handleScheduleItemPress}
+            loading={loading}
+            error={routineError}
+          />
+        </View>
       </ScrollView>
 
       {/* Task Instructions Modal */}

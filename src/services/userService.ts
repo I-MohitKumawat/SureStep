@@ -17,6 +17,12 @@ export const getPatientProfile = (patientId: string) =>
 export const updatePatientProfile = (body: PatientOnboardingPayload | unknown) =>
   apiClient.put('/profiles/patient', body);
 
+export const updatePatientCapabilities = (body: {
+  can_manage_own_routines?: boolean;
+  can_find_caregivers?: boolean;
+  location_sharing_enabled?: boolean;
+}) => apiClient.patch('/users/patient/capabilities', body);
+
 export const getCaregiverProfile = (caregiverId: string) =>
   apiClient.get(`/profiles/caregiver/${caregiverId}`);
 

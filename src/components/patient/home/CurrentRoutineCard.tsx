@@ -1,7 +1,10 @@
 import React from 'react';
-import { ActivityIndicator, Image, Pressable, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../../theme/ThemeContext';
+import type { RoutineInstruction } from '../../../services/routineService';
+import { formatTimeDisplay, parseRoutineContent } from '../../../utils/routineUtils';
+import { AuthorizedRoutineImage } from '../../routines/AuthorizedRoutineImage';
 
 export interface RoutineOccurrence {
   id: string;
@@ -13,6 +16,8 @@ export interface RoutineOccurrence {
   title: string;
   category: string;
   description?: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   photo_url?: string | null;
   instructions_md?: string | null;
   completed_by?: string | null;
@@ -22,208 +27,93 @@ export interface RoutineOccurrence {
 interface CurrentRoutineCardProps {
   occurrence: RoutineOccurrence | null;
   onComplete: (occurrenceId: string) => Promise<void>;
-  onAskForHelp: (occurrence: RoutineOccurrence) => void;
+  onViewInstructions: (occurrence: RoutineOccurrence) => void;
   isSubmitting?: boolean;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-const ClockIcon = ({ color = '#52605D', size = 16 }: { color?: string; size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Circle cx="12" cy="12" r="9" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    <Path d="M12 7v5l3 3" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>
-);
-
-const CheckCircleIcon = ({ color = '#FFFFFF', size = 18 }: { color?: string; size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Circle cx="12" cy="12" r="9" stroke={color} strokeWidth={2} />
-    <Path d="M8 12l3 3 5-5" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>
-);
-
-const UserHelpIcon = ({ color = '#161E1C', size = 18 }: { color?: string; size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"
-      stroke={color}
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-    <Circle cx="12" cy="7" r="4" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>
-);
+type IconName = React.ComponentProps<typeof Ionicons>['name'];
+const categories: Record<string, { label: string; icon: IconName }> = {
+  MEDICATION: { label: 'Medication', icon: 'medkit-outline' },
+  MEAL: { label: 'Meals', icon: 'restaurant-outline' },
+  EXERCISE: { label: 'Activity', icon: 'walk-outline' },
+  HYGIENE: { label: 'Personal care', icon: 'water-outline' },
+  APPOINTMENT: { label: 'Appointment', icon: 'calendar-outline' },
+};
 
 export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
-  occurrence,
-  onComplete,
-  onAskForHelp,
-  isSubmitting = false,
+  occurrence, onComplete, onViewInstructions, isSubmitting = false,
+  loading = false, error, onRetry,
 }) => {
-  const { mode } = useTheme();
-  const [imageError, setImageError] = React.useState(false);
-
-  if (!occurrence) {
-    return (
-      <View className="rounded-[28px] p-6 my-2 border border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]">
-        <Text
-          className="text-center font-medium text-base"
-          style={{ color: mode === 'dark' ? '#9EABA7' : '#52605D' }}
-        >
-          No pending routine scheduled for right now.
-        </Text>
-      </View>
-    );
-  }
-
-  // Parse time for friendly display (e.g. 08:00:00 -> 8:00 AM)
-  const formatTime = (timeStr: string) => {
-    if (!timeStr) return '';
-    const parts = timeStr.split(':');
-    if (parts.length >= 2) {
-      const h = parseInt(parts[0], 10);
-      const m = parseInt(parts[1], 10);
-      const ampm = h >= 12 ? 'PM' : 'AM';
-      const h12 = h % 12 || 12;
-      return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
-    }
-    return timeStr;
-  };
-
-  // Derive category tag (e.g., Morning, Medication)
-  const categoryTag =
-    occurrence.category === 'MEDICATION'
-      ? 'Morning'
-      : occurrence.category.charAt(0) + occurrence.category.slice(1).toLowerCase();
-
-  // Extract visual instruction preview & photo from routine configuration
-  let previewText = occurrence.description || '';
-  let photoUrl = occurrence.photo_url || null;
-
-  // Check if instructions_md or description has JSON steps
-  const rawInstructions = occurrence.instructions_md || occurrence.description;
-  if (rawInstructions && rawInstructions.trim().startsWith('[')) {
-    try {
-      const parsed = JSON.parse(rawInstructions);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        if (!previewText && parsed[0].text) {
-          previewText = parsed[0].text;
-        }
-        if (!photoUrl && parsed[0].photo_url) {
-          photoUrl = parsed[0].photo_url;
-        }
-      }
-    } catch {
-      // Keep plain text fallback
-    }
-  }
-
-  const isCompleted = occurrence.status === 'COMPLETED';
-  const isDark = mode === 'dark';
-
+  const { mode, colors } = useTheme();
+  const dark = mode === 'dark';
+  const accent = dark ? '#6EE7B7' : '#0E7A67';
+  const mint = dark ? '#203E32' : '#E4F3EC';
+  const soft = dark ? '#16201E' : '#F5F8F6';
+  const parsed = occurrence ? parseRoutineContent(occurrence) : null;
+  const steps = parsed?.steps ?? [];
+  const photo = occurrence?.photo_url || steps.find(s => s.photoUri)?.photoUri;
+  const hasInstructions = steps.length > 0 || !!parsed?.notes || !!photo;
+  const visual = categories[occurrence?.category ?? ''] ?? { label: 'Routine', icon: 'calendar-outline' as IconName };
+  const eligible = occurrence?.status === 'SCHEDULED' || occurrence?.status === 'ONGOING';
+  const completed = occurrence?.status === 'COMPLETED';
+  const statusLabel = occurrence?.status === 'OVERDUE' ? 'Overdue' : occurrence?.status === 'CANCELLED' ? 'Cancelled' : completed ? 'Completed' : occurrence?.status === 'ONGOING' ? 'In progress' : 'Scheduled';
+  const statusColor = occurrence?.status === 'OVERDUE' ? (dark ? '#FCD34D' : '#92400E') : occurrence?.status === 'CANCELLED' ? colors.textSecondary : accent;
   return (
-    <View
-      className="rounded-[28px] p-5 my-2 border shadow-sm border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]"
-    >
-      {/* Top Details & Optional Photo */}
-      <View className="flex-row items-start justify-between">
-        <View className="flex-1 pr-3">
-          {/* Category / Time of day pill */}
-          <View className="self-start px-3 py-1 rounded-full bg-[#E6F4F1] dark:bg-[#16332D] mb-2">
-            <Text className="text-xs font-bold text-[#0E7A67] dark:text-[#b1f3da]">
-              {categoryTag}
-            </Text>
+    <View className="rounded-[24px] border p-4" style={{ backgroundColor: colors.surface, borderColor: colors.borderSubtle }}>
+      {!occurrence ? (
+        <View className="items-center py-5 gap-3">
+          <View className="h-14 w-14 rounded-2xl items-center justify-center" style={{ backgroundColor: mint }}>
+            {loading ? <ActivityIndicator color={accent} /> : <Feather name={error ? 'alert-circle' : 'calendar'} color={accent} size={26} />}
           </View>
-
-          {/* Routine Title */}
-          <Text
-            className="text-[22px] font-extrabold leading-7 tracking-tight mb-2"
-            style={{ color: isDark ? '#F5F7F6' : '#161E1C' }}
-            numberOfLines={2}
-          >
-            {occurrence.title}
+          <Text className="font-inter-semibold text-lg text-center" style={{ color: colors.textPrimary }}>
+            {loading ? 'Loading your routines' : error ? 'Could not load routines' : 'No routine right now'}
           </Text>
-
-          {/* Time row */}
-          <View className="flex-row items-center mb-2">
-            <ClockIcon color={isDark ? '#9EABA7' : '#52605D'} size={15} />
-            <Text
-              className="text-sm font-semibold ml-1.5"
-              style={{ color: isDark ? '#9EABA7' : '#52605D' }}
-            >
-              {formatTime(occurrence.scheduled_time)}
-            </Text>
-          </View>
-
-          {/* Instruction preview */}
-          {!!previewText && (
-            <Text
-              className="text-sm leading-5"
-              style={{ color: isDark ? '#9EABA7' : '#52605D' }}
-              numberOfLines={2}
-            >
-              {previewText}
-            </Text>
-          )}
+          {!loading && <Text className="font-inter-regular text-sm text-center" style={{ color: colors.textSecondary }}>
+            {error ? 'Check your connection and try again.' : 'Your scheduled routines will appear here.'}
+          </Text>}
+          {!loading && error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} className="min-h-[48px] rounded-xl px-6 justify-center" style={({pressed}) => ({backgroundColor: mint, opacity: pressed ? 0.75 : 1})}>
+            <Text className="font-inter-semibold text-base" style={{color: accent}}>Try again</Text>
+          </Pressable>}
         </View>
-
-        {/* Routine Image Thumbnail (rendered if configured and loaded) */}
-        {!!photoUrl && !imageError && (
-          <View className="w-28 h-28 rounded-2xl overflow-hidden border border-[#E5E0D8] dark:border-[#2C3835] bg-[#FAF8F5] dark:bg-[#121816]">
-            <Image
-              source={{ uri: photoUrl }}
-              style={{ width: '100%', height: '100%' }}
-              resizeMode="cover"
-              onError={() => setImageError(true)}
-            />
+      ) : (
+        <>
+          <View className="flex-row items-start gap-3">
+            <View className="h-14 w-14 rounded-2xl items-center justify-center" style={{ backgroundColor: mint }}>
+              <Ionicons name={visual.icon} size={29} color={accent} />
+            </View>
+            <View className="flex-1">
+              <Text className="font-inter-medium text-[13px]" style={{ color: accent }}>{visual.label}</Text>
+              <Text className="font-inter-semibold text-[22px] leading-[29px] mt-1" style={{ color: colors.textPrimary }}>{occurrence.title}</Text>
+              <View className="flex-row flex-wrap items-center gap-2 mt-2">
+                <Feather name="clock" size={15} color={colors.textSecondary} />
+                <Text className="font-inter-medium text-sm" style={{ color: colors.textSecondary }}>{formatTimeDisplay(occurrence.scheduled_time)}</Text>
+                <Text className="font-inter-medium text-[12px]" style={{ color: statusColor }}>{statusLabel}</Text>
+              </View>
+            </View>
           </View>
-        )}
-      </View>
-
-      {/* Action Buttons Row */}
-      <View className="flex-row items-center gap-3 mt-5">
-        {/* I'VE DONE THIS */}
-        <Pressable
-          onPress={() => !isCompleted && onComplete(occurrence.id)}
-          disabled={isCompleted || isSubmitting}
-          accessibilityRole="button"
-          accessibilityLabel="I've done this"
-          className="flex-[1.5] flex-row items-center justify-center py-3.5 px-4 rounded-2xl shadow-sm"
-          style={({ pressed }) => [
-            {
-              backgroundColor: isCompleted ? '#065F46' : '#0E7A67',
-              opacity: isCompleted ? 0.9 : pressed ? 0.85 : 1,
-            },
-          ]}
-        >
-          {isSubmitting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <>
-              <CheckCircleIcon color="#FFFFFF" size={19} />
-              <Text className="text-white font-extrabold text-[13px] ml-2 tracking-wider uppercase">
-                {isCompleted ? 'COMPLETED' : "I'VE DONE THIS"}
-              </Text>
-            </>
-          )}
-        </Pressable>
-
-        {/* Ask for Help */}
-        <Pressable
-          onPress={() => onAskForHelp(occurrence)}
-          accessibilityRole="button"
-          accessibilityLabel="Ask for help"
-          className="flex-1 flex-row items-center justify-center py-3.5 px-3 rounded-2xl border border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]"
-          style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-        >
-          <UserHelpIcon color={isDark ? '#F5F7F6' : '#161E1C'} size={18} />
-          <Text
-            className="font-bold text-sm ml-2 tracking-tight"
-            style={{ color: isDark ? '#F5F7F6' : '#161E1C' }}
-          >
-            Ask for Help
-          </Text>
-        </Pressable>
-      </View>
+          {!!photo && <View className="mt-4 rounded-xl overflow-hidden" style={{ backgroundColor: soft }}>
+            <AuthorizedRoutineImage uri={photo} className="w-full" style={{ aspectRatio: 2 }} resizeMode="contain" accessibilityLabel={`Reference photo for ${occurrence.title}`} />
+          </View>}
+          {hasInstructions && <Pressable onPress={() => onViewInstructions(occurrence)} accessibilityRole="button" accessibilityLabel={`View instructions for ${occurrence.title}`} className="mt-4 min-h-[56px] rounded-xl flex-row items-center gap-3 p-3" style={({pressed}) => ({ backgroundColor: soft, opacity: pressed ? 0.75 : 1 })}>
+            <Feather name="book-open" size={23} color={accent} />
+            <View className="flex-1">
+              <Text className="font-inter-medium text-base" style={{ color: colors.textPrimary }}>View instructions</Text>
+              {steps.length > 0 && <Text className="font-inter-regular text-[13px] mt-1" style={{ color: colors.textSecondary }}>{steps.length} {steps.length === 1 ? 'step' : 'steps'}</Text>}
+            </View>
+            <Feather name="chevron-right" size={20} color={colors.textSecondary} />
+          </Pressable>}
+          {eligible && <Pressable onPress={() => { if (!isSubmitting) void onComplete(occurrence.id); }} disabled={isSubmitting} accessibilityRole="button" accessibilityLabel={`Mark ${occurrence.title} as done`} accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }} className="mt-4 rounded-full flex-row items-center justify-center gap-3 px-4 py-4" style={({pressed}) => ({ minHeight: 58, width: '100%', backgroundColor: '#0E7A67', opacity: isSubmitting ? 0.65 : pressed ? 0.8 : 1 })}>
+            {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Feather name="check-circle" size={23} color="#FFFFFF" />}
+            <Text className="font-inter-semibold text-[18px] text-white text-center shrink">{isSubmitting ? 'Saving…' : "I've done this"}</Text>
+          </Pressable>}
+          {completed && <View className="mt-4 rounded-xl min-h-[52px] flex-row items-center justify-center gap-2 p-3" style={{backgroundColor: mint}}>
+            <Feather name="check-circle" size={22} color={accent}/><Text className="font-inter-semibold text-base" style={{color:accent}}>Routine completed</Text>
+          </View>}
+        </>
+      )}
     </View>
   );
 };

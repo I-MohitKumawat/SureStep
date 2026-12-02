@@ -1,10 +1,9 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../../../theme/ThemeContext';
 
 export type ScheduleItemType = 'ROUTINE' | 'ACTIVITY';
-
 export interface ScheduleItemData {
   id: string;
   type: ScheduleItemType;
@@ -14,187 +13,33 @@ export interface ScheduleItemData {
   isActive?: boolean;
   rawItem: any;
 }
-
 interface ScheduleItemProps {
   item: ScheduleItemData;
   index: number;
   totalCount: number;
   onPress: (item: ScheduleItemData) => void;
 }
-
-const ChevronRightIcon = ({ color = '#9EABA7', size = 16 }: { color?: string; size?: number }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M9 18l6-6-6-6" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>
-);
-
-// Routine semantic icon: Solid dot when active, checkmark when completed, or hollow circle
-const RoutineNodeIcon = ({
-  isActive,
-  isCompleted,
-  isDark,
-}: {
-  isActive?: boolean;
-  isCompleted?: boolean;
-  isDark: boolean;
-}) => {
-  if (isActive) {
-    return (
-      <View className="w-3.5 h-3.5 rounded-full bg-[#0E7A67] dark:bg-[#14B8A6]" />
-    );
-  }
-  if (isCompleted) {
-    return (
-      <Svg width={16} height={16} viewBox="0 0 24 24" fill="none">
-        <Circle cx="12" cy="12" r="9" stroke="#0E7A67" strokeWidth={2.2} fill={isDark ? '#1C2422' : '#FFFFFF'} />
-        <Path d="M8 12l3 3 5-5" stroke="#0E7A67" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
-    );
-  }
+export const ScheduleItem: React.FC<ScheduleItemProps> = ({ item, index, totalCount, onPress }) => {
+  const { colors, mode } = useTheme();
+  const dark = mode === 'dark';
+  const accent = dark ? '#6EE7B7' : '#0E7A67';
+  const active = !!item.isActive && (item.status === 'SCHEDULED' || item.status === 'ONGOING');
+  const label = item.status === 'COMPLETED' ? 'Done' : item.status === 'OVERDUE' ? 'Overdue' : item.status === 'CANCELLED' ? 'Cancelled' : item.status === 'ONGOING' ? 'In progress' : 'Scheduled';
+  const icon = item.status === 'COMPLETED' ? 'check-circle' : item.status === 'OVERDUE' ? 'alert-circle' : item.status === 'CANCELLED' ? 'x-circle' : item.type === 'ACTIVITY' ? 'play-circle' : 'clock';
+  const tone = item.status === 'OVERDUE' ? (dark ? '#FCD34D' : '#92400E') : active || item.status === 'COMPLETED' ? accent : colors.textSecondary;
   return (
-    <View
-      className="w-3.5 h-3.5 rounded-full border-2 border-[#9CA3AF] dark:border-[#52605D]"
-      style={{ backgroundColor: isDark ? '#1C2422' : '#FFFFFF' }}
-    />
-  );
-};
-
-// Activity semantic icon: Play outline circle to distinguish from routine semantically
-const ActivityNodeIcon = ({
-  isActive,
-  isCompleted,
-  isDark,
-}: {
-  isActive?: boolean;
-  isCompleted?: boolean;
-  isDark: boolean;
-}) => {
-  const color = isActive ? '#0E7A67' : isCompleted ? '#0E7A67' : isDark ? '#52605D' : '#9CA3AF';
-  return (
-    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
-      <Circle cx="12" cy="12" r="9" stroke={color} strokeWidth={2} fill={isDark ? '#1C2422' : '#FFFFFF'} />
-      <Path d="M10 8l6 4-6 4V8z" fill={color} />
-    </Svg>
-  );
-};
-
-export const ScheduleItem: React.FC<ScheduleItemProps> = ({
-  item,
-  index,
-  totalCount,
-  onPress,
-}) => {
-  const { mode } = useTheme();
-  const isDark = mode === 'dark';
-  const isActive = item.isActive;
-  const isCompleted = item.status === 'COMPLETED';
-
-  const isFirst = index === 0;
-  const isLast = index === totalCount - 1;
-  const lineColor = isDark ? '#2C3835' : '#D8D4CC';
-
-  return (
-    <View className="relative">
-      {/* Continuous Vertical Timeline Connector Line */}
-      {totalCount > 1 && (
-        <>
-          {/* Top segment (from row top to node center) */}
-          {!isFirst && (
-            <View
-              style={{
-                position: 'absolute',
-                left: 23,
-                top: 0,
-                bottom: '50%',
-                width: 2,
-                backgroundColor: lineColor,
-                zIndex: 0,
-              }}
-            />
-          )}
-          {/* Bottom segment (from node center to row bottom) */}
-          {!isLast && (
-            <View
-              style={{
-                position: 'absolute',
-                left: 23,
-                top: '50%',
-                bottom: 0,
-                width: 2,
-                backgroundColor: lineColor,
-                zIndex: 0,
-              }}
-            />
-          )}
-        </>
-      )}
-
-      {/* Row Pressable */}
-      <Pressable
-        onPress={() => onPress(item)}
-        accessibilityRole="button"
-        accessibilityLabel={`${item.title} at ${item.timeStr}`}
-        className={`flex-row items-center justify-between py-3 px-2 rounded-2xl ${
-          isActive
-            ? 'bg-[#E6F4F1] dark:bg-[#16332D]'
-            : 'bg-transparent'
-        }`}
-        style={({ pressed }) => [pressed && { opacity: 0.75 }]}
-      >
-        <View className="flex-row items-center flex-1 mr-2">
-          {/* Node Column on Timeline Track */}
-          <View className="w-8 items-center justify-center mr-2.5 z-10">
-            {item.type === 'ACTIVITY' ? (
-              <ActivityNodeIcon isActive={isActive} isCompleted={isCompleted} isDark={isDark} />
-            ) : (
-              <RoutineNodeIcon isActive={isActive} isCompleted={isCompleted} isDark={isDark} />
-            )}
+    <View style={{ borderBottomWidth: index < totalCount - 1 ? 1 : 0, borderBottomColor: colors.borderSubtle }}>
+      <Pressable onPress={() => onPress(item)} accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.timeStr}, ${label}`} className="min-h-[76px] flex-row items-center gap-3 rounded-xl px-3 py-3" style={({pressed}) => ({ backgroundColor: active ? (dark ? '#203E32' : '#E4F3EC') : 'transparent', opacity: pressed ? 0.75 : 1 })}>
+        <View className="h-10 w-10 rounded-xl items-center justify-center" style={{backgroundColor: dark ? '#263630' : '#F0F4F1'}}><Feather name={icon} size={21} color={tone}/></View>
+        <View className="flex-1">
+          <Text className="font-inter-semibold text-[16px] leading-[23px]" style={{color:colors.textPrimary}}>{item.title}</Text>
+          <View className="flex-row flex-wrap items-center gap-2 mt-1">
+            <Text className="font-inter-medium text-[13px]" style={{color:colors.textSecondary}}>{item.timeStr}</Text>
+            <Text className="font-inter-medium text-[12px]" style={{color:tone}}>{label}</Text>
           </View>
-
-          {/* Time (12h format e.g. 8:00 AM) */}
-          <Text
-            className={`text-sm w-20 mr-2 ${
-              isActive
-                ? 'font-bold text-[#0E7A67] dark:text-[#b1f3da]'
-                : isDark
-                ? 'font-medium text-[#9EABA7]'
-                : 'font-semibold text-[#161E1C]'
-            }`}
-            numberOfLines={1}
-          >
-            {item.timeStr}
-          </Text>
-
-          {/* Title */}
-          <Text
-            className={`text-sm flex-1 ${
-              isActive
-                ? 'font-extrabold text-[#161E1C] dark:text-[#F5F7F6]'
-                : isCompleted
-                ? 'font-medium text-[#52605D] dark:text-[#9EABA7]'
-                : isDark
-                ? 'font-semibold text-[#F5F7F6]'
-                : 'font-semibold text-[#161E1C]'
-            }`}
-            numberOfLines={1}
-          >
-            {item.title}
-          </Text>
         </View>
-
-        {/* Right chevron */}
-        <ChevronRightIcon
-          color={isActive ? (isDark ? '#b1f3da' : '#0E7A67') : isDark ? '#52605D' : '#9CA3AF'}
-          size={16}
-        />
+        <Feather name="chevron-right" size={20} color={colors.textSecondary}/>
       </Pressable>
-
-      {/* Subtle Horizontal Divider between consecutive inactive items */}
-      {!isLast && !isActive && (
-        <View
-          className="ml-12 border-b border-[#E5E0D8]/60 dark:border-[#2C3835]/80"
-        />
-      )}
     </View>
   );
 };

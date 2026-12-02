@@ -1,8 +1,9 @@
 /**
  * SureStep — src/services/notificationService.ts
  *
- * Frontend API wrapper for all notification, reminder, and settings endpoints.
- * Single import point for all notification-related API calls.
+ * Notification history, read state, preferences, and diagnostic notifications.
+ * Routine reminders are not a V1 entity; routine progress is represented by
+ * canonical routine occurrences.
  */
 import apiClient from './apiClient';
 
@@ -24,23 +25,8 @@ export interface NotificationLog {
   action_link: string | null;
   created_at: string;
   is_test?: boolean;
-}
-
-export interface ReminderLog {
-  id: string;
-  patient_id: string;
-  reference_id: string | null;
-  reference_type: 'ROUTINE' | 'MEDICATION' | 'APPOINTMENT' | 'CUSTOM';
-  title: string;
-  body: string | null;
-  scheduled_at: string;
-  state: 'SCHEDULED' | 'ACTIVE' | 'COMPLETED' | 'SNOOZED' | 'MISSED' | 'SKIPPED';
-  snooze_count: number;
-  snoozed_until: string | null;
-  escalation_level: number;
-  history: Array<Record<string, any>>;
-  created_at: string;
-  updated_at: string;
+  /** Server decision after current-access check. Missing is not authorization. */
+  content_access_allowed?: boolean;
 }
 
 export interface NotificationSettings {
@@ -63,62 +49,144 @@ export interface NotificationSettings {
   critical_alert_pref: string;
 }
 
-// ─── Notification History ─────────────────────────────────────────────────────
+export interface NotificationHistoryPage {
+  notifications: NotificationLog[];
+  unread_count: number;
+  has_more: boolean;
+  next_cursor: string | null;
+}
 
-export async function fetchNotificationHistory(): Promise<NotificationLog[]> {
-  const res = await apiClient.get('/alerts/history');
-  const list: any[] = res.data?.data?.notifications ?? res.data?.notifications ?? [];
-  return list.map((item) => ({
+export interface ActivityFeedItem {
+  id: string;
+  category: 'SAFETY' | 'ROUTINE' | 'CIRCLE' | 'RELATIONSHIP';
+  event_type: string;
+  title: string;
+  subtitle: string | null;
+  occurred_at: string;
+  patient_id: string | null;
+  patient_name: string | null;
+  circle_id: string | null;
+  entity_type: string;
+  entity_id: string;
+  content_access_allowed: boolean;
+  destination: {
+    screen: string | null;
+    params: Record<string, string>;
+  };
+}
+
+export interface ActivityFeedPage {
+  activities: ActivityFeedItem[];
+  has_more: boolean;
+  next_cursor: string | null;
+}
+
+function normalizeNotificationItem(item: any): NotificationLog {
+  return {
     ...item,
+    content_access_allowed: item.content_access_allowed === true,
     payload: typeof item.payload === 'string'
       ? (() => { try { return JSON.parse(item.payload); } catch { return {}; } })()
       : (item.payload ?? {}),
-  }));
+  };
 }
 
-export async function markNotificationRead(id: string): Promise<void> {
-  await apiClient.post(`/alerts/${id}/read`);
-}
+// ─── Notification History ─────────────────────────────────────────────────────
 
-export async function markAllNotificationsRead(): Promise<void> {
-  await apiClient.post('/alerts/read-all');
-}
-
-// ─── Reminders ────────────────────────────────────────────────────────────────
-
-export async function fetchActiveReminders(patientId?: string): Promise<ReminderLog[]> {
-  const params = patientId ? { patientId } : {};
-  const res = await apiClient.get('/alerts/reminders/active', { params });
-  return res.data?.data?.reminders ?? res.data?.reminders ?? [];
-}
-
-export type ReminderAction = 'COMPLETE' | 'SNOOZE' | 'SKIP';
-
-export async function performReminderAction(
-  reminderId: string,
-  action: ReminderAction,
-  snoozeMinutes?: number,
-): Promise<ReminderLog> {
-  const body: Record<string, any> = { action };
-  if (action === 'SNOOZE' && snoozeMinutes) {
-    body.snooze_minutes = snoozeMinutes;
+export async function fetchNotificationHistoryPage(params?: {
+  cursor?: string | null;
+  limit?: number;
+}): Promise<NotificationHistoryPage> {
+  const query: Record<string, any> = {};
+  if (params?.cursor) query.cursor = params.cursor;
+  if (params?.limit) query.limit = params.limit;
+  const res = await apiClient.get('/alerts/history', { params: query });
+  const data = res.data?.data ?? res.data;
+  const list: unknown = data?.notifications;
+  if (!Array.isArray(list) || list.some(item => !item || typeof item.id !== 'string' || typeof item.user_id !== 'string')) {
+    throw new Error('Invalid notification history response');
   }
-  const res = await apiClient.post(`/alerts/reminders/${reminderId}/action`, body);
-  return res.data?.data?.reminder ?? res.data?.reminder;
+  const notifications = list.map(normalizeNotificationItem);
+  return {
+    notifications,
+    unread_count:
+      typeof data?.unread_count === 'number'
+        ? data.unread_count
+        : notifications.filter((n) => !n.is_read).length,
+    has_more: Boolean(data?.has_more),
+    next_cursor: typeof data?.next_cursor === 'string' ? data.next_cursor : null,
+  };
+}
+
+export async function fetchNotificationHistory(): Promise<NotificationLog[]> {
+  const page = await fetchNotificationHistoryPage();
+  return page.notifications;
+}
+
+export async function fetchUnreadNotificationCount(): Promise<number> {
+  const res = await apiClient.get('/alerts/unread-count');
+  const count = res.data?.data?.unread_count ?? res.data?.unread_count;
+  if (typeof count !== 'number' || !Number.isFinite(count) || count < 0) {
+    throw new Error('Invalid unread count response');
+  }
+  return count;
+}
+
+export async function fetchNotificationById(id: string): Promise<NotificationLog> {
+  const res = await apiClient.get(`/alerts/notifications/${id}`);
+  const item = res.data?.data?.notification ?? res.data?.notification;
+  if (!item || typeof item.id !== 'string' || typeof item.user_id !== 'string') {
+    throw new Error('Invalid notification response');
+  }
+  return normalizeNotificationItem(item);
+}
+
+export async function markNotificationRead(id: string): Promise<number | undefined> {
+  const res = await apiClient.post(`/alerts/${id}/read`);
+  const count = res.data?.data?.unread_count ?? res.data?.unread_count;
+  return typeof count === 'number' ? count : undefined;
+}
+
+export async function markAllNotificationsRead(): Promise<number | undefined> {
+  const res = await apiClient.post('/alerts/read-all');
+  const count = res.data?.data?.unread_count ?? res.data?.unread_count;
+  return typeof count === 'number' ? count : undefined;
+}
+
+export async function fetchActivityFeed(params?: {
+  patientId?: string;
+  category?: 'SAFETY' | 'ROUTINE' | 'CIRCLE' | 'RELATIONSHIP';
+  cursor?: string | null;
+  limit?: number;
+}): Promise<ActivityFeedPage> {
+  const res = await apiClient.get('/activity', { params });
+  const data = res.data?.data ?? res.data;
+  if (!Array.isArray(data?.activities)) {
+    throw new Error('Invalid activity feed response');
+  }
+  return {
+    activities: data.activities,
+    has_more: Boolean(data.has_more),
+    next_cursor: typeof data.next_cursor === 'string' ? data.next_cursor : null,
+  };
 }
 
 // ─── Notification Settings ────────────────────────────────────────────────────
 
 export async function fetchNotificationSettings(): Promise<NotificationSettings> {
   const res = await apiClient.get('/alerts/settings');
-  return res.data?.data?.settings ?? res.data?.settings;
+  const settings = res.data?.data?.settings ?? res.data?.settings;
+  if (!settings || typeof settings.user_id !== 'string' || typeof settings.role !== 'string') throw new Error('Invalid notification settings response');
+  return settings;
 }
 
 export async function updateNotificationSettings(
   patch: Partial<Omit<NotificationSettings, 'user_id' | 'role'>>,
 ): Promise<NotificationSettings> {
   const res = await apiClient.put('/alerts/settings', patch);
-  return res.data?.data?.settings ?? res.data?.settings;
+  const settings = res.data?.data?.settings ?? res.data?.settings;
+  if (!settings || typeof settings.user_id !== 'string' || typeof settings.role !== 'string') throw new Error('Invalid notification settings response');
+  return settings;
 }
 
 // ─── Test / Validation Endpoints ──────────────────────────────────────────────
@@ -126,14 +194,4 @@ export async function updateNotificationSettings(
 export async function triggerTestNotification(): Promise<NotificationLog> {
   const res = await apiClient.post('/alerts/test/notification');
   return res.data?.data?.notification ?? res.data?.notification;
-}
-
-export async function triggerTestReminder(): Promise<ReminderLog> {
-  const res = await apiClient.post('/alerts/test/reminder');
-  return res.data?.data?.reminder ?? res.data?.reminder;
-}
-
-export async function triggerTestEscalation(): Promise<ReminderLog> {
-  const res = await apiClient.post('/alerts/test/escalation');
-  return res.data?.data?.reminder ?? res.data?.reminder;
 }

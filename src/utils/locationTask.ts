@@ -30,6 +30,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   checkBreach,
   fetchPatientGeofences,
+  getPersistedLocationSharingConsent,
   writeLocationPing,
   type Coords,
   type GeofenceZone,
@@ -86,6 +87,7 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
   const altitudeM  = loc.coords.altitude  ?? undefined;
 
   try {
+    if (!(await getPersistedLocationSharingConsent())) return;
     const inEmergency  = (await AsyncStorage.getItem(EMERGENCY_STATE_KEY)) === 'true';
     const minIntervalMs = adaptiveIntervalMs(speedMs, inEmergency);
 

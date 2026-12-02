@@ -17,6 +17,15 @@ export interface CareCircle {
 
 export type SafeZone = SafeZoneItem;
 
+export const MANAGE_ROUTINES_PERMISSION = 'Manage Routines' as const;
+
+export interface CirclePermissionRecord {
+  id?: string;
+  permission_name: string;
+  patient_id?: string | null;
+  granted_at?: string;
+}
+
 export interface CircleMember {
   id: string;
   user_id: string;
@@ -28,6 +37,8 @@ export interface CircleMember {
   is_owner: boolean;
   joined_at: string;
   permissions?: string[];
+  routine_patient_ids?: string[];
+  permission_records?: CirclePermissionRecord[];
 }
 
 export interface CirclePatient {
@@ -58,6 +69,32 @@ export interface SafeZoneItem {
   boundary_type?: 'soft' | 'hard';
   monitored_patients?: { patient_id: string; patient_name?: string }[];
   created_at?: string;
+  updated_at?: string;
+}
+
+/**
+ * Resolve the caller's active Circle that contains the given Patient.
+ * V1 exposes one active Circle per user via GET /care-circles/my; the response
+ * includes the associated Patients for membership and Patient callers.
+ */
+export async function resolveCircleIdForPatient(
+  patientId: string,
+  options?: { throwOnError?: boolean },
+): Promise<string | null> {
+  const circles = await listMyCareCircles(options);
+  for (const circle of circles) {
+    const patients = (circle as any).patients;
+    if (
+      Array.isArray(patients) &&
+      patients.some((p: any) => (p.id ?? p.patient_id) === patientId)
+    ) {
+      return circle.id;
+    }
+    if (Array.isArray((circle as any).patient_ids) && (circle as any).patient_ids.includes(patientId)) {
+      return circle.id;
+    }
+  }
+  return circles[0]?.id ?? null;
 }
 
 export interface JoinRequest {
@@ -72,15 +109,36 @@ export interface JoinRequest {
   created_at: string;
 }
 
+export interface CareCirclePerson {
+  id: string;
+  name: string;
+  role: string;
+  relationship_type: string;
+  photo_url?: string | null;
+  relation_label?: string | null;
+  check_in_lat?: number | null;
+  check_in_lng?: number | null;
+  last_location_update?: string | null;
+  last_known_lat?: number | null;
+  last_known_lng?: number | null;
+  last_ping_at?: string | null;
+}
+
 // ─── Care Circles CRUD ────────────────────────────────────────────────────────
 
-export async function listMyCareCircles(): Promise<CareCircle[]> {
+export async function listMyCareCircles(
+  options?: { throwOnError?: boolean },
+): Promise<CareCircle[]> {
   try {
     let res;
     try {
       res = await apiClient.get('/care-circles/my');
-    } catch {
-      res = await apiClient.get('/care-circles');
+    } catch (firstErr: any) {
+      if (firstErr?.response?.status === 404) {
+        res = await apiClient.get('/care-circles');
+      } else {
+        throw firstErr;
+      }
     }
     const payload = res.data;
     if (!payload) return [];
@@ -107,6 +165,7 @@ export async function listMyCareCircles(): Promise<CareCircle[]> {
     }));
   } catch (err) {
     console.warn('[careCircleService] listMyCareCircles error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
@@ -126,12 +185,20 @@ export async function createCareCircle(name: string): Promise<CareCircle> {
   return circle;
 }
 
-export async function getCareCircleDetails(circleId: string): Promise<CareCircle | null> {
+export async function getCareCircleDetails(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CareCircle | null> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}`);
-    return res.data?.circle ?? res.data?.data?.circle ?? res.data?.data ?? null;
+    const circle = res.data?.circle ?? res.data?.data?.circle ?? res.data?.data ?? null;
+    if (!circle || typeof circle !== 'object' || !circle.id) {
+      throw new Error('Invalid Care Circle response');
+    }
+    return circle;
   } catch (err) {
     console.warn('[careCircleService] getCareCircleDetails error:', err);
+    if (options?.throwOnError) throw err;
     return null;
   }
 }
@@ -150,11 +217,17 @@ export async function transferCircleOwnership(circleId: string, newOwnerId: stri
 
 // ─── Members & Permissions ───────────────────────────────────────────────────
 
-export async function listCircleMembers(circleId: string): Promise<CircleMember[]> {
+export async function listCircleMembers(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CircleMember[]> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}/members`);
     const d = res.data?.data ?? res.data?.members;
-    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.members) ? res.data.data.members : []);
+    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.members) ? res.data.data.members : null);
+    if (!Array.isArray(rawList)) {
+      throw new Error('Invalid circle members response');
+    }
     return rawList.map((m: any) => ({
       id: m.id || m.member_id,
       user_id: m.user_id,
@@ -168,11 +241,80 @@ export async function listCircleMembers(circleId: string): Promise<CircleMember[
       permissions: Array.isArray(m.permissions)
         ? m.permissions.map((p: any) => (typeof p === 'string' ? p : p.permission_name))
         : [],
+      routine_patient_ids: Array.isArray(m.routine_patient_ids) ? m.routine_patient_ids : [],
+      permission_records: Array.isArray(m.permission_records) ? m.permission_records : [],
     }));
   } catch (err) {
     console.warn('[careCircleService] listCircleMembers error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
+}
+
+export interface CaregiverAssignment {
+  assignment_id: string;
+  patient_id: string;
+  patient_name: string;
+  is_active: boolean;
+  assigned_at: string;
+}
+
+export interface CaregiverRelationship {
+  id: string;
+  circle_id: string;
+  caregiver_id: string;
+  caregiver_name: string;
+  caregiver_email?: string | null;
+  caregiver_phone?: string | null;
+  photo_url?: string | null;
+  status: 'ACTIVE' | 'NOTICE_PERIOD' | 'SUSPENDED' | 'TERMINATED';
+  created_at: string;
+  notice_started_at?: string | null;
+  notice_expires_at?: string | null;
+  ended_at?: string | null;
+  termination_reason?: string | null;
+  termination_notes?: string | null;
+  assignments: CaregiverAssignment[];
+}
+
+export async function listCircleCaregivers(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CaregiverRelationship[]> {
+  try {
+    const res = await apiClient.get(`/care-circles/${circleId}/caregivers`);
+    const data = res.data?.data ?? res.data;
+    if (!Array.isArray(data)) throw new Error('Invalid caregivers response');
+    return data;
+  } catch (err) {
+    console.warn('[careCircleService] listCircleCaregivers error:', err);
+    if (options?.throwOnError) throw err;
+    return [];
+  }
+}
+
+export async function submitCaregiverNotice(
+  circleId: string,
+  relationshipId: string,
+  dto: { reason?: string; isSafetyException?: boolean },
+): Promise<CaregiverRelationship> {
+  const res = await apiClient.post(
+    `/care-circles/${circleId}/caregivers/${relationshipId}/notice`,
+    dto,
+  );
+  return res.data?.data ?? res.data;
+}
+
+export async function terminateCaregiverRelationship(
+  circleId: string,
+  relationshipId: string,
+  dto: { reason?: string; notes?: string },
+): Promise<CaregiverRelationship> {
+  const res = await apiClient.post(
+    `/care-circles/${circleId}/caregivers/${relationshipId}/terminate`,
+    dto,
+  );
+  return res.data?.data ?? res.data;
 }
 
 export async function removeCircleMember(circleId: string, memberId: string): Promise<void> {
@@ -182,30 +324,50 @@ export async function removeCircleMember(circleId: string, memberId: string): Pr
 export async function grantMemberPermission(
   circleId: string,
   memberId: string,
-  permissionName: string
+  permissionName: string,
+  patientId?: string | null
 ): Promise<void> {
-  await apiClient.post(`/care-circles/${circleId}/members/${memberId}/permissions`, { permissionName });
+  await apiClient.post(`/care-circles/${circleId}/members/${memberId}/permissions`, {
+    permissionName,
+    ...(patientId ? { patientId } : {}),
+  });
 }
 
 export async function revokeMemberPermission(
   circleId: string,
   memberId: string,
-  permissionName: string
+  permissionName: string,
+  patientId?: string | null
 ): Promise<void> {
   await apiClient.delete(`/care-circles/${circleId}/members/${memberId}/permissions`, {
-    params: { permissionName },
+    params: {
+      permissionName,
+      ...(patientId ? { patientId } : {}),
+    },
   });
 }
 
 export async function updateMemberPermissions(
   circleId: string,
   memberId: string,
-  permissions: string[]
+  permissions: string[],
+  options?: { routinePatientIds?: string[] | null }
 ): Promise<void> {
+  const payload = {
+    permissions,
+    ...(options?.routinePatientIds !== undefined
+      ? { routinePatientIds: options.routinePatientIds }
+      : {}),
+  };
   try {
-    await apiClient.put(`/care-circles/${circleId}/members/${memberId}/permissions`, { permissions });
-  } catch (err) {
-    await apiClient.patch(`/care-circles/${circleId}/members/${memberId}/permissions`, { permissions });
+    await apiClient.put(`/care-circles/${circleId}/members/${memberId}/permissions`, payload);
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 404 || status === 405) {
+      await apiClient.patch(`/care-circles/${circleId}/members/${memberId}/permissions`, payload);
+      return;
+    }
+    throw err;
   }
 }
 
@@ -262,17 +424,47 @@ export async function lookupCircleInvite(code: string): Promise<{
   };
 }
 
-export async function redeemCircleInvite(code: string): Promise<any> {
+export async function redeemCircleInvite(
+  code: string,
+  capabilities?: { manageOwnRoutines?: boolean; findCaregivers?: boolean },
+): Promise<any> {
   const clean = (code || '').trim();
-  const res = await apiClient.post(`/care-circles/invitations/${encodeURIComponent(clean)}/join`);
+  const res = await apiClient.post(
+    `/care-circles/invitations/${encodeURIComponent(clean)}/join`,
+    capabilities ?? {},
+  );
   return res.data?.data ?? res.data;
 }
 
-export async function listJoinRequests(circleId: string): Promise<JoinRequest[]> {
+export interface PendingCircleJoinRequest {
+  id: string;
+  circle_id: string;
+  circle_name: string;
+  owner_name: string;
+  status: 'PENDING' | string;
+  requested_manage_own_routines: boolean | null;
+  requested_find_caregivers: boolean | null;
+  created_at: string;
+}
+
+export async function listMyPendingJoinRequests(): Promise<PendingCircleJoinRequest[]> {
+  const res = await apiClient.get('/care-circles/join-requests/my-pending');
+  const data = res.data?.data ?? res.data;
+  if (!Array.isArray(data)) throw new Error('Invalid pending join requests response');
+  return data;
+}
+
+export async function listJoinRequests(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<JoinRequest[]> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}/join-requests`);
     const d = res.data?.data ?? res.data?.requests;
-    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.requests) ? res.data.data.requests : []);
+    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.requests) ? res.data.data.requests : null);
+    if (!Array.isArray(rawList)) {
+      throw new Error('Invalid join requests response');
+    }
     return rawList.map((row: any) => ({
       id: row.id,
       circle_id: row.circle_id,
@@ -286,6 +478,7 @@ export async function listJoinRequests(circleId: string): Promise<JoinRequest[]>
     }));
   } catch (err) {
     console.warn('[careCircleService] listJoinRequests error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
@@ -300,11 +493,17 @@ export async function reviewJoinRequest(
 
 // ─── Associated Patients ──────────────────────────────────────────────────────
 
-export async function listCirclePatients(circleId: string): Promise<CirclePatient[]> {
+export async function listCirclePatients(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CirclePatient[]> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}/patients`);
     const d = res.data?.data ?? res.data?.patients;
-    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.patients) ? res.data.data.patients : []);
+    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.patients) ? res.data.data.patients : null);
+    if (!Array.isArray(rawList)) {
+      throw new Error('Invalid circle patients response');
+    }
     return rawList.map((p: any) => ({
       id: p.id || p.patient_id || p.association_id,
       name: p.name || 'Patient',
@@ -323,12 +522,39 @@ export async function listCirclePatients(circleId: string): Promise<CirclePatien
     }));
   } catch (err) {
     console.warn('[careCircleService] listCirclePatients error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
 
 export async function associatePatientToCircle(circleId: string, patientId: string): Promise<void> {
   await apiClient.post(`/care-circles/${circleId}/patients`, { patientId });
+}
+
+/**
+ * Care Circle people for map display: Owner, Family, and Caregiver members.
+ * The Patient is represented by the map's patient marker and excluded here.
+ */
+export async function listCareCirclePeopleForPatient(patientId: string): Promise<CareCirclePerson[]> {
+  const circleId = await resolveCircleIdForPatient(patientId);
+  if (!circleId) return [];
+  const members = await listCircleMembers(circleId);
+  return members
+    .filter((m) => m.user_global_role !== 'PATIENT')
+    .map((m) => ({
+      id: m.user_id,
+      name: m.name,
+      role: m.user_global_role === 'CAREGIVER' ? 'CAREGIVER' : 'FAMILY',
+      relationship_type: m.user_global_role === 'CAREGIVER' ? 'CAREGIVER' : 'FAMILY',
+      photo_url: m.photo_url ?? null,
+      relation_label: m.role_in_circle,
+      check_in_lat: null,
+      check_in_lng: null,
+      last_location_update: null,
+      last_known_lat: null,
+      last_known_lng: null,
+      last_ping_at: null,
+    }));
 }
 
 // ─── Safe Zones ───────────────────────────────────────────────────────────────
@@ -346,6 +572,22 @@ export async function listCircleSafeZones(circleId: string): Promise<SafeZoneIte
   }
 }
 
+/**
+ * List canonical Safe Zones that monitor the given Patient.
+ * Safe Zones are Circle-owned; zones with no monitored patients are excluded
+ * because they do not apply to any Patient in V1.
+ */
+export async function listSafeZonesForPatient(patientId: string): Promise<SafeZoneItem[]> {
+  const circleId = await resolveCircleIdForPatient(patientId);
+  if (!circleId) return [];
+  const zones = await listCircleSafeZones(circleId);
+  return zones.filter((zone) => {
+    const monitored = zone.monitored_patients;
+    if (!Array.isArray(monitored) || monitored.length === 0) return false;
+    return monitored.some((p) => p.patient_id === patientId);
+  });
+}
+
 export async function createCircleSafeZone(
   circleId: string,
   dto: {
@@ -357,7 +599,7 @@ export async function createCircleSafeZone(
   }
 ): Promise<SafeZoneItem> {
   const res = await apiClient.post(`/care-circles/${circleId}/safe-zones`, dto);
-  return res.data?.data?.safe_zone ?? res.data?.safe_zone;
+  return res.data?.data?.safe_zone ?? res.data?.data ?? res.data?.safe_zone;
 }
 
 export async function updateCircleSafeZone(
@@ -372,7 +614,7 @@ export async function updateCircleSafeZone(
   }
 ): Promise<SafeZoneItem> {
   const res = await apiClient.patch(`/care-circles/${circleId}/safe-zones/${zoneId}`, dto);
-  return res.data?.data?.safe_zone ?? res.data?.safe_zone;
+  return res.data?.data?.safe_zone ?? res.data?.data ?? res.data?.safe_zone;
 }
 
 export async function deleteCircleSafeZone(circleId: string, zoneId: string): Promise<void> {

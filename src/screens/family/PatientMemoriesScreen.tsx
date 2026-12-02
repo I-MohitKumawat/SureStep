@@ -1,655 +1,714 @@
-/**
- * SureStep — src/screens/family/PatientMemoriesScreen.tsx
- * Screen displaying the patient's cherished memories for Family members.
- * Aligns with "Ramesh’s Cherished Memories.png".
- *
- * Connected to:
- *   GET /patients/:patientId/memories
- *   POST /patients/:patientId/memories
- *   DELETE /patients/:patientId/memories/:id
- *
- * Guarded by canonical permission: 'Manage Patient Memories' or Circle Owner.
- */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   Image,
   Modal,
   Pressable,
   RefreshControl,
   ScrollView,
-  StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
+import { Video, ResizeMode } from 'expo-av';
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { FamilyStackParams } from '../../types/navigation.types';
 import { useFamilyContext } from '../../context/FamilyContext';
-import { C } from '../../theme/colors';
-import { F } from '../../theme/fonts';
 import {
-  fetchPatientMemories,
   createPatientMemory,
+  deleteOrphanedMemoryMedia,
   deletePatientMemory,
-  MemoryItem,
+  updatePatientMemory,
+  uploadPatientMemoryMedia,
+  type MemoryItem,
+  type UploadedMemoryMedia,
 } from '../../services/memoryService';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const CARD_GAP = 12;
-const CARD_WIDTH = (SCREEN_WIDTH - 40 - CARD_GAP) / 2;
+import { fetchConnectedPeople, type ConnectedPerson } from '../../services/relationshipService';
+import { getSocket } from '../../services/socketClient';
+import { Action, Back, MemoryGrid, MemoryState, remoteMedia, useMemoryColors, useMemoryPage } from '../../components/memories/MemoryUI';
+import { AuthorizedMemoryImage, AuthorizedMemoryVideo } from '../../components/memories/AuthorizedMemoryMedia';
 
 type Props = NativeStackScreenProps<FamilyStackParams, 'PatientMemoriesScreen'>;
+type Kind = MemoryItem['media_type'];
+type UploadStatus = 'idle' | 'uploading' | 'uploaded' | 'error';
 
-type FilterType = 'ALL' | 'PHOTO' | 'VIDEO' | 'TEXT';
+const types: { key: Kind; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
+  { key: 'PHOTO', label: 'Photo', icon: 'image-outline' },
+  { key: 'VIDEO', label: 'Video', icon: 'videocam-outline' },
+  { key: 'TEXT', label: 'Text', icon: 'chatbubble-ellipses-outline' },
+];
+
+const filters = [
+  { key: 'ALL', label: 'All' },
+  { key: 'PHOTO', label: 'Photos' },
+  { key: 'VIDEO', label: 'Videos' },
+  { key: 'TEXT', label: 'Notes' },
+] as const;
 
 export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) => {
-  const insets = useSafeAreaInsets();
-  const { patientId, patientName = 'Patient' } = route.params;
-  const { isOwner, hasPermission } = useFamilyContext();
+  const { patientId } = route.params;
+  const focused = useIsFocused();
+  const { isOwner, hasPermission, patients, isLoading } = useFamilyContext();
+  const colors = useMemoryColors(true);
+  const patient = patients.find((p) => p.id === patientId);
+  const patientName = patient?.name || route.params.patientName || 'Patient';
+  const inScope = Boolean(patient);
+  const canManageMemories = !isLoading && inScope && (isOwner || hasPermission('Manage Patient Memories'));
+  const page = useMemoryPage(patientId, undefined, 24, inScope && !isLoading && focused);
 
-  const canManageMemories = isOwner || hasPermission('Manage Patient Memories');
+  const [filter, setFilter] = useState<'ALL' | Kind>('ALL');
+  const [open, setOpen] = useState(false);
+  const [editingMemory, setEditingMemory] = useState<MemoryItem | null>(null);
+  const [kind, setKind] = useState<Kind | null>(null);
+  const [title, setTitle] = useState('');
+  const [caption, setCaption] = useState('');
+  const [associatedPersonId, setAssociatedPersonId] = useState<string | null>(null);
+  const [people, setPeople] = useState<ConnectedPerson[]>([]);
+  const [asset, setAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [uploadStatus, setUploadStatus] = useState<UploadStatus>('idle');
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadedMedia, setUploadedMedia] = useState<UploadedMemoryMedia | null>(null);
+  const [existingMediaKey, setExistingMediaKey] = useState<string | null>(null);
+  const [existingMediaAssetId, setExistingMediaAssetId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState('');
 
-  const [memories, setMemories] = useState<MemoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [selectedFilter, setSelectedFilter] = useState<FilterType>('ALL');
+  const mutationLock = useRef(false);
+  const pickerSequence = useRef(0);
+  const uploadSeq = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const uploadedDraftRef = useRef<{ patientId: string; mediaId: string } | null>(null);
+  const scopeRef = useRef({ patientId, canManageMemories });
+  scopeRef.current = { patientId, canManageMemories };
+  const [draftPatient, setDraftPatient] = useState('');
 
-  // Modal State for Adding Memory
-  const [modalVisible, setModalVisible] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newType, setNewType] = useState<'PHOTO' | 'TEXT' | 'VIDEO'>('PHOTO');
-  const [newCaption, setNewCaption] = useState('');
-  const [creating, setCreating] = useState(false);
-
-  const loadMemories = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-
-    try {
-      const res = await fetchPatientMemories(patientId, { limit: 50 });
-      setMemories(res.memories || []);
-    } catch (err) {
-      console.warn('[PatientMemoriesScreen] loadMemories error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
+  const cleanupOrphanDraft = (candidate?: { patientId: string; mediaId: string } | null) => {
+    const target = candidate ?? uploadedDraftRef.current;
+    if (target?.mediaId && target?.patientId) {
+      if (target === uploadedDraftRef.current) uploadedDraftRef.current = null;
+      void deleteOrphanedMemoryMedia(target.patientId, target.mediaId).catch(() => undefined);
     }
-  }, [patientId]);
+  };
+
+  const reset = (cleanupDraft = true) => {
+    pickerSequence.current++;
+    uploadSeq.current++;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    if (cleanupDraft) cleanupOrphanDraft();
+    uploadedDraftRef.current = null;
+    setEditingMemory(null);
+    setKind(null);
+    setTitle('');
+    setCaption('');
+    setAssociatedPersonId(null);
+    setAsset(null);
+    setUploadStatus('idle');
+    setUploadProgress(0);
+    setUploadedMedia(null);
+    setExistingMediaKey(null);
+    setExistingMediaAssetId(null);
+    setError('');
+    setPicking(false);
+  };
 
   useEffect(() => {
-    void loadMemories();
-  }, [loadMemories]);
+    if (!canManageMemories || draftPatient !== patientId) {
+      setOpen(false);
+      reset(true);
+    }
+  }, [canManageMemories, patientId, draftPatient]);
 
-  const filteredMemories = memories.filter((m) => {
-    if (selectedFilter === 'ALL') return true;
-    return m.media_type === selectedFilter;
-  });
+  useEffect(() => {
+    let active = true;
+    if (!inScope || isLoading) {
+      setPeople([]);
+      return;
+    }
+    void fetchConnectedPeople({ patientId, throwOnError: false }).then((list) => {
+      if (active) setPeople(list);
+    });
+    return () => {
+      active = false;
+    };
+  }, [patientId, inScope, isLoading]);
 
-  const photoCount = memories.filter((m) => m.media_type === 'PHOTO').length;
-  const videoCount = memories.filter((m) => m.media_type === 'VIDEO').length;
-  const textCount = memories.filter((m) => m.media_type === 'TEXT').length;
+  // Reload cleanly on realtime events & close composer immediately if permissions are revoked
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket || !patientId) return;
+    socket.emit('join:patient', patientId);
 
-  const handleCreateMemory = async () => {
-    const trimmedTitle = newTitle.trim();
-    if (!trimmedTitle) {
-      Alert.alert('Required', 'Please enter a title for this memory.');
+    const onMemoryChanged = (payload: any) => {
+      const targetId = payload?.patientId ?? payload?.patient_id;
+      if (targetId && targetId !== patientId) return;
+      void page.reload();
+    };
+
+    socket.on('memory:created', onMemoryChanged);
+    socket.on('memory:updated', onMemoryChanged);
+    socket.on('memory:deleted', onMemoryChanged);
+
+    return () => {
+      socket.off('memory:created', onMemoryChanged);
+      socket.off('memory:updated', onMemoryChanged);
+      socket.off('memory:deleted', onMemoryChanged);
+    };
+  }, [patientId, page.reload]);
+
+  const startMediaUpload = async (
+    selectedAsset: ImagePicker.ImagePickerAsset,
+    mediaKind: 'PHOTO' | 'VIDEO',
+  ) => {
+    const seqId = ++uploadSeq.current;
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    cleanupOrphanDraft();
+    setUploadedMedia(null);
+    setUploadStatus('uploading');
+    setUploadProgress(0);
+    setError('');
+
+    try {
+      const stored = await uploadPatientMemoryMedia(
+        patientId,
+        {
+          uri: selectedAsset.uri,
+          mediaType: mediaKind,
+          fileName: selectedAsset.fileName,
+          mimeType: selectedAsset.mimeType,
+          fileSize: selectedAsset.fileSize,
+        },
+        (pct) => {
+          if (seqId === uploadSeq.current) setUploadProgress(pct);
+        },
+        controller.signal,
+      );
+
+      if (seqId !== uploadSeq.current || scopeRef.current.patientId !== patientId) {
+        cleanupOrphanDraft({ patientId, mediaId: stored.mediaId });
+        return;
+      }
+
+      uploadedDraftRef.current = { patientId, mediaId: stored.mediaId };
+      setUploadedMedia(stored);
+      setUploadStatus('uploaded');
+      setUploadProgress(100);
+    } catch (err: any) {
+      if (controller.signal.aborted || seqId !== uploadSeq.current) return;
+      const msg =
+        err?.response?.data?.error?.message ||
+        err?.message ||
+        `Could not upload this ${mediaKind.toLowerCase()}.`;
+      setUploadStatus('error');
+      setError(msg);
+    } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
+    }
+  };
+
+  const begin = () => {
+    if (!canManageMemories) return;
+    reset(true);
+    setDraftPatient(patientId);
+    setOpen(true);
+  };
+
+  const beginEdit = (memory: MemoryItem) => {
+    if (!canManageMemories || memory.patient_id !== patientId) return;
+    reset(true);
+    setDraftPatient(patientId);
+    setEditingMemory(memory);
+    setKind(memory.media_type);
+    setTitle(memory.title);
+    setCaption(memory.caption || '');
+    setAssociatedPersonId(memory.associated_person_id || null);
+    setExistingMediaKey(memory.media_key || null);
+    setExistingMediaAssetId(memory.media_asset_id || null);
+    setOpen(true);
+  };
+
+  const close = () => {
+    if (busy) return;
+    setOpen(false);
+    reset(true);
+  };
+
+  const chooseType = (value: Kind) => {
+    pickerSequence.current++;
+    uploadSeq.current++;
+    abortControllerRef.current?.abort();
+    cleanupOrphanDraft();
+    setKind(value);
+    setAsset(null);
+    setUploadedMedia(null);
+    setUploadStatus('idle');
+    setUploadProgress(0);
+    setExistingMediaKey(null);
+    setExistingMediaAssetId(null);
+    setError('');
+    setPicking(false);
+  };
+
+  const pickMedia = async () => {
+    if (!canManageMemories || !kind || kind === 'TEXT' || picking || busy) return;
+    const id = ++pickerSequence.current;
+    setPicking(true);
+    setError('');
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: kind === 'PHOTO' ? ['images'] : ['videos'],
+        allowsEditing: false,
+        quality: 0.85,
+      });
+      if (id !== pickerSequence.current) return;
+      if (!result.canceled && result.assets.length) {
+        const chosen = result.assets[0];
+        setAsset(chosen);
+        void startMediaUpload(chosen, kind);
+      }
+    } catch {
+      if (id === pickerSequence.current) setError('Could not open your media library.');
+    } finally {
+      if (id === pickerSequence.current) setPicking(false);
+    }
+  };
+
+  const removePickedMedia = () => {
+    uploadSeq.current++;
+    abortControllerRef.current?.abort();
+    cleanupOrphanDraft();
+    setAsset(null);
+    setUploadedMedia(null);
+    setUploadStatus('idle');
+    setUploadProgress(0);
+    setExistingMediaKey(null);
+    setExistingMediaAssetId(null);
+    setError('');
+  };
+
+  const hasValidMediaForPublish =
+    kind === 'TEXT' ||
+    Boolean(uploadedMedia?.mediaId && uploadedMedia?.mediaKey && uploadStatus === 'uploaded') ||
+    Boolean(editingMemory && existingMediaKey && uploadStatus === 'idle' && kind === editingMemory.media_type);
+
+  const canPublish =
+    canManageMemories &&
+    draftPatient === patientId &&
+    Boolean(kind) &&
+    Boolean(title.trim()) &&
+    hasValidMediaForPublish &&
+    uploadStatus !== 'uploading' &&
+    !busy;
+
+  const publish = async () => {
+    if (!canPublish || mutationLock.current) return;
+    if (!scopeRef.current.canManageMemories || scopeRef.current.patientId !== patientId) {
+      setError('You no longer have permission to manage memories for this patient.');
       return;
     }
 
+    mutationLock.current = true;
+    setBusy(true);
+    setError('');
     try {
-      setCreating(true);
-      await createPatientMemory(patientId, {
-        title: trimmedTitle,
-        media_type: newType,
-        caption: newCaption.trim() || undefined,
-      });
-      setModalVisible(false);
-      setNewTitle('');
-      setNewCaption('');
-      Alert.alert('Memory Added', 'The cherished memory has been added.');
-      void loadMemories();
+      if (editingMemory) {
+        const updated = await updatePatientMemory(patientId, editingMemory.id, {
+          title: title.trim(),
+          media_type: kind!,
+          caption: caption.trim() ? caption.trim() : null,
+          associated_person_id: associatedPersonId,
+          ...(kind === 'TEXT'
+            ? { media_key: null, media_asset_id: null }
+            : uploadedMedia
+              ? { media_key: uploadedMedia.mediaKey, media_asset_id: uploadedMedia.mediaId }
+              : {}),
+        });
+        if (scopeRef.current.patientId === patientId) {
+          uploadedDraftRef.current = null;
+          setOpen(false);
+          reset(false);
+          page.updateLocal(updated);
+          await page.reload();
+        }
+      } else {
+        await createPatientMemory(patientId, {
+          title: title.trim(),
+          media_type: kind!,
+          caption: caption.trim() || undefined,
+          associated_person_id: associatedPersonId || undefined,
+          ...(kind !== 'TEXT' && uploadedMedia
+            ? { media_key: uploadedMedia.mediaKey, media_asset_id: uploadedMedia.mediaId }
+            : {}),
+        });
+        if (scopeRef.current.patientId === patientId) {
+          uploadedDraftRef.current = null;
+          setOpen(false);
+          reset(false);
+          setFilter('ALL');
+          await page.reload();
+        }
+      }
     } catch (err: any) {
-      Alert.alert('Error', err?.message || 'Failed to add memory.');
+      const msg =
+        err?.response?.data?.error?.message ||
+        err?.message ||
+        'Could not share this memory. Please try again.';
+      setError(msg);
     } finally {
-      setCreating(false);
+      mutationLock.current = false;
+      setBusy(false);
     }
   };
 
-  const handleDeleteMemory = (memory: MemoryItem) => {
-    if (!canManageMemories) return;
-    Alert.alert(
-      'Delete Memory',
-      `Are you sure you want to remove "${memory.title}"?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deletePatientMemory(patientId, memory.id);
-              setMemories((prev) => prev.filter((m) => m.id !== memory.id));
-            } catch (err: any) {
-              Alert.alert('Error', err?.message || 'Failed to delete memory.');
+  const remove = (m: MemoryItem) => {
+    if (!canManageMemories || m.patient_id !== patientId) return;
+    Alert.alert('Remove memory?', `Remove “${m.title}” from ${patientName}'s memories?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          if (
+            mutationLock.current ||
+            scopeRef.current.patientId !== patientId ||
+            !scopeRef.current.canManageMemories
+          ) {
+            return;
+          }
+          mutationLock.current = true;
+          try {
+            await deletePatientMemory(patientId, m.id);
+            if (scopeRef.current.patientId === patientId) {
+              page.removeLocal(m.id);
+              await page.reload();
             }
-          },
+          } catch {
+            Alert.alert('Could not remove memory', 'Please try again.');
+          } finally {
+            mutationLock.current = false;
+          }
         },
-      ]
-    );
+      },
+    ]);
   };
 
+  const items = page.items.filter(
+    (m) => m.patient_id === patientId && (filter === 'ALL' || m.media_type === filter),
+  );
+  const inputStyle = { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text };
+  const resolvedExisting = remoteMedia(existingMediaKey);
+
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Ionicons name="arrow-back" size={22} color={C.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>{patientName}’s Memories</Text>
-          <Text style={styles.headerSubtitle}>Cherished stories, photos, and notes</Text>
-        </View>
-        {canManageMemories && (
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={() => setModalVisible(true)}
-          >
-            <Ionicons name="add" size={20} color="#FFFFFF" />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Filter Chips */}
-      <View style={styles.filterBar}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterContent}>
-          <TouchableOpacity
-            style={[styles.filterChip, selectedFilter === 'ALL' && styles.filterChipActive]}
-            onPress={() => setSelectedFilter('ALL')}
-          >
-            <Text style={[styles.filterChipText, selectedFilter === 'ALL' && styles.filterChipTextActive]}>
-              All ({memories.length})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.filterChip, selectedFilter === 'PHOTO' && styles.filterChipActive]}
-            onPress={() => setSelectedFilter('PHOTO')}
-          >
-            <Text style={[styles.filterChipText, selectedFilter === 'PHOTO' && styles.filterChipTextActive]}>
-              Photos ({photoCount})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.filterChip, selectedFilter === 'VIDEO' && styles.filterChipActive]}
-            onPress={() => setSelectedFilter('VIDEO')}
-          >
-            <Text style={[styles.filterChipText, selectedFilter === 'VIDEO' && styles.filterChipTextActive]}>
-              Videos ({videoCount})
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.filterChip, selectedFilter === 'TEXT' && styles.filterChipActive]}
-            onPress={() => setSelectedFilter('TEXT')}
-          >
-            <Text style={[styles.filterChipText, selectedFilter === 'TEXT' && styles.filterChipTextActive]}>
-              Notes ({textCount})
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
-
-      {loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color="#0E7A67" />
-        </View>
-      ) : (
-        <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => loadMemories(true)} tintColor="#0E7A67" />}
-          showsVerticalScrollIndicator={false}
-        >
-          {filteredMemories.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Ionicons name="images-outline" size={36} color="#8A9592" />
-              <Text style={styles.emptyTitle}>No Memories Found</Text>
-              <Text style={styles.emptyDesc}>
-                {canManageMemories
-                  ? `Add precious moments, family photos, or heartfelt notes for ${patientName}.`
-                  : `No memories shared yet for ${patientName}.`}
-              </Text>
-              {canManageMemories && (
-                <TouchableOpacity
-                  style={styles.emptyAddBtn}
-                  onPress={() => setModalVisible(true)}
-                >
-                  <Ionicons name="add" size={18} color="#FFFFFF" />
-                  <Text style={styles.emptyAddBtnText}>Add First Memory</Text>
-                </TouchableOpacity>
-              )}
+    <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={page.refreshing}
+            onRefresh={() => void page.reload()}
+            tintColor={colors.accent}
+            colors={[colors.primary]}
+          />
+        }
+      >
+        <View className="w-full max-w-[640px] self-center gap-4">
+          <Back colors={colors} onPress={() => navigation.goBack()} />
+          <Text className="font-inter-semibold text-[27px] leading-[35px]" style={{ color: colors.text }}>
+            Memories
+          </Text>
+          <View className="rounded-[16px] flex-row items-center gap-3 p-4" style={{ backgroundColor: colors.soft }}>
+            <Ionicons name="person-circle-outline" size={32} color={colors.accent} />
+            <View className="flex-1">
+              <Text className="font-inter-regular text-[12px]" style={{ color: colors.muted }}>Sharing with</Text>
+              <Text className="font-inter-semibold text-[17px]" style={{ color: colors.text }}>{patientName}</Text>
             </View>
-          ) : (
-            <View style={styles.grid}>
-              {filteredMemories.map((memory) => {
-                const isText = memory.media_type === 'TEXT';
-                const isVideo = memory.media_type === 'VIDEO';
-
-                return (
-                  <TouchableOpacity
-                    key={memory.id}
-                    style={styles.card}
-                    onPress={() =>
-                      navigation.navigate('PatientMemoryViewerScreen', { memory })
-                    }
-                    onLongPress={() => canManageMemories && handleDeleteMemory(memory)}
-                    activeOpacity={0.85}
-                  >
-                    {isText ? (
-                      <View style={styles.textCardInner}>
-                        <Ionicons name="book-outline" size={24} color="#0E7A67" />
-                        <Text style={styles.textCardTitle} numberOfLines={2}>
-                          {memory.title}
-                        </Text>
-                        <Text style={styles.textCardCaption} numberOfLines={4}>
-                          {memory.caption || 'Cherished moment'}
-                        </Text>
-                      </View>
-                    ) : (
-                      <View style={styles.mediaCardInner}>
-                        {memory.media_key ? (
-                          <Image
-                            source={{ uri: memory.media_key }}
-                            style={styles.mediaImage}
-                            resizeMode="cover"
-                          />
-                        ) : (
-                          <View style={styles.placeholderMedia}>
-                            <Ionicons
-                              name={isVideo ? 'videocam' : 'image'}
-                              size={32}
-                              color="#8A9592"
-                            />
-                          </View>
-                        )}
-                        {isVideo && (
-                          <View style={styles.playBadge}>
-                            <Ionicons name="play" size={16} color="#FFFFFF" />
-                          </View>
-                        )}
-                        <View style={styles.mediaDetails}>
-                          <Text style={styles.mediaTitle} numberOfLines={1}>
-                            {memory.title}
-                          </Text>
-                          {memory.creator_name && (
-                            <Text style={styles.mediaAuthor} numberOfLines={1}>
-                              Added by {memory.creator_name}
-                            </Text>
-                          )}
-                        </View>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+          </View>
+          {canManageMemories && (
+            <View className="rounded-[20px] border p-4 gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+              <Text className="font-inter-semibold text-[18px]" style={{ color: colors.text }}>Share a little moment</Text>
+              <Text className="font-inter-regular text-[14px] leading-[21px]" style={{ color: colors.muted }}>
+                Stay connected through everyday memories.
+              </Text>
+              <Action colors={colors} primary icon="add-circle-outline" label="Share memory" onPress={begin} />
             </View>
           )}
-        </ScrollView>
-      )}
-
-      {/* Add Memory Modal */}
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { paddingBottom: insets.bottom + 20 }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Add a Cherished Memory</Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)}>
-                <Ionicons name="close" size={24} color="#161E1C" />
-              </TouchableOpacity>
-            </View>
-
-            <Text style={styles.modalLabel}>Type</Text>
-            <View style={styles.typeSelectorRow}>
-              {(['PHOTO', 'TEXT', 'VIDEO'] as const).map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  style={[styles.typeBtn, newType === t && styles.typeBtnActive]}
-                  onPress={() => setNewType(t)}
-                >
-                  <Text style={[styles.typeBtnText, newType === t && styles.typeBtnTextActive]}>
-                    {t === 'PHOTO' ? 'Photo' : t === 'TEXT' ? 'Note / Story' : 'Video'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={styles.modalLabel}>Title</Text>
-            <TextInput
-              style={styles.modalInput}
-              value={newTitle}
-              onChangeText={setNewTitle}
-              placeholder="e.g. Ramesh’s 70th Birthday"
-              placeholderTextColor="#8A9592"
-            />
-
-            <Text style={styles.modalLabel}>Description / Caption</Text>
-            <TextInput
-              style={[styles.modalInput, styles.modalTextArea]}
-              value={newCaption}
-              onChangeText={setNewCaption}
-              placeholder="Share the story behind this memory..."
-              placeholderTextColor="#8A9592"
-              multiline
-              numberOfLines={4}
-            />
-
-            <TouchableOpacity
-              style={[styles.submitMemoryBtn, creating && { opacity: 0.6 }]}
-              onPress={handleCreateMemory}
-              disabled={creating}
-            >
-              {creating ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+          {isLoading ? (
+            <MemoryState colors={colors} loading empty="" />
+          ) : !inScope ? (
+            <MemoryState colors={colors} empty="This patient's memories are not available in your current circle." />
+          ) : (
+            <>
+              <View className="flex-row flex-wrap gap-2">
+                {filters.map((f) => (
+                  <Pressable
+                    key={f.key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: filter === f.key }}
+                    onPress={() => setFilter(f.key)}
+                    className="min-h-[44px] items-center justify-center rounded-[12px] border px-4 py-2"
+                    style={({ pressed }) => ({
+                      backgroundColor: filter === f.key ? colors.soft : colors.surface,
+                      borderColor: filter === f.key ? colors.accent : colors.border,
+                      opacity: pressed ? 0.7 : 1,
+                    })}
+                  >
+                    <Text className="font-inter-medium text-[14px]" style={{ color: filter === f.key ? colors.accent : colors.muted }}>
+                      {f.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+              {page.error && page.items.length > 0 && <MemoryState colors={colors} error empty="" retry={() => void page.reload()} />}
+              {!items.length ? (
+                <MemoryState
+                  colors={colors}
+                  loading={page.loading}
+                  error={page.error}
+                  empty={filter === 'ALL' ? 'No memories available yet.' : 'No matching memories in this page.'}
+                  retry={() => void page.reload()}
+                />
               ) : (
-                <Text style={styles.submitMemoryBtnText}>Save Memory</Text>
+                <MemoryGrid
+                  colors={colors}
+                  items={items}
+                  onOpen={(m, i) => navigation.navigate('PatientMemoryViewerScreen', { memory: m, memories: items, initialIndex: i })}
+                  onEdit={canManageMemories ? beginEdit : undefined}
+                  onRemove={canManageMemories ? remove : undefined}
+                />
               )}
-            </TouchableOpacity>
-          </View>
+              {page.hasMore && (
+                <Action
+                  colors={colors}
+                  label={page.moreLoading ? 'Loading…' : 'Load more'}
+                  disabled={page.moreLoading || page.refreshing || page.loading}
+                  onPress={page.loadMore}
+                />
+              )}
+            </>
+          )}
         </View>
+      </ScrollView>
+
+      <Modal visible={open && canManageMemories && draftPatient === patientId} animationType="slide" onRequestClose={close} presentationStyle="fullScreen">
+        <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.bg }}>
+          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+            <View className="w-full max-w-[640px] self-center gap-4">
+              <View className="flex-row items-center gap-3">
+                <View className="flex-1">
+                  <Text className="font-inter-semibold text-[24px]" style={{ color: colors.text }}>
+                    {editingMemory ? 'Edit memory' : 'Share a memory'}
+                  </Text>
+                  <Text className="font-inter-regular text-[14px]" style={{ color: colors.muted }}>
+                    For {patientName}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close composer"
+                  disabled={busy}
+                  onPress={close}
+                  className="h-[44px] w-[44px] rounded-[12px] items-center justify-center"
+                  style={{ backgroundColor: colors.soft }}
+                >
+                  <Ionicons name="close" size={24} color={colors.accent} />
+                </Pressable>
+              </View>
+
+              <View className="flex-row gap-2">
+                {types.map((t) => (
+                  <Pressable
+                    key={t.key}
+                    onPress={() => chooseType(t.key)}
+                    disabled={busy || uploadStatus === 'uploading'}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: kind === t.key, disabled: busy || uploadStatus === 'uploading' }}
+                    className="flex-1 min-h-[72px] rounded-[14px] border items-center justify-center gap-2 p-2"
+                    style={({ pressed }) => ({
+                      backgroundColor: kind === t.key ? colors.soft : colors.surface,
+                      borderColor: kind === t.key ? colors.accent : colors.border,
+                      opacity: pressed ? 0.7 : 1,
+                    })}
+                  >
+                    <Ionicons name={t.icon} size={25} color={kind === t.key ? colors.accent : colors.muted} />
+                    <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>{t.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+
+              {kind && (
+                <>
+                  {kind !== 'TEXT' && (
+                    <View className="rounded-[18px] border p-3 gap-3" style={{ borderColor: colors.border, backgroundColor: colors.surface }}>
+                      {asset ? (
+                        kind === 'PHOTO' ? (
+                          <Image source={{ uri: asset.uri }} style={{ width: '100%', aspectRatio: 1.5, borderRadius: 12 }} resizeMode="contain" />
+                        ) : (
+                          <Video
+                            key={asset.uri}
+                            source={{ uri: asset.uri }}
+                            useNativeControls
+                            shouldPlay={false}
+                            isLooping={false}
+                            resizeMode={ResizeMode.CONTAIN}
+                            style={{ width: '100%', aspectRatio: 1.5, borderRadius: 12, backgroundColor: '#000000' }}
+                            onError={() => setError('Could not preview this video. Choose another file.')}
+                          />
+                        )
+                      ) : resolvedExisting ? (
+                        kind === 'PHOTO' ? (
+                          <AuthorizedMemoryImage
+                            uri={existingMediaKey}
+                            accentColor={colors.accent}
+                            style={{ width: '100%', aspectRatio: 1.5, borderRadius: 12 }}
+                            resizeMode="contain"
+                          />
+                        ) : (
+                          <AuthorizedMemoryVideo
+                            uri={existingMediaKey}
+                            accentColor={colors.accent}
+                            style={{ width: '100%', aspectRatio: 1.5, borderRadius: 12, backgroundColor: '#000000' }}
+                          />
+                        )
+                      ) : null}
+
+                      {uploadStatus === 'uploading' && (
+                        <View className="flex-row items-center gap-2 px-1">
+                          <ActivityIndicator size="small" color={colors.accent} />
+                          <Text className="flex-1 font-inter-medium text-[13px]" style={{ color: colors.accent }}>
+                            Uploading {kind === 'PHOTO' ? 'photo' : 'short video'}… {uploadProgress}%
+                          </Text>
+                        </View>
+                      )}
+                      {uploadStatus === 'uploaded' && uploadedMedia && (
+                        <Text className="font-inter-medium text-[13px] px-1" style={{ color: colors.accent }}>
+                          {kind === 'PHOTO' ? 'Photo' : 'Video'} ready to share
+                        </Text>
+                      )}
+
+                      <Action
+                        colors={colors}
+                        label={
+                          picking
+                            ? 'Opening…'
+                            : asset || resolvedExisting
+                              ? `Change ${kind === 'PHOTO' ? 'photo' : 'video'}`
+                              : `Choose ${kind === 'PHOTO' ? 'photo' : 'video'}`
+                        }
+                        icon={kind === 'PHOTO' ? 'image-outline' : 'videocam-outline'}
+                        disabled={picking || busy || uploadStatus === 'uploading'}
+                        onPress={() => void pickMedia()}
+                      />
+                      {uploadStatus === 'error' && asset && (
+                        <Action
+                          colors={colors}
+                          label="Retry upload"
+                          icon="refresh"
+                          disabled={busy}
+                          onPress={() => void startMediaUpload(asset, kind)}
+                        />
+                      )}
+                      {(asset || uploadStatus === 'uploading') && (
+                        <Action colors={colors} label={uploadStatus === 'uploading' ? 'Cancel upload' : 'Remove file'} onPress={removePickedMedia} />
+                      )}
+                      {kind === 'VIDEO' && (
+                        <Text className="font-inter-regular text-[12px] leading-[18px]" style={{ color: colors.muted }}>
+                          Short MP4/MOV/WebM videos up to 15 MB are stored privately for authorized care connections.
+                        </Text>
+                      )}
+                    </View>
+                  )}
+
+                  <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>Title</Text>
+                  <TextInput
+                    accessibilityLabel="Memory title"
+                    value={title}
+                    onChangeText={setTitle}
+                    editable={!busy}
+                    placeholder="A moment from today"
+                    placeholderTextColor={colors.muted}
+                    className="rounded-[12px] border min-h-[52px] px-3 py-3 font-inter-medium text-[15px]"
+                    style={inputStyle}
+                  />
+
+                  <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>Message (optional)</Text>
+                  <TextInput
+                    accessibilityLabel="Memory message"
+                    value={caption}
+                    onChangeText={setCaption}
+                    editable={!busy}
+                    placeholder="Write something familiar…"
+                    placeholderTextColor={colors.muted}
+                    multiline
+                    className="rounded-[12px] border min-h-[110px] p-3 font-inter-regular text-[15px] leading-[22px]"
+                    style={{ ...inputStyle, textAlignVertical: 'top' }}
+                  />
+
+                  {people.length > 0 && (
+                    <View className="gap-2">
+                      <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>
+                        Tag someone connected (optional)
+                      </Text>
+                      <View className="flex-row flex-wrap gap-2">
+                        {people.map((person) => {
+                          const selected = associatedPersonId === person.id;
+                          return (
+                            <Pressable
+                              key={person.id}
+                              accessibilityRole="checkbox"
+                              accessibilityState={{ checked: selected }}
+                              disabled={busy}
+                              onPress={() => setAssociatedPersonId(selected ? null : person.id)}
+                              className="min-h-[44px] rounded-[12px] border px-3 py-2 justify-center"
+                              style={({ pressed }) => ({
+                                backgroundColor: selected ? colors.soft : colors.surface,
+                                borderColor: selected ? colors.accent : colors.border,
+                                opacity: pressed ? 0.7 : 1,
+                              })}
+                            >
+                              <Text className="font-inter-medium text-[13px]" style={{ color: selected ? colors.accent : colors.text }}>
+                                {person.name}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+
+                  <Text className="font-inter-regular text-[13px] leading-[19px]" style={{ color: colors.muted }}>
+                    Shared with the patient's authorized care connections, according to their current access.
+                  </Text>
+                  {!!error && (
+                    <Text accessibilityLiveRegion="polite" className="font-inter-medium text-[14px]" style={{ color: colors.danger }}>
+                      {error}
+                    </Text>
+                  )}
+                  <Action
+                    colors={colors}
+                    label={busy ? 'Saving…' : editingMemory ? 'Save changes' : 'Share memory'}
+                    icon={editingMemory ? 'checkmark-outline' : 'send-outline'}
+                    primary
+                    disabled={!canPublish}
+                    onPress={() => void publish()}
+                  />
+                </>
+              )}
+            </View>
+          </ScrollView>
+        </SafeAreaView>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FAF8F5',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    backgroundColor: '#FAF8F5',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E0D8',
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-  },
-  headerTitleWrap: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  headerTitle: {
-    fontFamily: F.bold,
-    fontSize: 18,
-    color: '#161E1C',
-  },
-  headerSubtitle: {
-    fontFamily: F.regular,
-    fontSize: 13,
-    color: '#52605D',
-    marginTop: 2,
-  },
-  addBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: '#0E7A67',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterBar: {
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0ECE4',
-    backgroundColor: '#FAF8F5',
-  },
-  filterContent: {
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-  },
-  filterChipActive: {
-    backgroundColor: '#0E7A67',
-    borderColor: '#0E7A67',
-  },
-  filterChipText: {
-    fontFamily: F.medium,
-    fontSize: 13,
-    color: '#52605D',
-  },
-  filterChipTextActive: {
-    color: '#FFFFFF',
-    fontFamily: F.semiBold,
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-  },
-  centerBox: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-    padding: 32,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  emptyTitle: {
-    fontFamily: F.semiBold,
-    fontSize: 16,
-    color: '#161E1C',
-    marginTop: 10,
-  },
-  emptyDesc: {
-    fontFamily: F.regular,
-    fontSize: 13,
-    color: '#52605D',
-    textAlign: 'center',
-    marginTop: 4,
-    lineHeight: 18,
-  },
-  emptyAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#0E7A67',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 10,
-    gap: 6,
-    marginTop: 16,
-  },
-  emptyAddBtnText: {
-    fontFamily: F.semiBold,
-    fontSize: 14,
-    color: '#FFFFFF',
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: CARD_GAP,
-  },
-  card: {
-    width: CARD_WIDTH,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-    overflow: 'hidden',
-    marginBottom: 4,
-  },
-  textCardInner: {
-    padding: 14,
-    backgroundColor: '#FBF9F5',
-    minHeight: 150,
-  },
-  textCardTitle: {
-    fontFamily: F.bold,
-    fontSize: 14,
-    color: '#161E1C',
-    marginTop: 8,
-  },
-  textCardCaption: {
-    fontFamily: F.regular,
-    fontSize: 12,
-    color: '#52605D',
-    marginTop: 6,
-    lineHeight: 16,
-  },
-  mediaCardInner: {
-    height: 180,
-  },
-  mediaImage: {
-    width: '100%',
-    height: 120,
-  },
-  placeholderMedia: {
-    width: '100%',
-    height: 120,
-    backgroundColor: '#F0ECE4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playBadge: {
-    position: 'absolute',
-    top: 45,
-    left: '50%',
-    marginLeft: -16,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mediaDetails: {
-    padding: 8,
-  },
-  mediaTitle: {
-    fontFamily: F.semiBold,
-    fontSize: 13,
-    color: '#161E1C',
-  },
-  mediaAuthor: {
-    fontFamily: F.regular,
-    fontSize: 11,
-    color: '#8A9592',
-    marginTop: 2,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontFamily: F.bold,
-    fontSize: 18,
-    color: '#161E1C',
-  },
-  modalLabel: {
-    fontFamily: F.semiBold,
-    fontSize: 13,
-    color: '#161E1C',
-    marginBottom: 6,
-    marginTop: 10,
-  },
-  typeSelectorRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  typeBtn: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-    alignItems: 'center',
-  },
-  typeBtnActive: {
-    backgroundColor: '#EBF5F3',
-    borderColor: '#0E7A67',
-  },
-  typeBtnText: {
-    fontFamily: F.medium,
-    fontSize: 13,
-    color: '#52605D',
-  },
-  typeBtnTextActive: {
-    color: '#0E7A67',
-    fontFamily: F.semiBold,
-  },
-  modalInput: {
-    backgroundColor: '#FAF8F5',
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontFamily: F.regular,
-    fontSize: 14,
-    color: '#161E1C',
-  },
-  modalTextArea: {
-    minHeight: 80,
-    textAlignVertical: 'top',
-  },
-  submitMemoryBtn: {
-    backgroundColor: '#0E7A67',
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 20,
-  },
-  submitMemoryBtnText: {
-    fontFamily: F.bold,
-    fontSize: 15,
-    color: '#FFFFFF',
-  },
-});

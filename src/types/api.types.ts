@@ -47,6 +47,11 @@ export type CareContext = {
     hasCaregiverProfile: boolean;
     hasFamilyProfile: boolean;
     patientOnboardingSource?: 'SELF' | 'FAMILY' | string | null;
+    patientCareMode?: 'SELF' | 'ASSISTED' | null;
+    canManageOwnRoutines?: boolean | null;
+    canFindCaregivers?: boolean | null;
+    locationSharingEnabled?: boolean | null;
+    hasActiveCareCircle?: boolean;
   };
 };
 
@@ -336,6 +341,7 @@ export type PatientProfile = {
   communication_preferences?: string[];
   other_conditions?: string[];
   onboarding_source?: 'SELF' | 'FAMILY';
+  takes_medication?: boolean | null;
   medications?: PatientMedicationItem[];
   known_triggers?: string[];
   comfort_items?: string[];
@@ -364,6 +370,7 @@ export type PatientOnboardingPayload = {
   communication_preferences?: string[];
   other_conditions?: string[];
   onboarding_source?: 'SELF' | 'FAMILY';
+  takes_medication?: boolean | null;
   medications?: PatientMedicationItem[];
   known_triggers?: string[];
   comfort_items?: string[];

@@ -8,7 +8,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import MapView, { Circle, Marker } from 'react-native-maps';
+// import MapView, { Circle, Marker } from 'react-native-maps';
+import { LeafletMapView } from '../../components/shared/LeafletMapView';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
@@ -21,7 +22,6 @@ import { C } from '../../theme/colors';
 import { F } from '../../theme/fonts';
 import {
   fetchPatientGeofences,
-  saveGeofenceZone,
   fetchLatestPatientLocation,
   type GeofenceZone,
   type Coords,
@@ -124,54 +124,10 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
 
   // ─── Event Handlers ────────────────────────────────────────────────────────
 
-  const handleToggleArrival = async (zone: GeofenceZone) => {
-    const updatedZone: GeofenceZone = {
-      ...zone,
-      notifyOnArrival: !zone.notifyOnArrival,
-    };
-    await saveGeofenceZone(updatedZone);
-    setZones(prev => prev.map(z => (z.id === zone.id ? updatedZone : z)));
-  };
-
-  const handleToggleDeparture = async (zone: GeofenceZone) => {
-    const updatedZone: GeofenceZone = {
-      ...zone,
-      notifyOnDeparture: !zone.notifyOnDeparture,
-    };
-    await saveGeofenceZone(updatedZone);
-    setZones(prev => prev.map(z => (z.id === zone.id ? updatedZone : z)));
-  };
-
-  const handleSetBoundaryType = async (zone: GeofenceZone, type: 'soft' | 'hard') => {
-    if (zone.boundaryType === type) return;
-    const updatedZone: GeofenceZone = {
-      ...zone,
-      boundaryType: type,
-    };
-    await saveGeofenceZone(updatedZone);
-    setZones(prev => prev.map(z => (z.id === zone.id ? updatedZone : z)));
-  };
-
-  const handleEditZone = (zone: GeofenceZone) => {
-    navigation.navigate('CaregiverGeofenceEditorScreen', {
-      patientId,
-      patientName: patientName || 'Patient',
-      existingZone: {
-        id: zone.id,
-        label: zone.label,
-        center: zone.center,
-        radiusM: zone.radiusM,
-        boundaryType: zone.boundaryType,
-      },
-    });
-  };
-
-  const handleCreateNewZone = () => {
-    navigation.navigate('CaregiverGeofenceEditorScreen', {
-      patientId,
-      patientName: patientName || 'Patient',
-      existingZone: null,
-    });
+  // Safe Zone CRUD is Circle Owner-only. Caregivers can view monitored zones
+  // but cannot create, edit, toggle, or delete them.
+  const handleEditZone = (_zone: GeofenceZone) => {
+    // Read-only: no navigation to an editor.
   };
 
   // Determine map region centered on patient location or center of first zone
@@ -203,7 +159,7 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
         {/* Title Section */}
         <View style={styles.titleSection}>
           <Text style={styles.mainTitle}>Safe Places</Text>
-          <Text style={styles.subTitle}>Geofence management</Text>
+          <Text style={styles.subTitle}>Monitored by the Circle Owner</Text>
         </View>
 
         {/* Map Preview Card */}
@@ -221,47 +177,26 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
               />
             ) : (
               <MapErrorBoundary>
-                <MapView
+                <LeafletMapView
+                  center={patientCoords || (zones[0]?.center) || { latitude: 12.9716, longitude: 77.5946 }}
+                  zoom={15}
+                  zones={zones.map((z) => ({
+                    id: z.id,
+                    name: z.label,
+                    center: z.center,
+                    radius: z.radiusM,
+                    boundaryType: z.boundaryType,
+                  }))}
+                  members={[{
+                    id: 'patient-1',
+                    name: patientName || 'Margaret Davies',
+                    role: 'PATIENT',
+                    coords: patientCoords || (zones[0]?.center) || { latitude: 12.9716, longitude: 77.5946 },
+                    status: 'Patient in Safe Zone',
+                    subLabel: 'Patient',
+                  }]}
                   style={styles.map}
-                  showsUserLocation={false}
-                  showsCompass={false}
-                  showsMyLocationButton={false}
-                  region={getInitialRegion()}
-                  scrollEnabled={true}
-                  zoomEnabled={true}
-                  pitchEnabled={true}
-                  rotateEnabled={true}
-                >
-                  {zones.map(z => {
-                    const theme = getZoneTheme(z.label);
-                    return (
-                      <React.Fragment key={z.id}>
-                        <Circle
-                          center={z.center}
-                          radius={z.radiusM}
-                          fillColor={theme.circleFill}
-                          strokeColor={theme.circleStroke}
-                          strokeWidth={2}
-                        />
-                        <Marker coordinate={z.center} anchor={{ x: 0.5, y: 0.5 }}>
-                          <View style={styles.miniMarkerContainer}>
-                            <View style={[styles.miniMarker, { backgroundColor: theme.primary }]}>
-                              {theme.iconType === 'feather' && (
-                                <Feather name={theme.icon as any} size={10} color="#FFFFFF" />
-                              )}
-                              {theme.iconType === 'ionicons' && (
-                                <Ionicons name={theme.icon as any} size={10} color="#FFFFFF" />
-                              )}
-                              {theme.iconType === 'fontawesome' && (
-                                <FontAwesome5 name={theme.icon as any} size={10} color="#FFFFFF" />
-                              )}
-                            </View>
-                          </View>
-                        </Marker>
-                      </React.Fragment>
-                    );
-                  })}
-                </MapView>
+                />
               </MapErrorBoundary>
             )}
 
@@ -302,8 +237,8 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
 
             return (
               <View key={z.id} style={styles.placeCard}>
-                {/* Card Top Row */}
-                <Pressable onPress={() => handleEditZone(z)} style={styles.cardHeaderPressable}>
+                {/* Card Top Row — read-only; Safe Zone CRUD is Owner-only */}
+                <View style={styles.cardHeaderPressable}>
                   <View style={[styles.iconContainer, { backgroundColor: theme.bg }]}>
                     {theme.iconType === 'feather' && (
                       <Feather name={theme.icon as any} size={20} color={theme.primary} />
@@ -320,22 +255,18 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
                     <Text style={styles.placeName}>{z.label}</Text>
                     <Text style={styles.placeRadius}>{z.radiusM}m radius</Text>
                   </View>
-
-                  <Feather name="chevron-right" size={20} color="#9CA3AF" />
-                </Pressable>
+                </View>
               </View>
             );
           })
         )}
 
-        {/* Large Create Geofence Button at Bottom */}
-        <Pressable
-          onPress={handleCreateNewZone}
-          style={({ pressed }) => [styles.createGeofenceBtn, pressed && { opacity: 0.85 }]}
-        >
-          <Feather name="plus" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-          <Text style={styles.createGeofenceBtnText}>Create New Geofence</Text>
-        </Pressable>
+        <View style={styles.ownerNote}>
+          <Ionicons name="information-circle-outline" size={16} color="#6B7280" />
+          <Text style={styles.ownerNoteText}>
+            Only the Care Circle Owner can add or change Safe Zones.
+          </Text>
+        </View>
       </ScrollView>
     </ScreenContainer>
   );
@@ -606,6 +537,21 @@ const styles = StyleSheet.create({
     fontFamily: F.medium,
     fontSize: 14,
     color: '#9CA3AF',
+  },
+
+  ownerNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 16,
+    paddingHorizontal: 4,
+  },
+  ownerNoteText: {
+    flex: 1,
+    fontFamily: F.regular,
+    fontSize: 12,
+    color: '#6B7280',
+    lineHeight: 17,
   },
 
   // Create Geofence Button

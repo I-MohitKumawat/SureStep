@@ -1,73 +1,38 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
 import { useTheme } from '../../../theme/ThemeContext';
 import { ScheduleItem, type ScheduleItemData } from './ScheduleItem';
-
 interface TodayScheduleProps {
   items: ScheduleItemData[];
   isSelfManaged: boolean;
   onManagePress: () => void;
   onItemPress: (item: ScheduleItemData) => void;
+  loading?: boolean;
+  error?: string | null;
 }
-
-export const TodaySchedule: React.FC<TodayScheduleProps> = ({
-  items,
-  isSelfManaged,
-  onManagePress,
-  onItemPress,
-}) => {
-  const { mode } = useTheme();
-  const isDark = mode === 'dark';
-
+export const TodaySchedule: React.FC<TodayScheduleProps> = ({ items, isSelfManaged, onManagePress, onItemPress, loading = false, error }) => {
+  const { colors, mode } = useTheme();
+  const accent = mode === 'dark' ? '#6EE7B7' : '#0E7A67';
+  const total = items.filter(i => i.status !== 'CANCELLED').length;
+  const done = items.filter(i => i.status === 'COMPLETED').length;
   return (
-    <View className="my-3">
-      {/* Section Header */}
-      <View className="flex-row items-center justify-between mb-3 px-1">
-        <Text
-          className="text-2xl font-extrabold tracking-tight"
-          style={{ color: isDark ? '#F5F7F6' : '#161E1C' }}
-        >
-          Today
-        </Text>
-
-        {/* Self-managed patient displays Manage, assisted does not */}
-        {isSelfManaged && (
-          <Pressable
-            onPress={onManagePress}
-            accessibilityRole="button"
-            accessibilityLabel="Manage today routines"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={({ pressed }) => [pressed && { opacity: 0.7 }]}
-          >
-            <Text className="text-sm font-bold text-[#0E7A67] dark:text-[#b1f3da]">
-              Manage
-            </Text>
-          </Pressable>
-        )}
+    <View className="mt-5 mb-3">
+      <View className="flex-row items-center justify-between gap-3 mb-3">
+        <Text className="flex-1 font-inter-semibold text-[22px] leading-[29px]" style={{color: colors.textPrimary}}>Today</Text>
+        {isSelfManaged && <Pressable onPress={onManagePress} accessibilityRole="button" accessibilityLabel="Manage today routines" className="min-h-[44px] rounded-xl flex-row items-center justify-center gap-2 px-3" style={({pressed}) => ({backgroundColor: mode === 'dark' ? '#203E32' : '#E4F3EC', opacity: pressed ? 0.75 : 1})}>
+          <Feather name="sliders" size={15} color={accent}/><Text className="font-inter-semibold text-sm" style={{color:accent}}>Manage</Text>
+        </Pressable>}
       </View>
-
-      {/* Schedule Container Card */}
-      <View className="rounded-[28px] p-2.5 border shadow-sm border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]">
-        {items.length > 0 ? (
-          items.map((item, index) => (
-            <ScheduleItem
-              key={item.id}
-              item={item}
-              index={index}
-              totalCount={items.length}
-              onPress={onItemPress}
-            />
-          ))
-        ) : (
-          <View className="py-6 px-4 items-center justify-center">
-            <Text
-              className="text-sm font-medium text-center"
-              style={{ color: isDark ? '#9EABA7' : '#52605D' }}
-            >
-              No routines or activities scheduled for today.
-            </Text>
-          </View>
-        )}
+      {total > 0 && <View className="mb-3 gap-2" accessibilityLabel={`${done} of ${total} scheduled routines completed`}>
+        <Text className="font-inter-medium text-[13px]" style={{color: colors.textSecondary}}>{done} of {total} done</Text>
+        <View className="h-[6px] rounded-full overflow-hidden" style={{backgroundColor: colors.borderSubtle}}><View className="h-full rounded-full" style={{width: `${Math.round(done/total*100)}%`, backgroundColor: accent}}/></View>
+      </View>}
+      <View className="rounded-[20px] border p-2" style={{backgroundColor:colors.surface,borderColor:colors.borderSubtle}}>
+        {items.length > 0 ? items.map((item,index) => <ScheduleItem key={item.id} item={item} index={index} totalCount={items.length} onPress={onItemPress}/>) : <View className="items-center px-4 py-6 gap-2">
+          {loading ? <ActivityIndicator color={accent}/> : <Feather name={error ? 'alert-circle' : 'calendar'} color={colors.textSecondary} size={23}/>}
+          <Text className="font-inter-regular text-sm text-center" style={{color:colors.textSecondary}}>{loading ? 'Loading your schedule…' : error ? 'Schedule unavailable' : 'Nothing scheduled for today.'}</Text>
+        </View>}
       </View>
     </View>
   );

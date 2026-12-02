@@ -15,7 +15,7 @@ const PlayCircleIcon = ({ size = 24, color = '#52605D', strokeWidth = 1.8 }: { s
 
 export const PatientBottomBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const insets = useSafeAreaInsets();
-  const { mode } = useTheme();
+  const { mode, colors } = useTheme();
 
   const tabs = [
     { name: 'Home', screen: 'HomeTab', Icon: IconHome },
@@ -27,50 +27,16 @@ export const PatientBottomBar: React.FC<BottomTabBarProps> = ({ state, navigatio
   const activeRouteName = state.routes[state.index]?.name;
 
   return (
-    <View
-      className="border-t border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]"
-      style={{
-        paddingBottom: Math.max(insets.bottom, 10),
-        paddingTop: 8,
-      }}
-    >
-      <View className="flex-row items-center justify-around px-2">
-        {tabs.map((tab) => {
+    <View className="border-t px-2" style={{backgroundColor:colors.surface,borderColor:colors.borderSubtle,paddingBottom:Math.max(insets.bottom,10),paddingTop:8}}>
+      <View className="flex-row items-stretch justify-around">
+        {tabs.map(tab => {
           const isActive = activeRouteName === tab.screen;
           const Icon = tab.Icon;
-          const activeColor = '#0E7A67';
-          const inactiveColor = mode === 'dark' ? '#9EABA7' : '#52605D';
-          const color = isActive ? activeColor : inactiveColor;
-
-          return (
-            <Pressable
-              key={tab.screen}
-              onPress={() => {
-                if (!isActive) {
-                  navigation.navigate(tab.screen);
-                }
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={tab.name}
-              accessibilityState={{ selected: isActive }}
-              className="flex-1 items-center justify-center py-1"
-              style={({ pressed }) => [pressed && { opacity: 0.7 }]}
-            >
-              <View className="items-center justify-center mb-1">
-                <Icon size={24} color={color} strokeWidth={isActive ? 2.2 : 1.8} />
-              </View>
-              <Text
-                className={`text-[11px] tracking-tight ${
-                  isActive
-                    ? 'font-extrabold text-[#0E7A67] dark:text-[#b1f3da]'
-                    : 'font-medium text-[#52605D] dark:text-[#9EABA7]'
-                }`}
-                numberOfLines={1}
-              >
-                {tab.name}
-              </Text>
-            </Pressable>
-          );
+          const color = isActive ? (mode === 'dark' ? '#6EE7B7' : '#0E7A67') : colors.textSecondary;
+          return <Pressable key={tab.screen} onPress={() => {if (!isActive) navigation.navigate(tab.screen);}} accessibilityRole="tab" accessibilityLabel={tab.name} accessibilityState={{selected:isActive}} className="flex-1 items-center justify-center px-1 py-1 min-h-[58px]" style={({pressed}) => ({opacity:pressed ? 0.75 : 1})}>
+            <View className="h-[34px] w-[52px] rounded-full items-center justify-center" style={{backgroundColor:isActive ? (mode === 'dark' ? '#203E32' : '#E4F3EC') : 'transparent'}}><Icon size={24} color={color} strokeWidth={isActive ? 2.2 : 1.8}/></View>
+            <Text className="mt-1 text-center font-inter-medium text-[12px] leading-[17px]" style={{color}}>{tab.name}</Text>
+          </Pressable>;
         })}
       </View>
     </View>

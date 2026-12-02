@@ -1,24 +1,37 @@
 /**
  * SureStep — src/hooks/usePatientCareMode.ts
  *
- * Centralized Patient mode selector hook.
- * Production source of truth: `patient_profiles.onboarding_source` via
- * `careContext.profiles.patientOnboardingSource` (returned by GET /users/me).
- *
- * Values:
- *  - 'SELF'   -> Self-managed Patient (routine CRUD allowed)
- *  - 'FAMILY' -> Assisted Patient (routine CRUD managed by family care circle)
+ * Centralized Patient care arrangement and independent capabilities selector.
+ * Separates historical `onboardingSource` provenance from ongoing `careMode`
+ * (`'SELF' | 'ASSISTED'`) and independent patient capabilities:
+ *   - `canManageOwnRoutines`
+ *   - `canFindCaregivers`
+ *   - `locationSharingEnabled`
  */
 import { useAuth } from './useAuth';
+
+export interface PatientCapabilityInput {
+  onboardingSource?: string | null;
+  careMode?: 'SELF' | 'ASSISTED' | string | null;
+  canManageOwnRoutines?: boolean | null;
+  canFindCaregivers?: boolean | null;
+  locationSharingEnabled?: boolean | null;
+  hasActiveCareCircle?: boolean;
+}
 
 export interface PatientCareMode {
   isSelfManaged: boolean;
   isAssisted: boolean;
+  careMode: 'SELF' | 'ASSISTED' | null;
+  canManageOwnRoutines: boolean;
+  canFindCaregivers: boolean;
+  locationSharingEnabled: boolean | null;
+  hasActiveCareCircle: boolean;
   onboardingSource: 'SELF' | 'FAMILY' | string | null;
 }
 
 /**
- * Pure helper function to derive patient care mode from onboarding source.
+ * Legacy-compatible pure helper preserving { isSelfManaged, isAssisted } shape.
  */
 export function getPatientCareMode(onboardingSource?: string | null): {
   isSelfManaged: boolean;
@@ -31,16 +44,63 @@ export function getPatientCareMode(onboardingSource?: string | null): {
 }
 
 /**
- * Centralized hook to consume Patient mode throughout the application.
+ * Authoritative capability selector separating provenance, arrangement,
+ * routine CRUD permission, caregiver discovery, and location consent.
+ */
+export function derivePatientCapabilities(input: PatientCapabilityInput): PatientCareMode {
+  const onboardingSource = input.onboardingSource ?? null;
+  const resolvedCareMode: 'SELF' | 'ASSISTED' | null =
+    input.careMode === 'SELF' || input.careMode === 'ASSISTED'
+      ? input.careMode
+      : onboardingSource === 'SELF'
+        ? (input.hasActiveCareCircle ? 'ASSISTED' : 'SELF')
+        : onboardingSource === 'FAMILY'
+          ? 'ASSISTED'
+          : null;
+
+  const canManageOwnRoutines =
+    typeof input.canManageOwnRoutines === 'boolean'
+      ? input.canManageOwnRoutines
+      : onboardingSource === 'SELF';
+
+  const canFindCaregivers =
+    typeof input.canFindCaregivers === 'boolean'
+      ? input.canFindCaregivers
+      : onboardingSource === 'SELF';
+
+  return {
+    isSelfManaged: canManageOwnRoutines,
+    isAssisted: resolvedCareMode === 'ASSISTED',
+    careMode: resolvedCareMode,
+    canManageOwnRoutines,
+    canFindCaregivers,
+    locationSharingEnabled:
+      typeof input.locationSharingEnabled === 'boolean' ? input.locationSharingEnabled : null,
+    hasActiveCareCircle: Boolean(input.hasActiveCareCircle),
+    onboardingSource,
+  };
+}
+
+/**
+ * Centralized hook to consume server-backed Patient capabilities throughout the app.
  */
 export function usePatientCareMode(): PatientCareMode {
   const { careContext } = useAuth();
-  const onboardingSource = careContext?.profiles?.patientOnboardingSource ?? null;
-  const { isSelfManaged, isAssisted } = getPatientCareMode(onboardingSource);
+  const profiles = careContext?.profiles;
+  const hasCircleFromRels = Boolean(
+    careContext?.relationships?.some(
+      (r) =>
+        ['ACTIVE', 'CONFIRMED'].includes(String(r.status).toUpperCase()) &&
+        ['Owner', 'MEMBER', 'FAMILY_CLOSE', 'FAMILY_EXTENDED', 'GUARDIAN'].includes(r.relationship_type),
+    ),
+  );
 
-  return {
-    isSelfManaged,
-    isAssisted,
-    onboardingSource,
-  };
+  return derivePatientCapabilities({
+    onboardingSource: profiles?.patientOnboardingSource ?? null,
+    careMode: profiles?.patientCareMode ?? null,
+    canManageOwnRoutines: profiles?.canManageOwnRoutines ?? null,
+    canFindCaregivers: profiles?.canFindCaregivers ?? null,
+    locationSharingEnabled: profiles?.locationSharingEnabled ?? null,
+    hasActiveCareCircle: profiles?.hasActiveCareCircle ?? hasCircleFromRels,
+  });
 }

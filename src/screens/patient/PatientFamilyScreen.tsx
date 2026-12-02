@@ -1,631 +1,207 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Dimensions,
-  Image,
-  Linking,
-  Platform,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { ScreenContainer } from '../../components/shared/ScreenContainer';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { HomeHeader } from '../../components/patient/home/HomeHeader';
 import { useAuth } from '../../hooks/useAuth';
-import { useTheme } from '../../theme/ThemeContext';
-import { F } from '../../theme/fonts';
-import { C } from '../../theme/colors';
-import {
-  fetchConnectedPeople,
-  type ConnectedPerson,
-} from '../../services/relationshipService';
-import {
-  fetchPatientMemories,
-  type MemoryItem,
-} from '../../services/memoryService';
+import { fetchConnectedPeople, type ConnectedPerson } from '../../services/relationshipService';
+import { getSocket } from '../../services/socketClient';
 import type { PatientStackParams } from '../../types/navigation.types';
-
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
-const HORIZONTAL_PADDING = 20;
-const GRID_GAP = 16;
-// 3 columns: total available width minus 2 gaps
-const COL_WIDTH = Math.floor(
-  (SCREEN_WIDTH - HORIZONTAL_PADDING * 2 - GRID_GAP * 2) / 3
-);
+import { Action, Avatar, callPerson, isToday, MemoryState, MemoryTile, useMemoryColors, useMemoryPage } from '../../components/memories/MemoryUI';
 
 export const PatientFamilyScreen: React.FC = () => {
-  const isFocused = useIsFocused();
   const navigation = useNavigation<NativeStackNavigationProp<PatientStackParams>>();
-  const insets = useSafeAreaInsets();
-  const { mode } = useTheme();
+  const focused = useIsFocused();
   const { user } = useAuth();
-  const isDark = mode === 'dark';
-
   const patientId = user?.id || '';
+  const colors = useMemoryColors();
+  const { width, fontScale } = useWindowDimensions();
+  const [peopleState, setPeopleState] = useState<{ patientId: string; people: ConnectedPerson[] }>({ patientId, people: [] });
+  const people = peopleState.patientId === patientId ? peopleState.people : [];
+  const [peopleLoading, setPeopleLoading] = useState(true);
+  const [peopleError, setPeopleError] = useState(false);
+  const seq = useRef(0);
+  const memory = useMemoryPage(patientId, undefined, 12, focused);
 
-  const [people, setPeople] = useState<ConnectedPerson[]>([]);
-  const [memories, setMemories] = useState<MemoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [avatarErrors, setAvatarErrors] = useState<Record<string, boolean>>({});
-
-  const loadData = useCallback(async (isRefresh = false) => {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-
-    try {
-      const [peopleList, memoriesResp] = await Promise.all([
-        fetchConnectedPeople(),
-        patientId ? fetchPatientMemories(patientId, { limit: 10 }) : Promise.resolve({ memories: [] }),
-      ]);
-
-      setPeople(peopleList);
-      setMemories(memoriesResp.memories || []);
-    } catch (err) {
-      console.warn('[PatientFamilyScreen] loadData error:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [patientId]);
-
-  useEffect(() => {
-    if (isFocused) {
-      void loadData();
-    }
-  }, [isFocused, loadData]);
-
-  const handleCall = (person: ConnectedPerson) => {
-    if (!person.phone) {
-      Alert.alert(
-        'Phone Unavailable',
-        `No contact phone number is available for ${person.name}.`
-      );
+  const loadPeople = useCallback(async () => {
+    const request = ++seq.current;
+    if (!patientId || !focused) {
+      setPeopleLoading(false);
       return;
     }
+    setPeopleLoading(true);
+    setPeopleError(false);
+    try {
+      const result = await fetchConnectedPeople({ throwOnError: true });
+      if (request === seq.current) setPeopleState({ patientId, people: result });
+    } catch {
+      if (request === seq.current) setPeopleError(true);
+    } finally {
+      if (request === seq.current) setPeopleLoading(false);
+    }
+  }, [patientId, focused]);
 
-    const cleanPhone = person.phone.replace(/[^0-9+]/g, '');
-    const url = `tel:${cleanPhone}`;
-    Linking.canOpenURL(url)
-      .then((supported) => {
-        if (!supported) {
-          Alert.alert('Unable to Call', 'Calling is not supported on this device.');
-        } else {
-          return Linking.openURL(url);
-        }
-      })
-      .catch((err) => {
-        console.warn('[PatientFamilyScreen] Call failed:', err);
-        Alert.alert('Call Error', 'Could not initiate phone call.');
-      });
-  };
+  useEffect(() => {
+    void loadPeople();
+    return () => {
+      seq.current++;
+    };
+  }, [loadPeople]);
 
-  const getInitials = (name: string): string => {
-    return (
-      name
-        .split(' ')
-        .map((p) => p[0])
-        .filter(Boolean)
-        .slice(0, 2)
-        .join('')
-        .toUpperCase() || 'P'
-    );
-  };
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket || !patientId) return;
+    socket.emit('join:patient', patientId);
+
+    const onMemoryChanged = (payload: any) => {
+      const targetId = payload?.patientId ?? payload?.patient_id;
+      if (targetId && targetId !== patientId) return;
+      void memory.reload();
+    };
+    const onPeopleChanged = () => {
+      void loadPeople();
+      void memory.reload();
+    };
+
+    socket.on('memory:created', onMemoryChanged);
+    socket.on('memory:updated', onMemoryChanged);
+    socket.on('memory:deleted', onMemoryChanged);
+    socket.on('relationship:change', onPeopleChanged);
+    socket.on('circle:member_removed', onPeopleChanged);
+    socket.on('circle:terminated', onPeopleChanged);
+
+    return () => {
+      socket.off('memory:created', onMemoryChanged);
+      socket.off('memory:updated', onMemoryChanged);
+      socket.off('memory:deleted', onMemoryChanged);
+      socket.off('relationship:change', onPeopleChanged);
+      socket.off('circle:member_removed', onPeopleChanged);
+      socket.off('circle:terminated', onPeopleChanged);
+    };
+  }, [patientId, loadPeople, memory.reload]);
+
+  const today = memory.items.filter(isToday);
+  const earlier = memory.items.filter((m) => !isToday(m));
+  const cols = width < 360 || fontScale > 1.3 ? 2 : 3;
+  const openMemories = (items: typeof today, index: number) =>
+    navigation.navigate('PatientMemoryViewerScreen', { memory: items[index], memories: items, initialIndex: index });
 
   return (
-    <ScreenContainer edges={['top', 'left', 'right']} style={styles.screen}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: Math.max(insets.top, 8) },
-        ]}
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => loadData(true)}
-            colors={[C.primary]}
-            tintColor={C.primary}
+            refreshing={memory.refreshing}
+            onRefresh={() => {
+              void memory.reload();
+              void loadPeople();
+            }}
+            tintColor={colors.accent}
+            colors={[colors.primary]}
           />
         }
       >
-        {/* Persistent Brand Header + SOS */}
-        <HomeHeader patientId={patientId || null} />
-
-        {/* Screen Title */}
-        <View style={styles.titleSection}>
-          <Text style={[styles.screenTitle, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
+        <View className="w-full max-w-[640px] self-center gap-5">
+          <HomeHeader patientId={patientId || null} />
+          <Text className="font-inter-semibold text-[28px] leading-[36px]" style={{ color: colors.text }}>
             My People
           </Text>
-        </View>
-
-        {/* People Grid */}
-        {loading && !refreshing && people.length === 0 ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={C.primary} />
-            <Text style={[styles.loadingText, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-              Loading your people...
-            </Text>
-          </View>
-        ) : people.length === 0 ? (
-          <View style={[styles.emptyContainer, { backgroundColor: isDark ? '#1C2422' : '#FFFFFF' }]}>
-            <Text style={[styles.emptyTitle, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-              No people connected yet
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-              Family members and caregivers will appear here once connected.
-            </Text>
-          </View>
-        ) : (
-          <View style={styles.peopleGrid}>
-            {people.map((person) => (
-              <View key={person.id} style={styles.personColumn}>
-                {/* Person Profile Tap Target */}
-                <Pressable
-                  onPress={() => navigation.navigate('PatientPersonDetailScreen', { person })}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${person.name}, ${person.relationship}`}
-                  style={({ pressed }) => [
-                    styles.personTile,
-                    pressed && { opacity: 0.82 },
-                  ]}
-                >
-                  {/* Large Circular Avatar */}
-                  <View style={styles.avatarWrap}>
-                    {person.photoUrl && !avatarErrors[person.id] ? (
-                      <Image
-                        source={{ uri: person.photoUrl }}
-                        style={styles.avatarImage}
-                        resizeMode="cover"
-                        onError={() =>
-                          setAvatarErrors((prev) => ({ ...prev, [person.id]: true }))
-                        }
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          styles.avatarFallback,
-                          { backgroundColor: isDark ? '#2C3835' : '#E8F3EE' },
-                        ]}
+          {peopleLoading && !people.length ? (
+            <ActivityIndicator color={colors.accent} />
+          ) : peopleError && !people.length ? (
+            <MemoryState colors={colors} error subject="people" empty="No people" retry={() => void loadPeople()} />
+          ) : !people.length ? (
+            <View className="rounded-[20px] border p-5 gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
+              <Text className="font-inter-semibold text-[17px]" style={{ color: colors.text }}>
+                Stay connected
+              </Text>
+              <Text className="font-inter-regular text-[14px] leading-[21px]" style={{ color: colors.muted }}>
+                Your connected family and caregivers will appear here.
+              </Text>
+              <Action colors={colors} label="Connect with family" icon="people-outline" onPress={() => navigation.navigate('PatientConnectFamilyScreen')} />
+            </View>
+          ) : (
+            <View className="gap-3">
+              {peopleError && (
+                <MemoryState colors={colors} error subject="people" empty="" retry={() => void loadPeople()} />
+              )}
+              <View className="flex-row flex-wrap justify-between gap-y-4">
+                {people.map((person) => {
+                  const count = today.filter((m) => m.creator_id === person.id || m.associated_person_id === person.id).length;
+                  return (
+                    <View key={person.id} className="items-center gap-2" style={{ width: cols === 2 ? '48%' : '31%' }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${person.name}, ${person.relationship}${count ? ', memories today' : ''}`}
+                        onPress={() => navigation.navigate('PatientPersonDetailScreen', { person })}
+                        className="items-center gap-2 w-full"
+                        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
                       >
-                        <Text
-                          style={[
-                            styles.avatarFallbackText,
-                            { color: isDark ? '#7FD8C7' : '#0E7A67' },
-                          ]}
-                        >
-                          {getInitials(person.name)}
+                        <View style={{ borderRadius: 50, borderWidth: 2, borderColor: count ? colors.accent : colors.border, padding: 3 }}>
+                          <Avatar name={person.name} uri={person.photoUrl} colors={colors} size={76} />
+                        </View>
+                        <Text className="font-inter-semibold text-[15px] leading-[20px] text-center" style={{ color: colors.text }}>
+                          {person.name}
                         </Text>
-                      </View>
-                    )}
-                  </View>
-
-                  {/* Name */}
-                  <Text
-                    style={[styles.personName, { color: isDark ? '#F5F7F6' : '#161E1C' }]}
-                    numberOfLines={1}
-                  >
-                    {person.name}
-                  </Text>
-
-                  {/* Relationship */}
-                  <Text
-                    style={[
-                      styles.personRelationship,
-                      { color: isDark ? '#9EABA7' : '#5B7570' },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {person.relationship}
-                  </Text>
-                </Pressable>
-
-                {/* Call Action Button */}
-                <Pressable
-                  onPress={() => handleCall(person)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Call ${person.name}`}
-                  style={({ pressed }) => [
-                    styles.callButton,
-                    {
-                      borderColor: isDark ? '#7FD8C7' : '#1B3B36',
-                      backgroundColor: isDark ? '#1C2422' : '#FFFFFF',
-                    },
-                    pressed && { opacity: 0.7, transform: [{ scale: 0.94 }] },
-                  ]}
-                >
-                  <Ionicons
-                    name="call"
-                    size={16}
-                    color={isDark ? '#7FD8C7' : '#1B3B36'}
-                  />
-                </Pressable>
+                        <Text className="font-inter-regular text-[13px] text-center" style={{ color: colors.muted }}>
+                          {person.relationship}
+                        </Text>
+                        {count > 0 && (
+                          <Text className="font-inter-medium text-[12px] text-center" style={{ color: colors.accent }}>
+                            Memories today
+                          </Text>
+                        )}
+                      </Pressable>
+                      {!!person.phone && <Action colors={colors} label="Call" icon="call-outline" onPress={() => void callPerson(person)} />}
+                    </View>
+                  );
+                })}
               </View>
-            ))}
-          </View>
-        )}
-
-        {/* Thin Divider */}
-        <View
-          style={[
-            styles.divider,
-            { backgroundColor: isDark ? '#2C3835' : '#E5E0D8' },
-          ]}
-        />
-
-        {/* Memories Section */}
-        <View style={styles.memoriesHeader}>
-          <Text style={[styles.memoriesTitle, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-            Memories
-          </Text>
-          <Pressable
-            onPress={() => navigation.navigate('PatientMemoriesScreen')}
-            accessibilityRole="button"
-            accessibilityLabel="View all memories"
-            style={({ pressed }) => [styles.viewAllBtn, pressed && { opacity: 0.6 }]}
-          >
-            <Text style={[styles.viewAllText, { color: isDark ? '#7FD8C7' : '#0E7A67' }]}>
-              View all
+            </View>
+          )}
+          <View className="h-px" style={{ backgroundColor: colors.border }} />
+          <View className="flex-row items-center justify-between gap-2">
+            <Text className="font-inter-semibold text-[20px] leading-[27px] flex-1" style={{ color: colors.text }}>
+              Memories
             </Text>
-            <Ionicons
-              name="chevron-forward"
-              size={15}
-              color={isDark ? '#7FD8C7' : '#0E7A67'}
-              style={{ marginLeft: 2 }}
-            />
-          </Pressable>
-        </View>
-
-        {/* Memories Horizontal Carousel */}
-        {memories.length === 0 ? (
-          <View
-            style={[
-              styles.emptyMemoriesCard,
-              { backgroundColor: isDark ? '#1C2422' : '#FFFFFF' },
-            ]}
-          >
-            <Text style={[styles.emptyMemoriesText, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-              Photos, videos, and family notes will appear here.
-            </Text>
+            <Pressable accessibilityRole="button" onPress={() => navigation.navigate('PatientMemoriesScreen')} className="min-h-[44px] flex-row items-center gap-1">
+              <Text className="font-inter-medium text-[14px]" style={{ color: colors.accent }}>View all</Text>
+              <Ionicons name="chevron-forward" size={17} color={colors.accent} />
+            </Pressable>
           </View>
-        ) : (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.memoriesScroll}
-          >
-            {memories.map((mem) => {
-              if (mem.media_type === 'PHOTO' && mem.media_key) {
-                return (
-                  <Pressable
-                    key={mem.id}
-                    onPress={() =>
-                      navigation.navigate('PatientMemoryViewerScreen', { memory: mem })
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={`Memory photo: ${mem.title}`}
-                    style={({ pressed }) => [
-                      styles.memoryThumbCard,
-                      pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
-                    ]}
-                  >
-                    <Image
-                      source={{ uri: mem.media_key }}
-                      style={styles.memoryThumbImage}
-                      resizeMode="cover"
-                    />
-                  </Pressable>
-                );
-              }
-
-              if (mem.media_type === 'VIDEO' && mem.media_key) {
-                // If caption contains a duration stamp (e.g. 0:42) or default to 0:42
-                const durationMatch = mem.caption?.match(/\b\d+:\d{2}\b/);
-                const durationText = durationMatch ? durationMatch[0] : '0:42';
-
-                return (
-                  <Pressable
-                    key={mem.id}
-                    onPress={() =>
-                      navigation.navigate('PatientMemoryViewerScreen', { memory: mem })
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={`Memory video: ${mem.title}`}
-                    style={({ pressed }) => [
-                      styles.memoryThumbCard,
-                      pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
-                    ]}
-                  >
-                    <Image
-                      source={{ uri: mem.media_key }}
-                      style={styles.memoryThumbImage}
-                      resizeMode="cover"
-                    />
-                    {/* Dark semi-transparent play overlay */}
-                    <View style={styles.playOverlay}>
-                      <View style={styles.playCircle}>
-                        <Ionicons
-                          name="play"
-                          size={18}
-                          color="#FFFFFF"
-                          style={{ marginLeft: 2 }}
-                        />
+          {(memory.loading && !memory.items.length) || memory.error || !memory.items.length ? (
+            <MemoryState colors={colors} loading={memory.loading} error={memory.error} empty="Photos, videos and notes from your people will appear here." retry={() => void memory.reload()} />
+          ) : (
+            <>
+              {today.length > 0 && (
+                <View className="gap-3">
+                  <Text className="font-inter-semibold text-[16px]" style={{ color: colors.text }}>Today</Text>
+                  {today.slice(0, 2).map((m, i) => (
+                    <MemoryTile key={m.id} memory={m} colors={colors} large onPress={() => openMemories(today, i)} />
+                  ))}
+                  {today.length > 2 && <Action colors={colors} label="View today’s memories" onPress={() => openMemories(today, 0)} />}
+                </View>
+              )}
+              {earlier.length > 0 && (
+                <View className="gap-3">
+                  <Text className="font-inter-semibold text-[16px]" style={{ color: colors.text }}>Previous memories</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
+                    {earlier.map((m, i) => (
+                      <View key={m.id} style={{ width: 176 }}>
+                        <MemoryTile memory={m} colors={colors} onPress={() => openMemories(earlier, i)} />
                       </View>
-                    </View>
-                    {/* Duration badge */}
-                    <View style={styles.durationBadge}>
-                      <Text style={styles.durationText}>{durationText}</Text>
-                    </View>
-                  </Pressable>
-                );
-              }
-
-              // Text Memory
-              const creatorName =
-                mem.creator_name || mem.associated_person_name || 'Family';
-
-              return (
-                <Pressable
-                  key={mem.id}
-                  onPress={() =>
-                    navigation.navigate('PatientMemoryViewerScreen', { memory: mem })
-                  }
-                  accessibilityRole="button"
-                  accessibilityLabel={`Family note: ${mem.title}`}
-                  style={({ pressed }) => [
-                    styles.textMemoryThumbCard,
-                    { backgroundColor: isDark ? '#1C2926' : '#E8F3EE' },
-                    pressed && { opacity: 0.85, transform: [{ scale: 0.98 }] },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.textMemoryThumbTitle,
-                      { color: isDark ? '#E5E7EB' : '#1B3B36' },
-                    ]}
-                    numberOfLines={4}
-                  >
-                    {mem.title}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.textMemoryThumbAuthor,
-                      { color: isDark ? '#7FD8C7' : '#5B7570' },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    — {creatorName}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        )}
-
-        <View style={{ height: 32 }} />
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
+            </>
+          )}
+        </View>
       </ScrollView>
-    </ScreenContainer>
+    </SafeAreaView>
   );
 };
-
-const styles = StyleSheet.create({
-  screen: {
-    backgroundColor: '#F8F6F0',
-  },
-  scrollContent: {
-    paddingBottom: 96,
-  },
-  titleSection: {
-    paddingHorizontal: HORIZONTAL_PADDING,
-    paddingTop: 12,
-    paddingBottom: 16,
-  },
-  screenTitle: {
-    fontFamily: Platform.select({ ios: 'Georgia', default: 'serif' }),
-    fontSize: 32,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  loadingContainer: {
-    paddingVertical: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadingText: {
-    fontFamily: F.medium,
-    fontSize: 14,
-    marginTop: 12,
-  },
-  emptyContainer: {
-    marginHorizontal: HORIZONTAL_PADDING,
-    padding: 24,
-    borderRadius: 16,
-    alignItems: 'center',
-    marginVertical: 16,
-  },
-  emptyTitle: {
-    fontFamily: F.bold,
-    fontSize: 16,
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  emptySubtitle: {
-    fontFamily: F.regular,
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
-  peopleGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: HORIZONTAL_PADDING,
-    gap: GRID_GAP,
-    marginBottom: 8,
-  },
-  personColumn: {
-    width: COL_WIDTH,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  personTile: {
-    alignItems: 'center',
-    width: '100%',
-  },
-  avatarWrap: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    overflow: 'hidden',
-    backgroundColor: '#E5E0D8',
-    marginBottom: 8,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.08,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 4,
-  },
-  avatarImage: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-  },
-  avatarFallback: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarFallbackText: {
-    fontFamily: F.bold,
-    fontSize: 26,
-  },
-  personName: {
-    fontFamily: F.bold,
-    fontSize: 15,
-    textAlign: 'center',
-    marginBottom: 2,
-  },
-  personRelationship: {
-    fontFamily: F.medium,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  callButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 8,
-  },
-  divider: {
-    height: 1,
-    marginHorizontal: HORIZONTAL_PADDING,
-    marginVertical: 16,
-  },
-  memoriesHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: HORIZONTAL_PADDING,
-    marginBottom: 14,
-  },
-  memoriesTitle: {
-    fontFamily: Platform.select({ ios: 'Georgia', default: 'serif' }),
-    fontSize: 24,
-    fontWeight: '700',
-  },
-  viewAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 4,
-  },
-  viewAllText: {
-    fontFamily: F.semiBold,
-    fontSize: 15,
-  },
-  emptyMemoriesCard: {
-    marginHorizontal: HORIZONTAL_PADDING,
-    padding: 20,
-    borderRadius: 16,
-    alignItems: 'center',
-  },
-  emptyMemoriesText: {
-    fontFamily: F.regular,
-    fontSize: 13,
-    textAlign: 'center',
-  },
-  memoriesScroll: {
-    paddingHorizontal: HORIZONTAL_PADDING,
-    gap: 12,
-  },
-  memoryThumbCard: {
-    width: 116,
-    height: 136,
-    borderRadius: 14,
-    overflow: 'hidden',
-    backgroundColor: '#E5E0D8',
-    position: 'relative',
-  },
-  memoryThumbImage: {
-    width: '100%',
-    height: '100%',
-  },
-  playOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  playCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  durationBadge: {
-    position: 'absolute',
-    bottom: 6,
-    right: 6,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    borderRadius: 6,
-    paddingHorizontal: 5,
-    paddingVertical: 2,
-  },
-  durationText: {
-    fontFamily: F.medium,
-    fontSize: 10,
-    color: '#FFFFFF',
-  },
-  textMemoryThumbCard: {
-    width: 116,
-    height: 136,
-    borderRadius: 14,
-    padding: 12,
-    justifyContent: 'space-between',
-  },
-  textMemoryThumbTitle: {
-    fontFamily: F.semiBold,
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  textMemoryThumbAuthor: {
-    fontFamily: F.medium,
-    fontSize: 11,
-    marginTop: 4,
-  },
-});

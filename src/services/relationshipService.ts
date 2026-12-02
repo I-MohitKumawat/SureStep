@@ -8,11 +8,6 @@ import apiClient from './apiClient';
 import type { CaregiverListing } from '../screens/patient/CaregiverSearchView';
 export type { CaregiverListing };
 
-export type PatientRequest = {
-  patient_phone: string;
-  patient_name: string;
-  confirmed_at: string;
-};
 
 export const mapCaregiverRow = (row: any): CaregiverListing => {
   const id = row.caregiverId || row.caregiver_id || row.id;
@@ -34,7 +29,7 @@ export const mapCaregiverRow = (row: any): CaregiverListing => {
   const photoUrl = row.photoUrl || row.photo_url || row.profile_photo_url || null;
   const bio = row.fullBio || row.bio || row.bioSummary || row.bio_summary || '';
   const verificationStatus = row.verificationStatus || row.verification_status || (row.is_verified ? 'VERIFIED' : 'PENDING');
-  const isDiscoverable = Boolean(row.isDiscoverable ?? row.is_discoverable ?? true);
+  const isDiscoverable = Boolean(row.isDiscoverable ?? row.is_discoverable);
   const qualifications = Array.isArray(row.qualifications) ? row.qualifications : [];
 
   let feeFormatted = 'Contact for rates';
@@ -145,14 +140,29 @@ export function formatRelationship(type: string): string {
   return type.replace('_', ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+export interface RelationshipFetchOptions {
+  patientId?: string;
+  throwOnError?: boolean;
+}
+
 /**
  * Fetch all confirmed family members in the care circle for the current patient.
  */
-export const fetchMyFamily = async (): Promise<FamilyMemberItem[]> => {
+export const fetchMyFamily = async (
+  options?: RelationshipFetchOptions,
+): Promise<FamilyMemberItem[]> => {
   try {
-    const { data } = await apiClient.get('/relationships/my-family');
-    return data.data?.family || [];
+    const { data } = await apiClient.get('/relationships/my-family', {
+      params: options?.patientId ? { patientId: options.patientId } : undefined,
+    });
+    const list = data?.data?.family ?? data?.family;
+    if (!Array.isArray(list)) {
+      if (options?.throwOnError) throw new Error('Malformed family connections response');
+      return [];
+    }
+    return list;
   } catch (error) {
+    if (options?.throwOnError) throw error;
     console.warn('[relationshipService] fetchMyFamily failed:', error);
     return [];
   }
@@ -161,26 +171,37 @@ export const fetchMyFamily = async (): Promise<FamilyMemberItem[]> => {
 /**
  * Fetch all connected caregivers for the current patient.
  */
-export const fetchMyCaregivers = async (): Promise<CaregiverListing[]> => {
+export const fetchMyCaregivers = async (
+  options?: RelationshipFetchOptions,
+): Promise<CaregiverListing[]> => {
   try {
-    const { data } = await apiClient.get('/relationships/my-caregivers');
-    const rows = data.data?.caregivers || [];
+    const { data } = await apiClient.get('/relationships/my-caregivers', {
+      params: options?.patientId ? { patientId: options.patientId } : undefined,
+    });
+    const rows = data?.data?.caregivers ?? data?.caregivers;
+    if (!Array.isArray(rows)) {
+      if (options?.throwOnError) throw new Error('Malformed caregiver connections response');
+      return [];
+    }
     return rows.map((row: any) => mapCaregiverRow(row));
   } catch (error) {
+    if (options?.throwOnError) throw error;
     console.warn('[relationshipService] fetchMyCaregivers failed:', error);
     return [];
   }
 };
 
 /**
- * Unified helper for My People screen: aggregates confirmed family members
- * and actively assigned caregivers into a deduplicated list of ConnectedPerson.
+ * Unified helper for My People & memory person tagging: aggregates confirmed
+ * family members and actively assigned caregivers into ConnectedPerson items.
  */
-export const fetchConnectedPeople = async (): Promise<ConnectedPerson[]> => {
+export const fetchConnectedPeople = async (
+  options?: RelationshipFetchOptions,
+): Promise<ConnectedPerson[]> => {
   try {
     const [family, caregivers] = await Promise.all([
-      fetchMyFamily(),
-      fetchMyCaregivers(),
+      fetchMyFamily(options),
+      fetchMyCaregivers(options),
     ]);
 
     const people: ConnectedPerson[] = [];
@@ -219,280 +240,10 @@ export const fetchConnectedPeople = async (): Promise<ConnectedPerson[]> => {
 
     return people;
   } catch (error) {
+    if (options?.throwOnError) throw error;
     console.warn('[relationshipService] fetchConnectedPeople failed:', error);
     return [];
   }
-};
-
-/**
- * Fetch the currently confirmed caregiver profile for a patient.
- */
-export const fetchConfirmedCaregiver = async (patientPhone: string): Promise<CaregiverListing | null> => {
-  try {
-    const { data } = await apiClient.get(`/relationships/caregiver/confirmed`, {
-      params: { patientPhone },
-    });
-    return data.data ? mapCaregiverRow(data.data) : null;
-  } catch (error) {
-    console.warn('[relationshipService] fetchConfirmedCaregiver failed:', error);
-    return null;
-  }
-};
-
-/**
- * Confirm a caregiver-patient linkage request.
- */
-export const confirmCaregiver = async (
-  patientPhone: string,
-  caregiver: CaregiverListing,
-  patientName?: string,
-): Promise<void> => {
-  await apiClient.post('/relationships/caregiver/confirm', {
-    patientPhone,
-    caregiverId: caregiver.id,
-    patientName,
-  });
-};
-
-/**
- * Remove a caregiver linkage for a patient.
- * Requires targeted caregiverId to prevent accidental bulk removal.
- * @deprecated Legacy endpoint. Use canonical endCareRelationship instead.
- */
-export const removeCaregiver = async (patientPhone: string, caregiverId: string): Promise<void> => {
-  if (!caregiverId) {
-    throw new Error('caregiverId is required to remove a caregiver');
-  }
-  await apiClient.delete('/relationships/caregiver', {
-    params: { patientPhone, caregiverId },
-    data: { caregiverId },
-  });
-};
-
-export const CANONICAL_END_REASONS = [
-  'CARE_NO_LONGER_REQUIRED',
-  'FAMILY_TAKING_OVER',
-  'FOUND_DIFFERENT_CARE',
-  'CAREGIVER_NOT_A_GOOD_FIT',
-  'SCHEDULE_CHANGED',
-  'CAREGIVER_REQUESTED_END',
-  'OTHER',
-] as const;
-
-export type CareRelationshipEndReason = typeof CANONICAL_END_REASONS[number];
-
-export interface EndCareRelationshipPayload {
-  reason: CareRelationshipEndReason;
-  notes?: string | null;
-}
-
-export interface CareRelationshipHistoryItem {
-  id: string;
-  caregiver_id: string;
-  name: string;
-  photo_url: string | null;
-  city: string | null;
-  professional_role: string | null;
-  rating: number | null;
-  rating_count: number;
-  relationship_id: string;
-  relationship_type: string;
-  status: string;
-  previous_status: string | null;
-  confirmed_at: string | null;
-  ended_at: string | null;
-  ended_by: string | null;
-  end_reason: string | null;
-  end_notes: string | null;
-}
-
-/**
- * Canonical Phase 3A: End Care Relationship
- * Transitions an active/established care relationship to ENDED.
- */
-export const endCareRelationship = async (
-  relationshipId: string,
-  payload: EndCareRelationshipPayload,
-): Promise<any> => {
-  const { data } = await apiClient.post(`/care-relationships/${relationshipId}/end`, payload);
-  return data?.data?.relationship;
-};
-
-/**
- * Canonical Phase 3A: Fetch Care History
- * Retrieves historical ENDED care relationships for the patient.
- */
-export const fetchCareRelationshipHistory = async (
-  patientId?: string,
-): Promise<CareRelationshipHistoryItem[]> => {
-  try {
-    const { data } = await apiClient.get('/care-relationships/history', {
-      params: patientId ? { patientId } : undefined,
-    });
-    return data?.data?.history || [];
-  } catch (error) {
-    console.warn('[relationshipService] fetchCareRelationshipHistory failed:', error);
-    return [];
-  }
-};
-
-// ─── Phase 3B: Caregiver Resignation API ──────────────────────────────────────
-
-export const CANONICAL_RESIGNATION_REASONS = [
-  'PERSONAL_CIRCUMSTANCES',
-  'SCHEDULE_CONFLICT',
-  'OUTSIDE_SERVICE_AREA',
-  'CARE_NEEDS_CHANGED',
-  'CAPACITY_CONSTRAINT',
-  'ROLE_NO_LONGER_SUITABLE',
-  'OTHER',
-] as const;
-
-export type CaregiverResignationReason = typeof CANONICAL_RESIGNATION_REASONS[number];
-
-export interface CaregiverResignationRecord {
-  id: string;
-  relationship_id: string;
-  caregiver_id: string;
-  patient_id: string;
-  reason: CaregiverResignationReason;
-  notes: string | null;
-  status: 'PENDING' | 'ACCEPTED' | 'WITHDRAWN' | 'DECLINED' | 'EXPIRED';
-  requested_at: string;
-  responded_at: string | null;
-  responded_by: string | null;
-  created_at: string;
-  updated_at: string;
-  caregiver_name?: string;
-  patient_name?: string;
-}
-
-export interface SubmitResignationPayload {
-  reason: CaregiverResignationReason;
-  notes?: string | null;
-}
-
-/**
- * Phase 3B: Caregiver submits request to end care (resignation).
- */
-export const submitCaregiverResignation = async (
-  relationshipId: string,
-  payload: SubmitResignationPayload,
-): Promise<CaregiverResignationRecord> => {
-  const { data } = await apiClient.post(`/care-relationships/${relationshipId}/resignation`, payload);
-  return data?.data?.resignation;
-};
-
-/**
- * Phase 3B: Fetch latest resignation request for a relationship.
- */
-export const fetchCaregiverResignation = async (
-  relationshipId: string,
-): Promise<CaregiverResignationRecord | null> => {
-  try {
-    const { data } = await apiClient.get(`/care-relationships/${relationshipId}/resignation`);
-    return data?.data?.resignation || null;
-  } catch (error) {
-    console.warn('[relationshipService] fetchCaregiverResignation failed:', error);
-    return null;
-  }
-};
-
-/**
- * Phase 3B: Fetch pending resignation requests for the patient / care circle.
- */
-export const fetchPendingResignations = async (
-  patientId?: string,
-): Promise<CaregiverResignationRecord[]> => {
-  try {
-    const { data } = await apiClient.get('/care-relationships/resignations/pending', {
-      params: patientId ? { patientId } : undefined,
-    });
-    return data?.data?.resignations || [];
-  } catch (error) {
-    console.warn('[relationshipService] fetchPendingResignations failed:', error);
-    return [];
-  }
-};
-
-/**
- * Phase 3B: Patient or authorized family member accepts caregiver resignation.
- */
-export const acceptCaregiverResignation = async (
-  relationshipId: string,
-): Promise<any> => {
-  const { data } = await apiClient.post(`/care-relationships/${relationshipId}/resignation/accept`);
-  return data?.data;
-};
-
-/**
- * Phase 3B: Patient or authorized family member declines caregiver resignation.
- */
-export const declineCaregiverResignation = async (
-  relationshipId: string,
-  notes?: string | null,
-): Promise<CaregiverResignationRecord> => {
-  const { data } = await apiClient.post(`/care-relationships/${relationshipId}/resignation/decline`, { notes });
-  return data?.data?.resignation;
-};
-
-/**
- * Phase 3B: Caregiver withdraws pending resignation request.
- */
-export const withdrawCaregiverResignation = async (
-  relationshipId: string,
-): Promise<CaregiverResignationRecord> => {
-  const { data } = await apiClient.post(`/care-relationships/${relationshipId}/resignation/withdraw`);
-  return data?.data?.resignation;
-};
-
-
-/**
- * Fetch all pending caregiver linkage requests from patients.
- */
-export const fetchPendingRequests = async (caregiverPhone: string): Promise<PatientRequest[]> => {
-  try {
-    const { data } = await apiClient.get('/relationships/caregiver/pending', {
-      params: { phone: caregiverPhone },
-    });
-    return data.data || [];
-  } catch (error) {
-    console.warn('[relationshipService] fetchPendingRequests failed:', error);
-    return [];
-  }
-};
-
-/**
- * Respond to a pending patient linkage request.
- */
-export const respondToPatientRequest = async (
-  caregiverPhone: string,
-  patientPhone: string,
-  action: 'confirmed' | 'rejected',
-): Promise<void> => {
-  await apiClient.post('/relationships/caregiver/respond', {
-    caregiverPhone,
-    patientPhone,
-    action,
-  });
-};
-
-/**
- * Real-time subscription stub for link changes.
- * Returns an unsubscribe handler.
- */
-export const subscribeToCaregiversLinks = (
-  caregiverPhone: string,
-  callback: () => void,
-): (() => void) => {
-  // In a full implementation, this attaches socket listeners.
-  // For now, we mock/stub it to prevent runtime crashes.
-  console.log(`[relationshipService] Subscribed to caregiver links for ${caregiverPhone}`);
-  
-  // Return dummy unsubscribe handler
-  return () => {
-    console.log(`[relationshipService] Unsubscribed from caregiver links for ${caregiverPhone}`);
-  };
 };
 
 export interface DiscoveryFilterOptions {
@@ -608,26 +359,3 @@ export const fetchCaregiverDiscoveryProfile = async (
     return null;
   }
 };
-
-/**
- * Mark in-person meeting completed.
- */
-export const completeMeeting = async (patientId: string): Promise<any> => {
-  const { data } = await apiClient.post(`/relationships/patient/${patientId}/meet`);
-  return data;
-};
-
-/**
- * Fetch specific caregiver-patient relationship (with status).
- */
-export const fetchPatientRelationship = async (patientId: string): Promise<any> => {
-  try {
-    const { data } = await apiClient.get(`/relationships/patient/${patientId}/relationship`);
-    return data.data?.relationship || null;
-  } catch (error) {
-    console.warn('[relationshipService] fetchPatientRelationship failed:', error);
-    return null;
-  }
-};
-
-

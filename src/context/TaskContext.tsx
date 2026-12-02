@@ -1,357 +1,459 @@
 /**
  * SureStep — src/context/TaskContext.tsx
- * Tasks (routines) for a patient. Mounted inside PatientNavigator and CaregiverNavigator.
- * Migrated from: app/context/taskContext.ts
- * Changes:
- *   - Converted to .tsx
- *   - Added offline queue support via src/utils/offlineQueue.ts
- *   - Wired to Express API via taskService (Supabase stubs replaced)
- *   - Restructured CRUD to call real API endpoints
- *   - Added TaskCategory, TaskPriority, 'overdue' status, instructionsMd, iconName, clientActionId
- *   - updateTaskStatus now generates a UUID client_action_id for idempotent offline sync
+ *
+ * Single authoritative client store for patient routine occurrences, backed
+ * exclusively by canonical `/patients/:patientId/routines/occurrences` and
+ * `/routines/occurrences/:occurrenceId/sign-off` endpoints.
+ *
+ * Guarantees:
+ *   - Scoped to `(patientId, YYYY-MM-DD)` in device local date (no UTC off-by-one)
+ *   - Deduplicates concurrent focus/interval/socket/manual refreshes
+ *   - Discards stale responses across user/patient/date transitions
+ *   - Distills distinct loading, error, refresh-error, and empty states
+ *   - Enforces synchronous duplicate-tap protection on sign-off
  */
 import React, {
-  createContext, useCallback, useContext, useEffect, useMemo, useState, useRef, type ReactNode,
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
 } from 'react';
-import * as taskService from '../services/taskService';
-import { enqueue, flush, hasPendingTaskUpdate } from '../utils/offlineQueue';
+import {
+  fetchOccurrences,
+  signOffOccurrence,
+  type RoutineCategory,
+  type RoutineInstruction,
+  type RoutineOccurrence,
+} from '../services/routineService';
 import type { TaskCategory, TaskPriority } from '../types/enums';
 import { useAuth } from './AuthContext';
 import { getSocket } from '../services/socketClient';
+import { formatLocalYYYYMMDD } from '../utils/dateUtils';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
-export type TaskStatus = 'pending' | 'done' | 'missed' | 'overdue' | 'unsure' | 'skipped';
-
+export type TaskStatus = 'pending' | 'done' | 'overdue' | 'cancelled';
 export type { TaskCategory, TaskPriority };
 
 export type Task = {
-  id:               string;
-  patientId:        string;
-  title:            string;
-  instructionsMd?:  string;       // Markdown instructions shown to patient (replaces plain description)
-  description?:     string;       // Legacy plain text — kept for backward compat
-  category:         TaskCategory; // Structured category — drives icon and filtering
-  priority:         TaskPriority; // Escalation level — drives alert thresholds
-  iconName?:        string;       // Feather/vector icon name (replaces emoji field)
-  icon?:            string;       // Legacy emoji field — kept for backward compat
-  time:             string;       // HH:MM — derived from scheduled_timestamp for display
-  scheduledTimestamp?: string;    // Full ISO datetime from backend
-  status:           TaskStatus;
-  clientActionId?:  string;       // UUID for offline idempotency
-  completedAt?:     string;
-  completedBy?:     string;       // user_id of who marked done
-  createdAt:        string;
-  updatedAt:        string;
-  localUpdateTs?:   number;
-  caregiverNote?:   string;
-  voiceNoteUrl?:    string;
-};
-
-export type TaskDraft = {
-  patientId:         string;
-  title:             string;
-  instructionsMd?:   string;
-  description?:      string;
-  category?:         TaskCategory;
-  priority?:         TaskPriority;
-  iconName?:         string;
-  time:              string;
-  recurrencePattern?: Record<string, unknown>; // JSONB pattern from RoutineRecurrencePattern
-  startDate?:        string;
-  endDate?:          string;
-  completionWindow?: string;
+  id: string;
+  patientId: string;
+  routineId: string;
+  title: string;
+  instructionsMd?: string;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
+  photo_url?: string | null;
+  description?: string;
+  category: TaskCategory;
+  /** Display-only default: canonical routine definitions have no priority. */
+  priority: TaskPriority;
+  iconName?: string;
+  icon?: string;
+  time: string;
+  scheduled_time: string;
+  scheduledTimestamp?: string;
+  scheduledDate: string;
+  status: TaskStatus;
+  canonicalStatus: RoutineOccurrence['status'];
+  completedAt?: string;
+  completedBy?: string;
+  completionSource?: RoutineOccurrence['completion_source'];
+  signedOffAt?: string;
+  createdAt: string;
+  updatedAt: string;
 };
 
 type TaskContextValue = {
-  tasks:              Task[];
-  loading:            boolean;
-  loadTasksForPatient:(patientId: string, forceRefresh?: boolean) => Promise<void>;
-  createTask:         (draft: TaskDraft) => Promise<Task>;
-  updateTask:         (taskId: string, patch: Partial<TaskDraft>) => Promise<void>;
-  updateTaskStatus:   (taskId: string, status: TaskStatus) => Promise<void>;
-  deleteTask:         (taskId: string) => Promise<void>;
-  getTasksForPatient: (patientId: string) => Task[];
+  tasks: Task[];
+  loading: boolean;
+  errorByScope: Record<string, string | null>;
+  loadedScopes: Record<string, boolean>;
+  loadTasksForPatient: (
+    patientId: string,
+    forceRefresh?: boolean,
+    date?: string,
+  ) => Promise<void>;
+  /** Sign off an occurrence. Only 'done' is valid in V1. */
+  updateTaskStatus: (taskId: string, status: TaskStatus, notes?: string) => Promise<void>;
+  getTasksForPatient: (patientId: string, date?: string) => Task[];
+  getErrorForScope: (patientId: string, date?: string) => string | null;
+  hasLoadedScope: (patientId: string, date?: string) => boolean;
 };
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+const CATEGORY_MAP: Record<RoutineCategory, TaskCategory> = {
+  MEDICATION: 'medication',
+  MEAL: 'meal',
+  EXERCISE: 'exercise',
+  HYGIENE: 'hygiene',
+  APPOINTMENT: 'appointment',
+};
 
-/** Generate a UUID v4 for client-side idempotency keys without external deps. */
-function generateUUIDv4(): string {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    const v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
+const CANONICAL_STATUS_MAP: Record<RoutineOccurrence['status'], TaskStatus> = {
+  SCHEDULED: 'pending',
+  ONGOING: 'pending',
+  COMPLETED: 'done',
+  OVERDUE: 'overdue',
+  CANCELLED: 'cancelled',
+};
+
+function displayTime(time?: string): string {
+  if (!time) return '';
+  const [hRaw, mRaw] = time.split(':');
+  const h = parseInt(hRaw, 10);
+  const m = parseInt(mRaw, 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) return time;
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
 }
 
-/** Extract HH:MM 12h display time from a full ISO timestamp or plain HH:MM:SS string. */
-function extractDisplayTime(scheduledTimestamp?: string, scheduledTime?: string): string {
-  let dateObj: Date | null = null;
-  if (scheduledTimestamp) {
-    try {
-      const d = new Date(scheduledTimestamp);
-      if (!isNaN(d.getTime())) {
-        dateObj = d;
-      }
-    } catch { /* fall through */ }
-  }
-  if (!dateObj && scheduledTime) {
-    try {
-      const parts = scheduledTime.split(':');
-      if (parts.length >= 2) {
-        const hours = parseInt(parts[0], 10);
-        const minutes = parseInt(parts[1], 10);
-        if (!isNaN(hours) && !isNaN(minutes)) {
-          const d = new Date();
-          d.setHours(hours);
-          d.setMinutes(minutes);
-          d.setSeconds(0);
-          dateObj = d;
-        }
-      }
-    } catch { /* fall through */ }
-  }
-
-  if (dateObj) {
-    return dateObj.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-  }
-
-  return scheduledTime ?? '';
+function normalizeDateKey(raw?: string | null): string {
+  if (!raw) return '';
+  const match = String(raw).match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : String(raw);
 }
 
-/** Centralized helper to map a raw database task row to the frontend Task model. */
-export function mapBackendTaskToFrontend(row: any): Task {
+export function mapOccurrenceToTask(row: RoutineOccurrence): Task {
+  const category = CATEGORY_MAP[row.category] ?? 'custom';
+  const scheduledDate = normalizeDateKey(row.scheduled_date);
   return {
-    id:                 row.id,
-    patientId:          row.patient_id,
-    title:              row.title          ?? '',
-    instructionsMd:     row.instructions_md ?? row.patient_hint ?? '',
-    description:        row.patient_hint   ?? row.description   ?? '',
-    category:           (row.category as TaskCategory) ?? 'custom',
-    priority:           (row.priority as TaskPriority) ?? 'medium',
-    iconName:           row.icon_name,
-    icon:               row.emoji,
-    scheduledTimestamp: row.scheduled_timestamp,
-    time:               extractDisplayTime(row.scheduled_timestamp, row.scheduled_time),
-    status:             row.status ? (row.status.toLowerCase() as TaskStatus) : 'pending',
-    clientActionId:     row.client_action_id,
-    completedAt:        row.completed_at,
-    completedBy:        row.completed_by,
-    createdAt:          row.created_at,
-    updatedAt:          row.updated_at ?? row.created_at,
-    caregiverNote:      row.caregiver_note,
-    voiceNoteUrl:       row.voice_note_url,
+    id: row.id,
+    patientId: row.patient_id,
+    routineId: row.routine_id,
+    title: row.title ?? '',
+    instructionsMd: row.description ?? '',
+    instructions: row.instructions ?? null,
+    notes: row.notes ?? null,
+    photo_url: row.photo_url ?? null,
+    description: row.description ?? '',
+    category,
+    priority: 'medium',
+    iconName: category,
+    icon: category,
+    time: displayTime(row.scheduled_time),
+    scheduled_time: row.scheduled_time,
+    scheduledTimestamp: `${scheduledDate}T${row.scheduled_time}`,
+    scheduledDate,
+    status: CANONICAL_STATUS_MAP[row.status] ?? 'pending',
+    canonicalStatus: row.status,
+    completedAt: row.completed_at ?? undefined,
+    completedBy: row.completed_by ?? undefined,
+    completionSource: row.completion_source ?? undefined,
+    signedOffAt: row.signed_off_at ?? undefined,
+    createdAt: row.created_at,
+    updatedAt: row.signed_off_at ?? row.created_at,
   };
 }
 
-// ─── Context ──────────────────────────────────────────────────────────────────
-
 const TaskContext = createContext<TaskContextValue | null>(null);
 
-// ─── Provider ─────────────────────────────────────────────────────────────────
-
 export const TaskProvider = ({ children }: { children: ReactNode }) => {
-  const [tasks,   setTasks]   = useState<Task[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(false);
+  const [errorByScope, setErrorByScope] = useState<Record<string, string | null>>({});
+  const [loadedScopes, setLoadedScopes] = useState<Record<string, boolean>>({});
 
   const tasksRef = useRef<Task[]>([]);
   const lastFetchedRef = useRef<Record<string, number>>({});
+  const lastDateByPatientRef = useRef<Record<string, string>>({});
   const inFlightRef = useRef<Record<string, Promise<void>>>({});
+  const requestSeqByScopeRef = useRef<Record<string, number>>({});
+  const socketTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const signingOffIdsRef = useRef<Set<string>>(new Set());
+  const sessionSeqRef = useRef(0);
 
-  const { firebaseUser } = useAuth();
+  const { firebaseUser, status, user } = useAuth();
+  const authUserId = status === 'authenticated' ? user?.id : undefined;
 
   useEffect(() => {
     tasksRef.current = tasks;
   }, [tasks]);
 
-  // Real-time WebSocket subscriptions for task events
+  // Clear all cached state immediately on sign-out or account change
+  useEffect(() => {
+    sessionSeqRef.current++;
+    Object.values(socketTimerRef.current).forEach(clearTimeout);
+    socketTimerRef.current = {};
+    tasksRef.current = [];
+    lastFetchedRef.current = {};
+    lastDateByPatientRef.current = {};
+    inFlightRef.current = {};
+    requestSeqByScopeRef.current = {};
+    signingOffIdsRef.current.clear();
+    setTasks([]);
+    setErrorByScope({});
+    setLoadedScopes({});
+    setLoading(false);
+  }, [authUserId]);
+
+  const loadTasksForPatient = useCallback(
+    async (patientId: string, forceRefresh = false, date?: string) => {
+      if (!authUserId || !patientId) return;
+
+      const effectiveDate = date || formatLocalYYYYMMDD();
+      const cacheKey = `${patientId}:${effectiveDate}`;
+      const previousDate = lastDateByPatientRef.current[patientId];
+
+      // Date rolled over or explicit day changed for this patient: discard stale-day tasks immediately
+      if (previousDate && previousDate !== effectiveDate) {
+        setTasks((prev) => prev.filter((t) => t.patientId !== patientId || t.scheduledDate === effectiveDate));
+        setErrorByScope((prev) => ({ ...prev, [cacheKey]: null }));
+      }
+      lastDateByPatientRef.current[patientId] = effectiveDate;
+
+      const socket = getSocket();
+      if (socket) socket.emit('join:patient', patientId);
+
+      // Reuse existing in-flight request for the exact same patient+date scope
+      if (inFlightRef.current[cacheKey] !== undefined) {
+        return inFlightRef.current[cacheKey];
+      }
+
+      const now = Date.now();
+      const lastFetched = lastFetchedRef.current[cacheKey] || 0;
+      const isStale = now - lastFetched > 60_000;
+      const hasCachedForDate = tasksRef.current.some(
+        (t) => t.patientId === patientId && t.scheduledDate === effectiveDate,
+      );
+
+      if (hasCachedForDate && !isStale && !forceRefresh) return;
+
+      const expectedSession = sessionSeqRef.current;
+      const reqSeq = (requestSeqByScopeRef.current[cacheKey] || 0) + 1;
+      requestSeqByScopeRef.current[cacheKey] = reqSeq;
+
+      const promise = (async () => {
+        setLoading(true);
+        try {
+          const rows = await fetchOccurrences(patientId, effectiveDate);
+          if (
+            expectedSession !== sessionSeqRef.current ||
+            requestSeqByScopeRef.current[cacheKey] !== reqSeq ||
+            lastDateByPatientRef.current[patientId] !== effectiveDate
+          ) {
+            return;
+          }
+
+          const mapped = rows
+            .filter((row) => {
+              const rowDate = normalizeDateKey(row.scheduled_date);
+              return !rowDate || rowDate === effectiveDate;
+            })
+            .map(mapOccurrenceToTask);
+
+          setTasks((prev) => [
+            ...prev.filter((t) => t.patientId !== patientId),
+            ...mapped,
+          ]);
+          lastFetchedRef.current[cacheKey] = Date.now();
+          setLoadedScopes((prev) => ({ ...prev, [cacheKey]: true }));
+          setErrorByScope((prev) => ({ ...prev, [cacheKey]: null }));
+        } catch (e: any) {
+          if (
+            expectedSession !== sessionSeqRef.current ||
+            requestSeqByScopeRef.current[cacheKey] !== reqSeq
+          ) {
+            return;
+          }
+          const httpStatus = e?.response?.status;
+          if (httpStatus === 401 || httpStatus === 403) {
+            setTasks((prev) => prev.filter((t) => t.patientId !== patientId));
+            delete lastFetchedRef.current[cacheKey];
+            setLoadedScopes((prev) => ({ ...prev, [cacheKey]: false }));
+          }
+          setErrorByScope((prev) => ({
+            ...prev,
+            [cacheKey]: 'Could not load routines. Check your connection and try again.',
+          }));
+          console.warn('[TaskContext] loadTasksForPatient failed:', e);
+        } finally {
+          if (expectedSession === sessionSeqRef.current) {
+            setLoading(false);
+          }
+          delete inFlightRef.current[cacheKey];
+        }
+      })();
+
+      inFlightRef.current[cacheKey] = promise;
+      return promise;
+    },
+    [authUserId],
+  );
+
+  // Coalesced real-time updates & access-revocation clearing
   useEffect(() => {
     const socket = getSocket();
-    if (!socket || !firebaseUser) return;
+    if (!socket || !firebaseUser || !authUserId) return;
 
-    const handleTaskUpdate = (data: any) => {
-      if (!data || !data.task) return;
-      const updatedTask = mapBackendTaskToFrontend(data.task);
-      setTasks((prev) => {
-        const exists = prev.some((t) => t.id === updatedTask.id);
-        if (exists) {
-          return prev.map((t) => (t.id === updatedTask.id ? updatedTask : t));
-        } else {
-          return [...prev, updatedTask];
+    const sessionSeq = sessionSeqRef.current;
+
+    const refreshPatient = (data: any) => {
+      const patientId = data?.patientId ?? data?.patient_id;
+      if (!patientId) return;
+
+      const effectiveDate = lastDateByPatientRef.current[patientId] || formatLocalYYYYMMDD();
+      const cacheKey = `${patientId}:${effectiveDate}`;
+      lastFetchedRef.current[cacheKey] = 0;
+
+      if (socketTimerRef.current[patientId]) {
+        clearTimeout(socketTimerRef.current[patientId]);
+      }
+
+      socketTimerRef.current[patientId] = setTimeout(() => {
+        delete socketTimerRef.current[patientId];
+        if (sessionSeq !== sessionSeqRef.current) return;
+        void loadTasksForPatient(patientId, true, effectiveDate);
+      }, 150);
+    };
+
+    const handleAccessRevoked = (data: any) => {
+      const revokedPatientId = data?.patientId ?? data?.patient_id;
+      lastFetchedRef.current = {};
+      if (revokedPatientId) {
+        if (socketTimerRef.current[revokedPatientId]) {
+          clearTimeout(socketTimerRef.current[revokedPatientId]);
+          delete socketTimerRef.current[revokedPatientId];
         }
-      });
+        setTasks((prev) => prev.filter((t) => t.patientId !== revokedPatientId));
+      } else {
+        sessionSeqRef.current++;
+        setTasks([]);
+        setErrorByScope({});
+        setLoadedScopes({});
+      }
     };
 
-    const handleTaskDelete = (data: any) => {
-      if (!data || !data.taskId) return;
-      setTasks((prev) => prev.filter((t) => t.id !== data.taskId));
-    };
-
-    socket.on('task:update', handleTaskUpdate);
-    socket.on('task:change', handleTaskUpdate);
-    socket.on('task:delete', handleTaskDelete);
+    socket.on('routine:occurrence:updated', refreshPatient);
+    socket.on('routine:occurrence:created', refreshPatient);
+    socket.on('routine:definition:updated', refreshPatient);
+    socket.on('routine:update', refreshPatient);
+    socket.on('task:update', refreshPatient);
+    socket.on('relationship:change', handleAccessRevoked);
+    socket.on('circle:member_removed', handleAccessRevoked);
+    socket.on('circle:member_left', handleAccessRevoked);
+    socket.on('circle:terminated', handleAccessRevoked);
 
     return () => {
-      socket.off('task:update', handleTaskUpdate);
-      socket.off('task:change', handleTaskUpdate);
-      socket.off('task:delete', handleTaskDelete);
+      Object.values(socketTimerRef.current).forEach(clearTimeout);
+      socketTimerRef.current = {};
+      socket.off('routine:occurrence:updated', refreshPatient);
+      socket.off('routine:occurrence:created', refreshPatient);
+      socket.off('routine:definition:updated', refreshPatient);
+      socket.off('routine:update', refreshPatient);
+      socket.off('task:update', refreshPatient);
+      socket.off('relationship:change', handleAccessRevoked);
+      socket.off('circle:member_removed', handleAccessRevoked);
+      socket.off('circle:member_left', handleAccessRevoked);
+      socket.off('circle:terminated', handleAccessRevoked);
     };
-  }, [firebaseUser]);
+  }, [firebaseUser, authUserId, loadTasksForPatient]);
 
-  const loadTasksForPatient = useCallback(async (patientId: string, forceRefresh = false) => {
-    const socket = getSocket();
-    if (socket) {
-      socket.emit('join:patient', patientId);
-    }
-
-    const now = Date.now();
-    const lastFetched = lastFetchedRef.current[patientId] || 0;
-    const isStale = now - lastFetched > 60_000;
-    const hasCached = tasksRef.current.some((t) => t.patientId === patientId);
-
-    if (hasCached && !isStale && !forceRefresh) {
-      return;
-    }
-
-    if (inFlightRef.current[patientId] !== undefined) {
-      return inFlightRef.current[patientId];
-    }
-
-    const promise = (async () => {
-      setLoading(true);
-      try {
-        const { data } = await taskService.getTodaysTasks(patientId);
-        const mapped: Task[] = (data.data?.tasks ?? []).map((row: any) => mapBackendTaskToFrontend(row));
-        setTasks((prev) => {
-          const others = prev.filter((t) => t.patientId !== patientId);
-          const merged = mapped.map((backendTask) => {
-            const localTask = prev.find((t) => t.id === backendTask.id);
-            if (localTask) {
-              const isQueued = hasPendingTaskUpdate(backendTask.id);
-              // 15s window — longer than the 10s polling interval — guarantees optimistic
-              // update survives at least one full poll cycle after the API call completes.
-              const isRecent = localTask.localUpdateTs && (Date.now() - localTask.localUpdateTs < 15_000);
-              if (isQueued || isRecent) {
-                return {
-                  ...backendTask,
-                  status: localTask.status,
-                  clientActionId: localTask.clientActionId,
-                  completedAt: localTask.completedAt,
-                  localUpdateTs: localTask.localUpdateTs,
-                };
-              }
-            }
-            return backendTask;
-          });
-          return [...others, ...merged];
-        });
-        lastFetchedRef.current[patientId] = Date.now();
-      } catch (e) {
-        console.warn('[TaskContext] loadTasksForPatient failed:', e);
-      } finally {
-        setLoading(false);
-        delete inFlightRef.current[patientId];
+  const updateTaskStatus = useCallback(
+    async (taskId: string, nextStatus: TaskStatus, notes?: string) => {
+      if (nextStatus !== 'done') {
+        throw new Error(
+          'Routine occurrences only support sign-off. Missed, skipped, unsure, and undo states do not exist in V1.',
+        );
       }
-    })();
 
-    inFlightRef.current[patientId] = promise;
-    return promise;
-  }, []);
+      if (signingOffIdsRef.current.has(taskId)) {
+        return;
+      }
 
-  const createTask = useCallback(async (draft: TaskDraft): Promise<Task> => {
-    const { data } = await taskService.createTask(draft.patientId, {
-      title:              draft.title,
-      instructions_md:    draft.instructionsMd,
-      patient_hint:       draft.description,
-      category:           draft.category ?? 'custom',
-      priority:           draft.priority ?? 'medium',
-      icon_name:          draft.iconName,
-      scheduled_time:     draft.time,
-      recurrence_pattern: draft.recurrencePattern,
-      start_date:         draft.startDate,
-      end_date:           draft.endDate,
-      completion_window:  draft.completionWindow,
-    });
-    const created = mapBackendTaskToFrontend(data.data);
-    setTasks((prev) => [...prev, created]);
-    return created;
-  }, []);
+      const target = tasksRef.current.find((t) => t.id === taskId);
+      if (!target) throw new Error('Routine occurrence not found in the current agenda');
+      if (target.status === 'done' || target.canonicalStatus === 'COMPLETED') return;
 
-  const updateTask = useCallback(async (taskId: string, patch: Partial<TaskDraft>) => {
-    try {
-      await taskService.updateTask(taskId, {
-        title:           patch.title,
-        instructions_md: patch.instructionsMd,
-        patient_hint:    patch.description,
-        category:        patch.category,
-        priority:        patch.priority,
-        icon_name:       patch.iconName,
-        scheduled_time:  patch.time,
-      });
-      setTasks((prev) => prev.map((t) =>
-        t.id === taskId ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t,
-      ));
-    } catch {
-      // Offline: queue for later
-      enqueue({ endpoint: `/tasks/${taskId}`, method: 'PATCH', body: patch });
-    }
-  }, []);
+      signingOffIdsRef.current.add(taskId);
+      const expectedSession = sessionSeqRef.current;
 
-  const updateTaskStatus = useCallback(async (taskId: string, status: TaskStatus) => {
-    // Generate a client-side UUID to make this action idempotent
-    // so retries after offline queue flush don't create duplicate completions.
-    const clientActionId = generateUUIDv4();
-    const now = Date.now();
+      try {
+        await signOffOccurrence(taskId, notes);
+        if (expectedSession !== sessionSeqRef.current) return;
 
-    // 1. Optimistic update
-    setTasks((prev) => prev.map((t) =>
-      t.id === taskId
-        ? {
-            ...t,
-            status,
-            clientActionId,
-            localUpdateTs: now,
-            completedAt: status === 'done' ? new Date().toISOString() : t.completedAt,
-          }
-        : t,
-    ));
+        const nowIso = new Date().toISOString();
+        setTasks((prev) =>
+          prev.map((t) =>
+            t.id === taskId
+              ? {
+                  ...t,
+                  status: 'done',
+                  canonicalStatus: 'COMPLETED',
+                  completedAt: nowIso,
+                  signedOffAt: nowIso,
+                }
+              : t,
+          ),
+        );
 
-    // 2. Network sync
-    try {
-      await taskService.updateTaskStatusIdempotent(taskId, status, clientActionId);
-    } catch {
-      enqueue({
-        endpoint: `/tasks/${taskId}/status`,
-        method: 'POST',
-        body: { status, client_action_id: clientActionId },
-      });
-    }
-  }, []);
-
-  const deleteTask = useCallback(async (taskId: string) => {
-    await taskService.deleteTask(taskId);
-    setTasks((prev) => prev.filter((t) => t.id !== taskId));
-  }, []);
+        const scopeDate = target.scheduledDate || formatLocalYYYYMMDD();
+        lastFetchedRef.current[`${target.patientId}:${scopeDate}`] = 0;
+        void loadTasksForPatient(target.patientId, true, scopeDate);
+      } finally {
+        signingOffIdsRef.current.delete(taskId);
+      }
+    },
+    [loadTasksForPatient],
+  );
 
   const getTasksForPatient = useCallback(
-    (patientId: string) => tasks.filter((t) => t.patientId === patientId),
+    (patientId: string, date?: string) => {
+      const targetDate = date || undefined;
+      return tasks.filter(
+        (t) => t.patientId === patientId && (!targetDate || t.scheduledDate === targetDate),
+      );
+    },
     [tasks],
   );
 
-  const value = useMemo<TaskContextValue>(() => ({
-    tasks, loading,
-    loadTasksForPatient, createTask, updateTask, updateTaskStatus, deleteTask, getTasksForPatient,
-  }), [tasks, loading, loadTasksForPatient, createTask, updateTask, updateTaskStatus, deleteTask, getTasksForPatient]);
+  const getErrorForScope = useCallback(
+    (patientId: string, date?: string) => {
+      if (!patientId) return null;
+      const scopeKey = `${patientId}:${date || formatLocalYYYYMMDD()}`;
+      return errorByScope[scopeKey] ?? null;
+    },
+    [errorByScope],
+  );
+
+  const hasLoadedScope = useCallback(
+    (patientId: string, date?: string) => {
+      if (!patientId) return false;
+      const scopeKey = `${patientId}:${date || formatLocalYYYYMMDD()}`;
+      return Boolean(loadedScopes[scopeKey]);
+    },
+    [loadedScopes],
+  );
+
+  const value = useMemo<TaskContextValue>(
+    () => ({
+      tasks,
+      loading,
+      errorByScope,
+      loadedScopes,
+      loadTasksForPatient,
+      updateTaskStatus,
+      getTasksForPatient,
+      getErrorForScope,
+      hasLoadedScope,
+    }),
+    [
+      tasks,
+      loading,
+      errorByScope,
+      loadedScopes,
+      loadTasksForPatient,
+      updateTaskStatus,
+      getTasksForPatient,
+      getErrorForScope,
+      hasLoadedScope,
+    ],
+  );
 
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>;
 };
-
-// ─── Hook — the ONLY export components use ────────────────────────────────────
 
 export const useTasks = (): TaskContextValue => {
   const ctx = useContext(TaskContext);

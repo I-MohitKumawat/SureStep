@@ -1,15 +1,23 @@
 import React from 'react';
-import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
-import { Feather, Ionicons } from '@expo/vector-icons';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Feather } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeContext';
+import type { RoutineInstruction } from '../../services/routineService';
+import { formatTimeDisplay, parseRoutineContent } from '../../utils/routineUtils';
+import { AuthorizedRoutineImage } from '../routines/AuthorizedRoutineImage';
 
 export interface TaskInstructionData {
   id?: string;
+  patientId?: string;
+  patient_id?: string;
   title: string;
   time?: string;
   scheduled_time?: string;
   instructionsMd?: string | null;
   instructions_md?: string | null;
+  instructions?: RoutineInstruction[] | null;
+  notes?: string | null;
   description?: string | null;
   photo_url?: string | null;
 }
@@ -20,167 +28,48 @@ type Props = {
   onClose: () => void;
 };
 
-export const TaskInstructionsModal: React.FC<Props> = ({
-  visible,
-  task,
-  onClose,
-}) => {
-  const { mode } = useTheme();
+export const TaskInstructionsModal: React.FC<Props> = ({visible,task,onClose}) => {
+  const {mode,colors} = useTheme();
+  const insets = useSafeAreaInsets();
+  const dark = mode === 'dark';
+  const accent = dark ? '#6EE7B7' : '#0E7A67';
+  const mint = dark ? '#203E32' : '#E4F3EC';
+  const soft = dark ? '#16201E' : '#F5F8F6';
   if (!task) return null;
-
-  const rawInstructions =
-    task.instructionsMd ||
-    task.instructions_md ||
-    task.description ||
-    '';
-
-  const timeDisplay = task.time || task.scheduled_time || '';
-
-  const renderSteps = (instructions: string) => {
-    if (!instructions || !instructions.trim()) {
-      return (
-        <View className="py-6 items-center justify-center">
-          <Text
-            className="text-sm font-medium text-center"
-            style={{ color: mode === 'dark' ? '#9EABA7' : '#52605D' }}
-          >
-            No step-by-step instructions configured.
-          </Text>
-        </View>
-      );
-    }
-
-    let steps: Array<{ text: string; photo_url?: string }> = [];
-    try {
-      if (instructions.trim().startsWith('[')) {
-        steps = JSON.parse(instructions);
-      } else {
-        steps = [{ text: instructions }];
-      }
-    } catch {
-      steps = [{ text: instructions }];
-    }
-
-    if (steps.length === 0 || (steps.length === 1 && !steps[0].text && !steps[0].photo_url)) {
-      return (
-        <View className="py-6 items-center justify-center">
-          <Text
-            className="text-sm font-medium text-center"
-            style={{ color: mode === 'dark' ? '#9EABA7' : '#52605D' }}
-          >
-            No step-by-step instructions configured.
-          </Text>
-        </View>
-      );
-    }
-
-    return (
-      <View className="gap-3 mt-2">
-        {steps.map((step, idx) => (
-          <View
-            key={idx}
-            className="flex-row items-start p-3 rounded-2xl border border-[#E5E0D8] dark:border-[#2C3835] bg-[#FAF8F5] dark:bg-[#121816]"
-          >
-            <View className="w-7 h-7 rounded-full bg-[#0E7A67] items-center justify-center mr-3 mt-0.5">
-              <Text className="text-white text-xs font-bold">{idx + 1}</Text>
-            </View>
-            <View className="flex-1">
-              {!!step.text && (
-                <Text
-                  className="text-sm font-medium leading-5"
-                  style={{ color: mode === 'dark' ? '#F5F7F6' : '#161E1C' }}
-                >
-                  {step.text}
-                </Text>
-              )}
-              {!!step.photo_url && (
-                <Image
-                  source={{ uri: step.photo_url }}
-                  className="w-full h-40 rounded-xl mt-2"
-                  resizeMode="cover"
-                />
-              )}
-            </View>
-          </View>
-        ))}
-      </View>
-    );
-  };
-
+  const parsed = parseRoutineContent(task);
+  const steps = parsed.steps;
+  const time = task.time || (task.scheduled_time ? formatTimeDisplay(task.scheduled_time) : '');
+  const overallPhoto = task.photo_url && !steps.some(s => s.photoUri === task.photo_url) ? task.photo_url : null;
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable
-        className="flex-1 justify-end bg-black/50"
-        onPress={onClose}
-      >
-        <Pressable
-          className="rounded-t-3xl max-h-[85%] border-t border-[#E5E0D8] dark:border-[#2C3835] bg-white dark:bg-[#1C2422]"
-          onPress={(e) => e.stopPropagation()}
-        >
-          {/* Header */}
-          <View className="flex-row items-center justify-between px-5 pt-4 pb-2">
-            <View className="w-8" />
-            <Text
-              className="text-base font-extrabold"
-              style={{ color: mode === 'dark' ? '#F5F7F6' : '#161E1C' }}
-            >
-              Routine Instructions
-            </Text>
-            <Pressable
-              onPress={onClose}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              className="w-8 h-8 rounded-full items-center justify-center bg-[#FAF8F5] dark:bg-[#121816]"
-            >
-              <Text className="text-sm font-bold text-[#52605D] dark:text-[#9EABA7]">✕</Text>
-            </Pressable>
+      <View className="flex-1 justify-end" style={{backgroundColor:'rgba(0,0,0,0.48)'}}>
+        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close instructions" className="flex-1"/>
+        <View accessibilityViewIsModal className="rounded-t-[28px]" style={{backgroundColor:colors.surface,height:'86%',paddingBottom:Math.max(insets.bottom,12)}}>
+          <View className="items-center pt-3"><View className="h-1 w-10 rounded-full" style={{backgroundColor:colors.borderSubtle}}/></View>
+          <View className="flex-row items-start gap-3 px-5 pt-4 pb-3">
+            <View className="flex-1">
+              <Text className="font-inter-medium text-[13px]" style={{color:accent}}>Routine instructions</Text>
+              <Text className="font-inter-semibold text-[23px] leading-[31px] mt-1" style={{color:colors.textPrimary}}>{task.title}</Text>
+              {!!time && <Text className="font-inter-medium text-sm mt-2" style={{color:colors.textSecondary}}>{time}</Text>}
+            </View>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="h-[44px] w-[44px] items-center justify-center rounded-xl" style={({pressed}) => ({backgroundColor:soft,opacity:pressed ? 0.75 : 1})}><Feather name="x" size={24} color={colors.textPrimary}/></Pressable>
           </View>
-
-          {/* Title & Time */}
-          <View className="px-5 py-2">
-            <Text
-              className="text-xl font-extrabold tracking-tight"
-              style={{ color: mode === 'dark' ? '#F5F7F6' : '#161E1C' }}
-            >
-              {task.title}
-            </Text>
-            {!!timeDisplay && (
-              <View className="self-start px-2.5 py-1 rounded-full bg-[#E6F4F1] dark:bg-[#16332D] mt-2">
-                <Text className="text-xs font-bold text-[#0E7A67] dark:text-[#b1f3da]">
-                  {timeDisplay}
-                </Text>
+          <ScrollView className="flex-1" contentContainerStyle={{paddingHorizontal:20,paddingVertical:12,paddingBottom:20}}>
+            {!!overallPhoto && <AuthorizedRoutineImage uri={overallPhoto} className="w-full rounded-xl mb-4" style={{aspectRatio:16/10}} resizeMode="contain" accessibilityLabel={`Reference image for ${task.title}`}/>}
+            {steps.length > 0 && <Text className="font-inter-medium text-[14px] mb-3" style={{color:colors.textSecondary}}>{steps.length} {steps.length === 1 ? 'step' : 'steps'}</Text>}
+            {steps.map((step,index) => <View key={`${index}-${step.id}`} className="rounded-[16px] border p-4 mb-3 gap-3" style={{backgroundColor:soft,borderColor:colors.borderSubtle}}>
+              <View className="flex-row items-start gap-3">
+                <View className="h-9 w-9 rounded-[11px] items-center justify-center" style={{backgroundColor:mint}}><Text className="font-inter-semibold text-base" style={{color:accent}}>{index+1}</Text></View>
+                <View className="flex-1 gap-1"><Text className="font-inter-semibold text-[18px] leading-[26px]" style={{color:colors.textPrimary}}>{step.title}</Text>{!!step.description && <Text className="font-inter-regular text-[16px] leading-[24px]" style={{color:colors.textSecondary}}>{step.description}</Text>}</View>
               </View>
-            )}
-          </View>
-
-          <View className="h-px bg-[#E5E0D8] dark:bg-[#2C3835] mx-5 my-2" />
-
-          {/* Scrollable steps */}
-          <ScrollView
-            className="flex-1 px-5"
-            contentContainerStyle={{ paddingBottom: 20 }}
-            showsVerticalScrollIndicator={true}
-          >
-            <Text
-              className="text-xs font-bold tracking-wider uppercase mb-1"
-              style={{ color: mode === 'dark' ? '#9EABA7' : '#52605D' }}
-            >
-              STEPS
-            </Text>
-            {renderSteps(rawInstructions)}
+              {!!step.photoUri && <AuthorizedRoutineImage uri={step.photoUri} className="w-full rounded-xl" style={{aspectRatio:16/10}} resizeMode="contain" accessibilityLabel={`Reference image for step ${index+1}`}/>}
+            </View>)}
+            {!!parsed.notes && <View className="rounded-xl p-4 gap-2" style={{backgroundColor:mint}}><Text className="font-inter-semibold text-base" style={{color:accent}}>Care notes</Text><Text className="font-inter-regular text-[16px] leading-[24px]" style={{color:colors.textPrimary}}>{parsed.notes}</Text></View>}
+            {!steps.length && !parsed.notes && !overallPhoto && <Text className="font-inter-regular text-base text-center py-8" style={{color:colors.textSecondary}}>No additional instructions.</Text>}
           </ScrollView>
-
-          {/* Got it CTA */}
-          <View className="px-5 pt-3 pb-8">
-            <Pressable
-              onPress={onClose}
-              className="w-full py-3.5 rounded-2xl items-center justify-center bg-[#0E7A67]"
-              style={({ pressed }) => [pressed && { opacity: 0.85 }]}
-            >
-              <Text className="text-white font-extrabold text-base">Got it</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
+          <View className="border-t px-5 pt-3" style={{borderColor:colors.borderSubtle}}><Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close instructions" className="min-h-[54px] rounded-full items-center justify-center px-4" style={({pressed}) => ({backgroundColor:'#0E7A67',opacity:pressed ? 0.8 : 1})}><Text className="font-inter-semibold text-[17px] text-white">Got it</Text></Pressable></View>
+        </View>
+      </View>
     </Modal>
   );
 };

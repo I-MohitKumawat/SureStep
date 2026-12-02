@@ -1,102 +1,14 @@
 import React from 'react';
-import { View, StyleSheet, Pressable, Text } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { type BottomTabBarProps } from '@react-navigation/bottom-tabs';
-import { C } from '../../theme/colors';
-import { F } from '../../theme/fonts';
-
-export type FamilyTab = 'Home' | 'People' | 'Alerts' | 'Care';
-
-export const FamilyBottomBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
-  const tabs = [
-    { name: 'Home', icon: 'home-outline' as const, iconActive: 'home' as const, screen: 'FamilyHomeTab' },
-    { name: 'People', icon: 'people-outline' as const, iconActive: 'people' as const, screen: 'FamilyPeopleTab' },
-    { name: 'Alerts', icon: 'notifications-outline' as const, iconActive: 'notifications' as const, screen: 'FamilyAlertsTab' },
-    { name: 'Care', icon: 'heart-outline' as const, iconActive: 'heart' as const, screen: 'FamilyCareTab' },
-  ] as const;
-
-  const activeRouteName = state.routes[state.index]?.name;
-
-  return (
-    <View style={styles.container}>
-      <View style={styles.bar}>
-        {tabs.map((tab) => {
-          const isActive = activeRouteName === tab.screen;
-          const iconName = isActive ? tab.iconActive : tab.icon;
-
-          return (
-            <Pressable
-              key={tab.name}
-              style={styles.tab}
-              onPress={() => {
-                if (isActive) return;
-                navigation.navigate(tab.screen);
-              }}
-            >
-              <Ionicons
-                name={iconName}
-                size={22}
-                color={isActive ? '#0E7A67' : '#8A9592'}
-              />
-              <Text style={[styles.label, isActive && styles.labelActive]}>
-                {tab.name}
-              </Text>
-              {isActive && <View style={styles.activeIndicator} />}
-            </Pressable>
-          );
-        })}
-      </View>
-    </View>
-  );
+import {View,Pressable,Text} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {Ionicons} from '@expo/vector-icons';
+import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
+import {useFamilyPalette} from '../family/FamilyUI';
+import {F} from '../../theme/fonts';
+export type FamilyTab='Home'|'People'|'Alerts'|'Care';
+const tabs=[{name:'Home',icon:'home-outline',active:'home',route:'FamilyHomeTab'},{name:'People',icon:'people-outline',active:'people',route:'FamilyPeopleTab'},{name:'Alerts',icon:'notifications-outline',active:'notifications',route:'FamilyAlertsTab'},{name:'Care',icon:'heart-outline',active:'heart',route:'FamilyCareTab'}] as const;
+export const FamilyBottomBar:React.FC<BottomTabBarProps>=({state,navigation})=>{
+ const p=useFamilyPalette();const insets=useSafeAreaInsets();
+ // Keep the existing absolute layout until Batch 07/08 updates the remaining tab screens.
+ return <View style={{position:'absolute',bottom:0,left:0,right:0,backgroundColor:p.surface,borderTopWidth:1,borderTopColor:p.border,paddingTop:8,paddingBottom:Math.max(10,insets.bottom),paddingLeft:Math.max(8,insets.left),paddingRight:Math.max(8,insets.right)}}><View className="flex-row items-center" style={{gap:2}}>{tabs.map(t=>{const route=state.routes.find(r=>r.name===t.route);if(!route)return null;const selected=state.routes[state.index]?.key===route.key;return <Pressable key={route.key} accessibilityRole="tab" accessibilityLabel={t.name} accessibilityState={{selected}} onPress={()=>{const e=navigation.emit({type:'tabPress',target:route.key,canPreventDefault:true});if(!selected&&!e.defaultPrevented)navigation.navigate(route.name);}} onLongPress={()=>navigation.emit({type:'tabLongPress',target:route.key})} style={{flex:1,minHeight:56,alignItems:'center',justifyContent:'center',gap:3,paddingVertical:3}}><View style={{width:54,height:32,borderRadius:18,backgroundColor:selected?p.soft:'transparent',alignItems:'center',justifyContent:'center'}}><Ionicons name={selected?t.active:t.icon} size={23} color={selected?p.accent:p.muted}/></View><Text style={{fontFamily:selected?F.semiBold:F.medium,fontSize:11,color:selected?p.accent:p.muted,textAlign:'center'}}>{t.name}</Text></Pressable>;})}</View></View>;
 };
-
-const styles = StyleSheet.create({
-  container: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: '#FFFFFF',
-    borderTopWidth: 1,
-    borderTopColor: '#E5E0D8',
-    paddingBottom: 24, // for safe area
-    paddingTop: 10,
-    shadowColor: '#000000',
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: -2 },
-    shadowRadius: 8,
-    elevation: 8,
-    zIndex: 100,
-  },
-  bar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-  },
-  tab: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 1,
-    paddingVertical: 4,
-    position: 'relative',
-  },
-  label: {
-    fontFamily: F.medium,
-    fontSize: 11,
-    color: '#8A9592',
-    marginTop: 4,
-  },
-  labelActive: {
-    color: '#0E7A67',
-    fontFamily: F.semiBold,
-  },
-  activeIndicator: {
-    position: 'absolute',
-    top: -10,
-    width: 24,
-    height: 3,
-    backgroundColor: '#0E7A67',
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
-  },
-});

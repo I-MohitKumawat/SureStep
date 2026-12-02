@@ -1,19 +1,10 @@
 /**
  * SureStep — src/context/NotificationContext.tsx
  *
- * Global notification context. Mounted at AppShell level (outside role navigators).
- *
- * Responsibilities:
- *  1. FCM token is registered by AuthContext → bootstrapFcmToken() (already wired)
- *  2. Foreground FCM messages  → shows NotificationBanner (in-app toast)
- *  3. Background FCM tap       → deep-links via onNotificationOpenedApp
- *  4. Cold-start FCM tap       → deep-links via getInitialNotification
- *  5. WebSocket notification:new → increments unreadCount
- *  6. Provides unreadCount + fcmToken + banner state to all consumers
- *
- * Deep-link routing:
- *   FCM data payload must include `notification_type` to drive navigation.
- *   Navigation ref is read lazily (after NavigationContainer mounts).
+ * Account-scoped notification provider mounted at AppShell level.
+ * Uses server-authoritative unread totals, per-notification access revalidation
+ * before showing protected banner details, Socket.IO/FCM deduplication, and
+ * strictly allowlisted role-appropriate navigation.
  */
 import React, {
   createContext,
@@ -33,126 +24,282 @@ import messaging, {
 import { useAuth } from './AuthContext';
 import type { NotificationBannerType } from '../components/shared/NotificationBanner';
 import { getSocket } from '../services/socketClient';
-import { bootstrapLocalNotifications, registerNotificationCategories } from '../services/localAlarmService';
+import { bootstrapLocalNotifications } from '../services/localAlarmService';
+import {
+  fetchNotificationById,
+  fetchUnreadNotificationCount,
+} from '../services/notificationService';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const VALID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface BannerState {
   visible: boolean;
-  title:   string;
-  body:    string;
-  type:    NotificationBannerType;
-  route?:  string;
-  params?: Record<string, any>;
+  notificationId?: string;
+  title: string;
+  body: string;
+  type: NotificationBannerType;
+  contentAccessAllowed: boolean;
+  onPress?: () => void;
 }
 
 type NotificationContextValue = {
-  fcmToken:    string | null;
+  fcmToken: string | null;
   unreadCount: number;
-  banner:      BannerState;
-  dismissBanner:                  () => void;
-  incrementUnread:                () => void;
-  resetUnread:                    () => void;
-  navigationRef:                  React.RefObject<any>;
-  checkNotificationPermissions:   () => Promise<Notifications.PermissionStatus>;
+  banner: BannerState;
+  dismissBanner: () => void;
+  refreshUnreadCount: () => Promise<void>;
+  incrementUnread: () => void;
+  resetUnread: () => void;
+  navigationRef: React.RefObject<any>;
+  checkNotificationPermissions: () => Promise<Notifications.PermissionStatus>;
   requestNotificationPermissions: () => Promise<boolean>;
 };
 
-// ─── Context ──────────────────────────────────────────────────────────────────
-
 const NotificationContext = createContext<NotificationContextValue | null>(null);
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-/** Derive banner type from FCM notification_type data field. */
-function inferBannerType(notificationType?: string): NotificationBannerType {
+function inferBannerType(notificationType?: string | null): NotificationBannerType {
   if (!notificationType) return 'GENERAL';
   const t = notificationType.toUpperCase();
   if (t.includes('SOS')) return 'SOS';
   if (t.includes('GEOFENCE') || t.includes('ZONE') || t.includes('BREACH')) return 'GEOFENCE';
   if (t.includes('ROUTINE') || t.includes('TASK')) return 'ROUTINE';
   if (t.includes('REMINDER')) return 'REMINDER';
-  if (t.includes('RELATIONSHIP') || t.includes('REQUEST') || t.includes('JOINED') || t.includes('ACCEPTED')) return 'RELATIONSHIP';
+  if (t.includes('RELATIONSHIP') || t.includes('REQUEST') || t.includes('JOIN') || t.includes('CIRCLE')) {
+    return 'RELATIONSHIP';
+  }
   return 'GENERAL';
 }
 
-// ─── Provider ─────────────────────────────────────────────────────────────────
+function isUuid(v: unknown): v is string {
+  return typeof v === 'string' && VALID_UUID_RE.test(v);
+}
+
+const EMPTY_BANNER: BannerState = {
+  visible: false,
+  title: '',
+  body: '',
+  type: 'GENERAL',
+  contentAccessAllowed: false,
+};
 
 export const NotificationProvider = ({ children }: { children: ReactNode }) => {
-  const { user } = useAuth();
-  const role = user?.role;
+  const { user, status } = useAuth();
+  const userId = status === 'authenticated' ? user?.id ?? null : null;
+  const role = user?.role ?? null;
 
-  const [fcmToken,    setFcmToken]    = useState<string | null>(null);
+  const [fcmToken, setFcmToken] = useState<string | null>(null);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [banner, setBanner]           = useState<BannerState>({
-    visible: false, title: '', body: '', type: 'GENERAL',
-  });
+  const [banner, setBanner] = useState<BannerState>(EMPTY_BANNER);
 
-  // Navigation ref — injected lazily after NavigationContainer is ready
   const navigationRef = useRef<any>(null);
+  const activeAccountRef = useRef<string | null>(userId);
+  const activeRoleRef = useRef<string | null>(role);
+  const seenNotificationIdsRef = useRef<Set<string>>(new Set());
+  const pendingNavTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
-  // ─── Show banner helper ───────────────────────────────────────────────────
+  activeAccountRef.current = userId;
+  activeRoleRef.current = role;
 
-  const showBanner = useCallback((
-    title: string,
-    body: string,
-    type: NotificationBannerType,
-    route?: string,
-    params?: Record<string, any>,
-  ) => {
-    setBanner({ visible: true, title, body, type, route, params });
-    setUnreadCount((c) => c + 1);
+  const clearPendingNavTimers = useCallback(() => {
+    for (const timer of pendingNavTimersRef.current) {
+      clearTimeout(timer);
+    }
+    pendingNavTimersRef.current.clear();
   }, []);
+
+  const refreshUnreadCount = useCallback(async () => {
+    const uid = activeAccountRef.current;
+    if (!uid) {
+      setUnreadCount(0);
+      return;
+    }
+    try {
+      const count = await fetchUnreadNotificationCount();
+      if (activeAccountRef.current === uid) {
+        setUnreadCount(count);
+      }
+    } catch {
+      // Keep previous authoritative count on transient network error
+    }
+  }, []);
+
+  // Reset per-account state on login switch / logout
+  useEffect(() => {
+    clearPendingNavTimers();
+    seenNotificationIdsRef.current.clear();
+    setBanner(EMPTY_BANNER);
+    setUnreadCount(0);
+    if (userId) {
+      void refreshUnreadCount();
+    }
+    return () => {
+      clearPendingNavTimers();
+    };
+  }, [userId, clearPendingNavTimers, refreshUnreadCount]);
 
   const dismissBanner = useCallback(() => {
     setBanner((prev) => ({ ...prev, visible: false }));
   }, []);
 
-  // ─── Navigate from notification payload ───────────────────────────────────
+  const navigateSafely = useCallback((opts: {
+    notificationType?: string | null;
+    contentAccessAllowed: boolean;
+    alertId?: unknown;
+    circleId?: unknown;
+    patientId?: unknown;
+  }) => {
+    const uid = activeAccountRef.current;
+    const currentRole = activeRoleRef.current;
+    if (!uid || !currentRole) return;
 
-  const navigateFromPayload = useCallback((data?: Record<string, any>) => {
-    if (!data?.notification_type) return;
-    const ref = navigationRef.current;
-    if (!ref?.isReady?.()) return;
+    const attempt = (retriesLeft: number) => {
+      if (activeAccountRef.current !== uid) return;
+      const ref = navigationRef.current;
+      if (!ref?.isReady?.()) {
+        if (retriesLeft <= 0) return;
+        const timer = setTimeout(() => {
+          pendingNavTimersRef.current.delete(timer);
+          attempt(retriesLeft - 1);
+        }, 250);
+        pendingNavTimersRef.current.add(timer);
+        return;
+      }
 
-    const type = data.notification_type as string;
-    const t = type.toUpperCase();
+      const t = (opts.notificationType ?? '').toUpperCase();
+      const isUrgent = t.includes('SOS') || t.includes('GEOFENCE') || t.includes('ZONE') || t.includes('BREACH');
+
+      try {
+        if (currentRole === 'PATIENT') {
+          ref.navigate('PatientHomeScreen');
+          return;
+        }
+        if (
+          opts.contentAccessAllowed &&
+          currentRole === 'FAMILY' &&
+          isUrgent &&
+          isUuid(opts.alertId) &&
+          isUuid(opts.circleId) &&
+          isUuid(opts.patientId)
+        ) {
+          ref.navigate('AlertDetailScreen', {
+            alertId: opts.alertId,
+            circleId: opts.circleId,
+            patientId: opts.patientId,
+          });
+          return;
+        }
+        if (opts.contentAccessAllowed && currentRole === 'CAREGIVER' && isUrgent) {
+          ref.navigate('CaregiverAlertFeedScreen');
+          return;
+        }
+        ref.navigate('NotificationHistoryScreen');
+      } catch (err) {
+        console.warn('[NotificationContext] Safe navigation failed:', err);
+      }
+    };
+
+    attempt(12);
+  }, []);
+
+  const recordAndCheckDedup = useCallback((notificationId?: string | null): boolean => {
+    if (!notificationId) return false;
+    const set = seenNotificationIdsRef.current;
+    if (set.has(notificationId)) return true;
+    if (set.size >= 150) {
+      const oldest = set.values().next().value;
+      if (oldest) set.delete(oldest);
+    }
+    set.add(notificationId);
+    return false;
+  }, []);
+
+  /**
+   * Revalidate notification access with the backend before displaying details
+   * in an in-app banner or navigating to protected screens.
+   */
+  const handleIncomingNotification = useCallback(async (raw: {
+    notificationId?: string | null;
+    recipientUserId?: string | null;
+    notificationType?: string | null;
+  }) => {
+    const uid = activeAccountRef.current;
+    if (!uid) return;
+    if (raw.recipientUserId && raw.recipientUserId !== uid) return;
+
+    const nid = typeof raw.notificationId === 'string' && isUuid(raw.notificationId)
+      ? raw.notificationId
+      : null;
+
+    if (nid && recordAndCheckDedup(nid)) {
+      return;
+    }
+
+    void refreshUnreadCount();
+
+    if (!nid) {
+      setBanner({
+        visible: true,
+        title: 'New notification',
+        body: 'Open notifications to review your update.',
+        type: 'GENERAL',
+        contentAccessAllowed: false,
+        onPress: undefined,
+      });
+      return;
+    }
 
     try {
-      if (role === 'PATIENT') {
-        // Patients should be routed to PatientHomeScreen where the active reminder overlay is displayed
-        ref.navigate('PatientHomeScreen');
-      } else {
-        if (t.includes('SOS') || t.includes('GEOFENCE') || t.includes('BREACH')) {
-          ref.navigate('CaregiverAlertFeedScreen');
-        } else if (t.includes('REMINDER') || t.includes('ROUTINE')) {
-          ref.navigate('NotificationHistoryScreen');
-        } else if (t.includes('RELATIONSHIP') || t.includes('REQUEST')) {
-          ref.navigate('NotificationHistoryScreen');
-        } else {
-          ref.navigate('NotificationHistoryScreen');
-        }
-      }
-    } catch (err) {
-      console.warn('[NotificationContext] Navigation from payload failed:', err);
+      const serverNotif = await fetchNotificationById(nid);
+      if (activeAccountRef.current !== uid) return;
+
+      const allowed = serverNotif.content_access_allowed === true;
+      const type = allowed ? inferBannerType(serverNotif.notification_type) : 'GENERAL';
+      const data = serverNotif.payload ?? {};
+
+      setBanner({
+        visible: true,
+        notificationId: serverNotif.id,
+        title: allowed ? serverNotif.title : 'New notification',
+        body: allowed ? serverNotif.body : 'Open notifications to review your update.',
+        type,
+        contentAccessAllowed: allowed,
+        onPress: allowed
+          ? () =>
+              navigateSafely({
+                notificationType: serverNotif.notification_type,
+                contentAccessAllowed: true,
+                alertId: serverNotif.alert_id ?? data.alert_id ?? data.alertId,
+                circleId: data.circle_id ?? data.circleId,
+                patientId: data.patient_id ?? data.patientId,
+              })
+          : undefined,
+      });
+    } catch {
+      if (activeAccountRef.current !== uid) return;
+      setBanner({
+        visible: true,
+        notificationId: nid,
+        title: 'New notification',
+        body: 'Open notifications to review your update.',
+        type: 'GENERAL',
+        contentAccessAllowed: false,
+        onPress: undefined,
+      });
     }
-  }, [role]);
+  }, [navigateSafely, recordAndCheckDedup, refreshUnreadCount]);
 
-  // ─── Bootstrap local notifications ───────────────────────────────────────
-
+  // Bootstrap local notifications
   useEffect(() => {
     void (async () => {
       try {
         await bootstrapLocalNotifications();
-        await registerNotificationCategories();
       } catch (err) {
         console.warn('[NotificationContext] Local notification bootstrap failed:', err);
       }
     })();
   }, []);
 
-  // ─── FCM token listener ───────────────────────────────────────────────────
-
+  // FCM token listener
   useEffect(() => {
     const getToken = async () => {
       try {
@@ -168,94 +315,156 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     return () => unsubRefresh();
   }, []);
 
-  // ─── Foreground FCM messages ──────────────────────────────────────────────
-
+  // Foreground FCM messages -> server revalidation & dedup
   useEffect(() => {
     const unsubForeground = messaging().onMessage(
       async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        const title  = remoteMessage.notification?.title ?? '';
-        const body   = remoteMessage.notification?.body  ?? '';
-        const data   = remoteMessage.data as Record<string, any> | undefined;
-        const type   = inferBannerType(data?.notification_type);
-        showBanner(title, body, type, data?.route, data?.params ? JSON.parse(data.params) : undefined);
+        const data = remoteMessage.data as Record<string, any> | undefined;
+        await handleIncomingNotification({
+          notificationId: data?.notification_id ?? data?.notificationId ?? null,
+          recipientUserId: data?.recipient_user_id ?? data?.recipientUserId ?? null,
+          notificationType: data?.notification_type ?? data?.type ?? null,
+        });
       },
     );
     return () => unsubForeground();
-  }, [showBanner]);
+  }, [handleIncomingNotification]);
 
-  // ─── Background FCM tap (app in background / recents) ────────────────────
+  const handleNotificationTap = useCallback(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage | null) => {
+    if (!remoteMessage) return;
+    const uid = activeAccountRef.current;
+    if (!uid) return;
+    const data = remoteMessage.data as Record<string, any> | undefined;
+    if (data?.recipient_user_id && data.recipient_user_id !== uid) return;
 
+    void refreshUnreadCount();
+
+    const nid = typeof data?.notification_id === 'string' && isUuid(data.notification_id)
+      ? data.notification_id
+      : null;
+
+    if (!nid) {
+      navigateSafely({ notificationType: null, contentAccessAllowed: false });
+      return;
+    }
+
+    try {
+      const serverNotif = await fetchNotificationById(nid);
+      if (activeAccountRef.current !== uid) return;
+      const p = serverNotif.payload ?? {};
+      navigateSafely({
+        notificationType: serverNotif.notification_type,
+        contentAccessAllowed: serverNotif.content_access_allowed === true,
+        alertId: serverNotif.alert_id ?? p.alert_id ?? p.alertId,
+        circleId: p.circle_id ?? p.circleId,
+        patientId: p.patient_id ?? p.patientId,
+      });
+    } catch {
+      if (activeAccountRef.current === uid) {
+        navigateSafely({ notificationType: null, contentAccessAllowed: false });
+      }
+    }
+  }, [navigateSafely, refreshUnreadCount]);
+
+  // Background FCM tap
   useEffect(() => {
     const unsubBackground = messaging().onNotificationOpenedApp((remoteMessage) => {
-      const data = remoteMessage.data as Record<string, any> | undefined;
-      setUnreadCount((c) => c + 1);
-      // Delay navigate so NavigationContainer is ready
-      setTimeout(() => navigateFromPayload(data), 500);
+      void handleNotificationTap(remoteMessage);
     });
     return () => unsubBackground();
-  }, [navigateFromPayload]);
+  }, [handleNotificationTap]);
 
-  // ─── Cold-start FCM tap (app was closed) ─────────────────────────────────
-
+  // Cold-start FCM tap
   useEffect(() => {
-    messaging()
+    if (!userId) return;
+    void messaging()
       .getInitialNotification()
-      .then((remoteMessage) => {
-        if (!remoteMessage) return;
-        const data = remoteMessage.data as Record<string, any> | undefined;
-        setUnreadCount((c) => c + 1);
-        setTimeout(() => navigateFromPayload(data), 1000);
-      })
+      .then((remoteMessage) => handleNotificationTap(remoteMessage))
       .catch(() => {});
-  }, [navigateFromPayload]);
+  }, [userId, handleNotificationTap]);
 
-  // ─── WebSocket notification:new ───────────────────────────────────────────
-
+  // WebSocket live notification sync + reconnection + immediate revocation invalidation
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval>;
+    if (!userId) return;
+    let boundSocket: any = null;
 
-    const trySubscribe = () => {
-      const socket = getSocket();
-      if (!socket) return;
-
-      const handler = (_notif: any) => {
-        setUnreadCount((c) => c + 1);
-      };
-
-      socket.on('notification:new', handler);
-      return () => socket.off('notification:new', handler);
+    const onNew = (notif: any) => {
+      void handleIncomingNotification({
+        notificationId: notif?.id ?? null,
+        recipientUserId: notif?.user_id ?? null,
+        notificationType: notif?.notification_type ?? null,
+      });
     };
 
-    // Poll until socket is available (socket connects after auth)
-    let cleanup: (() => void) | undefined;
-    interval = setInterval(() => {
-      const result = trySubscribe();
-      if (result) {
-        cleanup = result;
-        clearInterval(interval);
+    const onRead = (evt: any) => {
+      if (typeof evt?.unread_count === 'number' && activeAccountRef.current === userId) {
+        setUnreadCount(evt.unread_count);
+      } else {
+        void refreshUnreadCount();
       }
-    }, 1000);
+    };
+
+    const onRevokeOrConnect = () => {
+      setBanner(EMPTY_BANNER);
+      void refreshUnreadCount();
+    };
+
+    const onConnect = () => {
+      void refreshUnreadCount();
+    };
+
+    const bind = () => {
+      const s = getSocket();
+      if (!s || s === boundSocket) return;
+      if (boundSocket) {
+        boundSocket.off('notification:new', onNew);
+        boundSocket.off('notification:read', onRead);
+        boundSocket.off('connect', onConnect);
+        boundSocket.off('circle:member_removed', onRevokeOrConnect);
+        boundSocket.off('circle:terminated', onRevokeOrConnect);
+        boundSocket.off('relationship:change', onRevokeOrConnect);
+        boundSocket.off('permission:updated', onRevokeOrConnect);
+      }
+      boundSocket = s;
+      s.on('notification:new', onNew);
+      s.on('notification:read', onRead);
+      s.on('connect', onConnect);
+      s.on('circle:member_removed', onRevokeOrConnect);
+      s.on('circle:terminated', onRevokeOrConnect);
+      s.on('relationship:change', onRevokeOrConnect);
+      s.on('permission:updated', onRevokeOrConnect);
+    };
+
+    bind();
+    const poll = setInterval(bind, 1000);
 
     return () => {
-      clearInterval(interval);
-      cleanup?.();
+      clearInterval(poll);
+      if (boundSocket) {
+        boundSocket.off('notification:new', onNew);
+        boundSocket.off('notification:read', onRead);
+        boundSocket.off('connect', onConnect);
+        boundSocket.off('circle:member_removed', onRevokeOrConnect);
+        boundSocket.off('circle:terminated', onRevokeOrConnect);
+        boundSocket.off('relationship:change', onRevokeOrConnect);
+        boundSocket.off('permission:updated', onRevokeOrConnect);
+      }
     };
-  }, []);
+  }, [userId, handleIncomingNotification, refreshUnreadCount]);
 
-  // ─── Notification Permission Helpers ─────────────────────────────────────
-
+  // Notification Permission Helpers
   const checkNotificationPermissions = useCallback(async () => {
-    const { status } = await Notifications.getPermissionsAsync();
-    return status;
+    const { status: permStatus } = await Notifications.getPermissionsAsync();
+    return permStatus;
   }, []);
 
   const requestNotificationPermissions = useCallback(async () => {
-    const { status, canAskAgain } = await Notifications.requestPermissionsAsync();
-    if (status === 'granted') {
+    const { status: permStatus, canAskAgain } = await Notifications.requestPermissionsAsync();
+    if (permStatus === 'granted') {
       return true;
     }
 
-    if (status === 'denied' && !canAskAgain) {
+    if (permStatus === 'denied' && !canAskAgain) {
       Alert.alert(
         'Notifications Disabled',
         'Notification permissions are permanently denied. Please enable them in system settings to receive vital health reminders.',
@@ -267,7 +476,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
       return false;
     }
 
-    if (status === 'denied') {
+    if (permStatus === 'denied') {
       Alert.alert(
         'Permissions Required',
         'SureStep requires notification permissions to alert you of routine reminders and safety events.',
@@ -282,23 +491,26 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     return false;
   }, []);
 
-  // Auto-prompt patients and caregivers on startup if permission is not granted
+  // Auto-prompt patients and caregivers on native startup if permission is not granted
   useEffect(() => {
-    if (!user) return;
+    if (!user || Platform.OS === 'web') return;
     if (user.role === 'PATIENT' || user.role === 'CAREGIVER') {
       void (async () => {
-        const { status } = await Notifications.getPermissionsAsync();
-        if (status !== 'granted') {
+        const { status: permStatus } = await Notifications.getPermissionsAsync();
+        if (permStatus !== 'granted') {
           await Notifications.requestPermissionsAsync();
         }
       })();
     }
   }, [user]);
 
-  // ─── Context value ────────────────────────────────────────────────────────
+  const incrementUnread = useCallback(() => {
+    void refreshUnreadCount();
+  }, [refreshUnreadCount]);
 
-  const incrementUnread = useCallback(() => setUnreadCount((c) => c + 1), []);
-  const resetUnread     = useCallback(() => setUnreadCount(0), []);
+  const resetUnread = useCallback(() => {
+    setUnreadCount(0);
+  }, []);
 
   const value = useMemo<NotificationContextValue>(
     () => ({
@@ -306,6 +518,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
       unreadCount,
       banner,
       dismissBanner,
+      refreshUnreadCount,
       incrementUnread,
       resetUnread,
       navigationRef,
@@ -317,6 +530,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
       unreadCount,
       banner,
       dismissBanner,
+      refreshUnreadCount,
       incrementUnread,
       resetUnread,
       navigationRef,
@@ -331,8 +545,6 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     </NotificationContext.Provider>
   );
 };
-
-// ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export const useNotifications = (): NotificationContextValue => {
   const ctx = useContext(NotificationContext);

@@ -6,7 +6,7 @@ import * as Location from 'expo-location';
 
 // Register background task at module-load time
 import './src/utils/locationTask';
-import { writeLocationPing } from './src/utils/geofenceUtils';
+import { getPersistedLocationSharingConsent, writeLocationPing } from './src/utils/geofenceUtils';
 
 import AppShell from './src/AppShell';
 
@@ -17,6 +17,7 @@ messaging().setBackgroundMessageHandler(async (remoteMessage) => {
   if (remoteMessage.data?.type === 'LOCATION_REQUEST') {
     const patientId = typeof remoteMessage.data?.patientId === 'string' ? remoteMessage.data.patientId : undefined;
     if (!patientId) return;
+    if (!(await getPersistedLocationSharingConsent(patientId))) return;
 
     try {
       // Check/request foreground permissions inside background state (necessary on Android)

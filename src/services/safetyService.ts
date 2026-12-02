@@ -1,10 +1,18 @@
 /**
  * SureStep — src/services/safetyService.ts
- * Canonical client service for Safety Incidents (SOS & Geofence Breaches),
- * Responder Ledger ("I'm Responding"), Incident Resolution (Owner only),
- * and Patient Telemetry.
+ *
+ * Canonical client service for Safety Alerts (SOS & Safe Zone breaches),
+ * responder actions ("I'm Responding"), and Owner-only resolution.
+ *
+ * Baselines:
+ *   - docs/architecture/TARGET_ARCHITECTURE.md (Sections 3.6, 4.3, 5.3)
+ *   - docs/workflows/07-SAFETY.md
+ *
+ * Responding and resolving are distinct operations. Only the Circle Owner may
+ * resolve an alert; any authorized recipient may record a responder action.
  */
 import apiClient from './apiClient';
+import { listMyCareCircles, resolveCircleIdForPatient } from './careCircleService';
 
 export interface SafetyAlert {
   id: string;
@@ -12,9 +20,10 @@ export interface SafetyAlert {
   patient_id: string;
   patient_name?: string;
   patient_photo_url?: string | null;
-  alert_type: 'SOS_MANUAL' | 'ZONE_BREACH' | 'ZONE_APPROACH' | 'FALL_DETECTED';
+  alert_type: 'SOS_MANUAL' | 'ZONE_BREACH';
   severity: 'CRITICAL' | 'WARNING' | 'INFO';
-  status: 'TRIGGERED' | 'ACKNOWLEDGED' | 'RESPONDED' | 'RESOLVED';
+  status: 'TRIGGERED' | 'ACTIVE' | 'VIEWED' | 'RESOLVED';
+  location_access_allowed?: boolean;
   lat?: number | null;
   lng?: number | null;
   zone_name?: string | null;
@@ -39,37 +48,105 @@ export interface PatientTelemetry {
   patient_id: string;
   latitude: number | null;
   longitude: number | null;
+  sharing_enabled?: boolean;
   accuracy_meters?: number | null;
+  accuracy_m?: number | null;
   battery_pct?: number | null;
   network_status?: string | null;
   safety_state?: string;
+  location_state?: string;
+  sos_active?: boolean;
   current_zone_name?: string | null;
+  last_known_zone_name?: string | null;
   last_ping_at?: string | null;
   freshness_tier?: 'CURRENT' | 'RECENT' | 'STALE' | 'UNAVAILABLE';
+  location_freshness?: 'CURRENT' | 'RECENT' | 'STALE' | 'UNAVAILABLE';
+  is_low_confidence?: boolean;
+  monitored_zone_count?: number;
+  has_active_safe_zone?: boolean;
 }
 
-// ─── Alerts CRUD & Actions ───────────────────────────────────────────────────
+// ─── Alerts ───────────────────────────────────────────────────────────────────
+
+function normalizeAlert(row: any): SafetyAlert {
+  const responders = Array.isArray(row.responses)
+    ? row.responses.map((r: any) => ({
+        id: r.response_id ?? r.id,
+        responder_id: r.responder_id,
+        responder_name: r.responder_name,
+        responder_role: r.responder_role,
+        responded_at: r.created_at,
+        notes: r.notes ?? undefined,
+      }))
+    : [];
+
+  return {
+    id: row.id,
+    circle_id: row.circle_id,
+    patient_id: row.patient_id,
+    patient_name: row.patient_name,
+    patient_photo_url: row.patient_photo ?? row.patient_photo_url ?? null,
+    alert_type: row.alert_type,
+    severity: row.alert_type === 'SOS_MANUAL' ? 'CRITICAL' : 'WARNING',
+    status: row.status,
+    location_access_allowed: row.location_access_allowed === true,
+    lat: row.location_access_allowed === true ? (row.trigger_lat ?? row.lat ?? null) : null,
+    lng: row.location_access_allowed === true ? (row.trigger_lng ?? row.lng ?? null) : null,
+    zone_id: row.safe_zone_id ?? row.zone_id ?? null,
+    zone_name: row.zone_name ?? null,
+    distance_from_zone_m: row.distance_from_zone_m ?? null,
+    responders,
+    resolved_by: row.resolved_by ?? null,
+    resolved_by_name: row.resolved_by_name ?? null,
+    resolved_at: row.resolved_at ?? null,
+    resolution_notes: row.resolution_notes ?? null,
+    created_at: row.triggered_at ?? row.created_at,
+  };
+}
 
 export async function listCircleSafetyAlerts(
   circleId: string,
   status?: string
 ): Promise<SafetyAlert[]> {
-  try {
-    const res = await apiClient.get(`/care-circles/${circleId}/alerts`, {
-      params: status ? { status } : undefined,
-    });
-    return res.data?.data?.alerts ?? res.data?.alerts ?? [];
-  } catch (err) {
-    console.warn('[safetyService] listCircleSafetyAlerts error:', err);
-    return [];
+  const res = await apiClient.get(`/care-circles/${circleId}/alerts`, {
+    params: status ? { status } : undefined,
+  });
+  const rows = res.data?.data?.alerts ?? res.data?.data ?? res.data?.alerts;
+  if (!Array.isArray(rows)) {
+    throw new Error('Invalid safety alerts response');
   }
+  return rows.map(normalizeAlert);
+}
+
+/** Aggregate canonical alerts across the caller's active Circles. */
+export async function listMySafetyAlerts(status?: string): Promise<SafetyAlert[]> {
+  const circles = await listMyCareCircles();
+  const results = await Promise.all(
+    circles.map((circle) => listCircleSafetyAlerts(circle.id, status))
+  );
+  const byId = new Map<string, SafetyAlert>();
+  for (const alert of results.flat()) byId.set(alert.id, alert);
+  return [...byId.values()].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+}
+
+/** List alerts for one Patient, resolving their active Circle. */
+export async function listPatientSafetyAlerts(
+  patientId: string,
+  status?: string
+): Promise<SafetyAlert[]> {
+  const circleId = await resolveCircleIdForPatient(patientId);
+  if (!circleId) return [];
+  const alerts = await listCircleSafetyAlerts(circleId, status);
+  return alerts.filter((a) => a.patient_id === patientId);
 }
 
 export async function respondToAlert(
   alertId: string,
   notes?: string
 ): Promise<any> {
-  const res = await apiClient.post(`/notifications/alerts/${alertId}/respond`, { notes });
+  const res = await apiClient.post(`/alerts/${alertId}/respond`, { notes });
   return res.data?.data ?? res.data;
 }
 
@@ -77,27 +154,36 @@ export async function resolveAlert(
   alertId: string,
   notes?: string
 ): Promise<any> {
-  const res = await apiClient.post(`/notifications/alerts/${alertId}/resolve`, { notes });
-  return res.data?.data ?? res.data;
-}
-
-export async function triggerPatientSOS(
-  patientId: string,
-  lat?: number,
-  lng?: number
-): Promise<any> {
-  const res = await apiClient.post(`/notifications/sos/${patientId}`, { lat, lng });
+  const res = await apiClient.post(`/alerts/${alertId}/resolve`, { notes });
   return res.data?.data ?? res.data;
 }
 
 // ─── Telemetry ───────────────────────────────────────────────────────────────
 
 export async function fetchPatientTelemetry(patientId: string): Promise<PatientTelemetry | null> {
-  try {
-    const res = await apiClient.get(`/location/patient/${patientId}/current`);
-    return res.data?.data ?? res.data ?? null;
-  } catch (err) {
-    console.warn('[safetyService] fetchPatientTelemetry error:', err);
-    return null;
+  const res = await apiClient.get(`/location/patient/${patientId}/current`);
+  const payload = res.data?.data ?? res.data;
+  const sharingEnabled =
+    payload?.sharing_enabled !== undefined
+      ? Boolean(payload.sharing_enabled)
+      : payload?.location?.sharing_enabled !== undefined
+        ? Boolean(payload.location.sharing_enabled)
+        : undefined;
+
+  if (sharingEnabled === false) {
+    return {
+      patient_id: patientId,
+      latitude: null,
+      longitude: null,
+      sharing_enabled: false,
+      freshness_tier: 'UNAVAILABLE',
+    };
   }
+
+  const loc = payload?.location ?? (payload?.patient_id || payload?.latitude != null ? payload : null);
+  if (!loc) return null;
+  return {
+    ...loc,
+    ...(sharingEnabled !== undefined ? { sharing_enabled: sharingEnabled } : {}),
+  };
 }

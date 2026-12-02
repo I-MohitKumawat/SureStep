@@ -37,3 +37,22 @@ export const friendlyDate = (iso: string): string => {
   if (diff === 1) return 'Yesterday';
   return formatDate(iso);
 };
+
+/**
+ * Formats a Date in the device's local timezone as `YYYY-MM-DD`.
+ * Avoids `toISOString().split('T')[0]`, which returns the UTC calendar date
+ * and rolls over at midnight UTC (05:30 IST) rather than local midnight.
+ */
+export const formatLocalYYYYMMDD = (date: Date = new Date()): string => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+/** Returns zero-padded local 24-hour `HH:MM` from a Date. */
+export const formatLocalHHMM = (date: Date = new Date()): string => {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+};

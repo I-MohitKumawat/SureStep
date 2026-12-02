@@ -17,6 +17,7 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import * as Battery from 'expo-battery';
 import locationService from './locationService';
+import { getPersistedLocationSharingConsent } from '../utils/geofenceUtils';
 
 export const BACKGROUND_LOCATION_TASK = 'SURESTEP_BACKGROUND_LOCATION';
 
@@ -25,6 +26,9 @@ export const BACKGROUND_LOCATION_TASK = 'SURESTEP_BACKGROUND_LOCATION';
 TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }: any) => {
   if (error) {
     console.error('[BackgroundLocation] Task error:', error.message);
+    return;
+  }
+  if (!(await getPersistedLocationSharingConsent())) {
     return;
   }
 

@@ -1,9 +1,9 @@
 /**
  * SureStep — CaregiverAlertFeedScreen
  *
- * Cross-patient alert feed for a caregiver. Shows all alerts across all
- * the caregiver's linked patients in reverse-chronological order.
- * Powered by GET /alerts/caregiver/feed + WebSocket real-time push.
+ * Cross-patient alert feed for a caregiver, backed by the canonical
+ * Care Circle safety-alert API. Responding never resolves an alert; resolution
+ * is Circle Owner-only.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -21,22 +21,19 @@ import type { CaregiverStackParams } from '../../types/navigation.types';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { C } from '../../theme/colors';
 import { F } from '../../theme/fonts';
-import { fetchCaregiverAlertFeed, acknowledgeAlert, type ApiAlert } from '../../services/geofenceService';
+import {
+  listMySafetyAlerts,
+  respondToAlert,
+  type SafetyAlert,
+} from '../../services/safetyService';
 import { getSocket } from '../../services/socketClient';
 import { useAuth } from '../../context/AuthContext';
 
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverAlertFeedScreen'>;
 
-// ─── Alert display config ─────────────────────────────────────────────────────
-
 const ALERT_CONFIG: Record<string, { icon: string; label: string; color: string; bg: string }> = {
-  ZONE_EXIT:            { icon: 'log-out-outline',      label: 'Left Safe Zone',      color: '#EF4444', bg: '#FEF2F2' },
-  ZONE_ENTER:           { icon: 'checkmark-circle-outline', label: 'Returned Safely', color: '#10B981', bg: '#ECFDF5' },
-  APPROACHING_BOUNDARY: { icon: 'alert-circle-outline', label: 'Near Boundary',       color: '#F59E0B', bg: '#FFFBEB' },
-  STATIONARY_UNKNOWN:   { icon: 'pause-circle-outline', label: 'Stationary Outside',  color: '#F97316', bg: '#FFF7ED' },
-  NO_SIGNAL:            { icon: 'wifi-outline',          label: 'Signal Lost',         color: '#6B7280', bg: '#F9FAFB' },
-  SOS_TRIGGERED:        { icon: 'warning-outline',       label: '🆘 SOS Emergency',   color: '#DC2626', bg: '#FEF2F2' },
-  WANDERING:            { icon: 'footsteps-outline',     label: 'Wandering Detected',  color: '#7C3AED', bg: '#EDE9FE' },
+  SOS_MANUAL:   { icon: 'warning-outline',    label: '🆘 SOS Emergency', color: '#DC2626', bg: '#FEF2F2' },
+  ZONE_BREACH:  { icon: 'log-out-outline',    label: 'Left Safe Zone',   color: '#EF4444', bg: '#FEF2F2' },
 };
 
 const DEFAULT_ALERT_CFG = { icon: 'information-circle-outline', label: 'Alert', color: '#6B7280', bg: '#F9FAFB' };
@@ -57,90 +54,110 @@ function timeAgo(dateStr: string): string {
   return `${Math.floor(h / 24)}d ago`;
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
-
 export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
-  const { firebaseUser } = useAuth();
+  const { user, status } = useAuth();
 
-  const [alerts,      setAlerts]      = useState<ApiAlert[]>([]);
-  const [loading,     setLoading]     = useState(true);
-  const [refreshing,  setRefreshing]  = useState(false);
-  const [hasMore,     setHasMore]     = useState(false);
-  const [cursor,      setCursor]      = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [ackingId,    setAckingId]    = useState<string | null>(null);
+  const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const fetchSeqRef = React.useRef(0);
 
-  const load = useCallback(async (reset = false) => {
-    if (reset) { setLoading(true); setCursor(null); }
-    try {
-      const { alerts: rows, has_more, next_cursor } = await fetchCaregiverAlertFeed({
-        limit: 30,
-        cursor: reset ? undefined : (cursor ?? undefined),
-      });
-      setAlerts((prev) => reset ? rows : [...prev, ...rows]);
-      setHasMore(has_more);
-      setCursor(next_cursor);
-    } finally {
+  const load = useCallback(async () => {
+    if (status !== 'authenticated' || !user?.id) {
+      setAlerts([]);
       setLoading(false);
       setRefreshing(false);
-      setLoadingMore(false);
+      return;
     }
-  }, [cursor]);
+    const seq = ++fetchSeqRef.current;
+    setLoadError(null);
+    try {
+      const rows = await listMySafetyAlerts();
+      if (seq !== fetchSeqRef.current) return;
+      setAlerts(rows);
+    } catch (err: any) {
+      if (seq !== fetchSeqRef.current) return;
+      const httpStatus = err?.response?.status;
+      if (httpStatus === 401 || httpStatus === 403) {
+        setAlerts([]);
+      }
+      setLoadError(err?.message || 'Unable to load alerts.');
+    } finally {
+      if (seq === fetchSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [status, user?.id]);
 
-  useEffect(() => { void load(true); }, []);
+  useEffect(() => {
+    fetchSeqRef.current++;
+    setAlerts([]);
+    setLoadError(null);
+    void load();
+  }, [load]);
 
-  // ── WebSocket — listen for any patient alert in this caregiver's rooms ────
   useEffect(() => {
     const socket = getSocket();
     if (!socket) return;
 
-    const onNew = (data: any) => {
-      if (data.alert) {
-        setAlerts((prev) => [data.alert, ...prev.filter((a) => a.id !== data.alert.id)]);
-      }
+    const onNewOrUpdated = (data: any) => {
+      if (data?.alert) void load();
     };
-    const onAck = (data: any) => {
-      setAlerts((prev) =>
-        prev.map((a) =>
-          a.id === data.alert_id
-            ? { ...a, acknowledged_at: data.ts, acknowledged_by: data.acknowledged_by }
-            : a,
-        ),
-      );
+    const onResponse = () => { void load(); };
+    const onResolved = () => { void load(); };
+    const onAccessChange = () => {
+      fetchSeqRef.current++;
+      void load();
     };
-    socket.on('alert:new',          onNew);
-    socket.on('alert:acknowledged', onAck);
-    return () => {
-      socket.off('alert:new',          onNew);
-      socket.off('alert:acknowledged', onAck);
-    };
-  }, []);
 
-  const handleAck = async (alertId: string) => {
-    setAckingId(alertId);
+    socket.on('sos:triggered', onNewOrUpdated);
+    socket.on('alert:new', onNewOrUpdated);
+    socket.on('alert:updated', onNewOrUpdated);
+    socket.on('alert:response', onResponse);
+    socket.on('alert:resolved', onResolved);
+    socket.on('relationship:change', onAccessChange);
+    socket.on('circle:member_removed', onAccessChange);
+    socket.on('circle:terminated', onAccessChange);
+    return () => {
+      socket.off('sos:triggered', onNewOrUpdated);
+      socket.off('alert:new', onNewOrUpdated);
+      socket.off('alert:updated', onNewOrUpdated);
+      socket.off('alert:response', onResponse);
+      socket.off('alert:resolved', onResolved);
+      socket.off('relationship:change', onAccessChange);
+      socket.off('circle:member_removed', onAccessChange);
+      socket.off('circle:terminated', onAccessChange);
+    };
+  }, [load]);
+
+  const handleRespond = async (alert: SafetyAlert) => {
+    setRespondingId(alert.id);
     try {
-      const updated = await acknowledgeAlert(alertId);
-      setAlerts((prev) => prev.map((a) => a.id === alertId ? updated : a));
+      await respondToAlert(alert.id);
+      await load();
     } finally {
-      setAckingId(null);
+      setRespondingId(null);
     }
   };
 
-  // ── Navigate to patient map ────────────────────────────────────────────────
-  const goToMap = (alert: ApiAlert) => {
+  const goToMap = (alert: SafetyAlert) => {
     if (alert.patient_id && alert.patient_name) {
       navigation.navigate('CaregiverPatientMapScreen', {
-        patientId:   alert.patient_id,
+        patientId: alert.patient_id,
         patientName: alert.patient_name,
       });
     }
   };
 
-  const renderItem = ({ item }: { item: ApiAlert }) => {
-    const cfg    = ALERT_CONFIG[item.alert_type] ?? DEFAULT_ALERT_CFG;
+  const renderItem = ({ item }: { item: SafetyAlert }) => {
+    const cfg = ALERT_CONFIG[item.alert_type] ?? DEFAULT_ALERT_CFG;
     const sevClr = SEVERITY_COLOR[item.severity] ?? '#6B7280';
-    const isAcked = !!item.acknowledged_at;
-    const isSOS   = item.alert_type === 'SOS_TRIGGERED';
+    const isSOS = item.alert_type === 'SOS_MANUAL';
+    const isResolved = item.status === 'RESOLVED';
+    const latestResponder = item.responders?.[item.responders.length - 1];
 
     return (
       <Pressable
@@ -148,19 +165,16 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
         style={({ pressed }) => [
           styles.card,
           isSOS && styles.cardSOS,
-          isAcked && styles.cardAcked,
+          isResolved && styles.cardAcked,
           pressed && { opacity: 0.85 },
         ]}
       >
-        {/* Severity indicator bar */}
         <View style={[styles.severityBar, { backgroundColor: sevClr }]} />
 
-        {/* Alert type icon */}
         <View style={[styles.iconWrap, { backgroundColor: cfg.bg }]}>
           <Ionicons name={cfg.icon as any} size={22} color={cfg.color} />
         </View>
 
-        {/* Content */}
         <View style={styles.content}>
           <View style={styles.rowBetween}>
             <Text style={[styles.patientName, isSOS && { color: '#DC2626' }]}>
@@ -171,39 +185,44 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
 
           <Text style={styles.alertType}>{cfg.label}</Text>
 
-          {item.distance_from_zone_m != null && (
-            <Text style={styles.meta}>{item.distance_from_zone_m}m from safe zone</Text>
+          {item.zone_name && (
+            <Text style={styles.meta}>{item.zone_name}</Text>
           )}
 
-          {!isAcked ? (
-            <Pressable
-              onPress={(e) => { e.stopPropagation(); void handleAck(item.id); }}
-              disabled={ackingId === item.id}
-              style={({ pressed }) => [styles.ackBtn, pressed && { opacity: 0.7 }]}
-            >
-              {ackingId === item.id
-                ? <ActivityIndicator size="small" color="#2563EB" />
-                : <Text style={styles.ackBtnText}>Acknowledge</Text>}
-            </Pressable>
-          ) : (
+          {isResolved ? (
             <View style={styles.ackedRow}>
               <Ionicons name="checkmark-circle" size={13} color="#10B981" />
-              <Text style={styles.ackedText}>Acknowledged {timeAgo(item.acknowledged_at!)}</Text>
+              <Text style={styles.ackedText}>Resolved</Text>
             </View>
+          ) : latestResponder ? (
+            <View style={styles.ackedRow}>
+              <Ionicons name="time-outline" size={13} color="#D97706" />
+              <Text style={[styles.ackedText, { color: '#D97706' }]}>
+                Responding — {latestResponder.responder_name}
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={(e) => { e.stopPropagation(); void handleRespond(item); }}
+              disabled={respondingId === item.id}
+              style={({ pressed }) => [styles.ackBtn, pressed && { opacity: 0.7 }]}
+            >
+              {respondingId === item.id
+                ? <ActivityIndicator size="small" color="#2563EB" />
+                : <Text style={styles.ackBtnText}>I'm Responding</Text>}
+            </Pressable>
           )}
         </View>
 
-        {/* Chevron */}
         <Ionicons name="chevron-forward" size={16} color="#D1D5DB" />
       </Pressable>
     );
   };
 
-  const unreadCount = alerts.filter((a) => !a.acknowledged_at).length;
+  const openCount = alerts.filter((a) => a.status !== 'RESOLVED').length;
 
   return (
     <ScreenContainer edges={['top', 'left', 'right']} style={styles.screen}>
-      {/* Header */}
       <View style={styles.header}>
         <Pressable
           onPress={() => navigation.goBack()}
@@ -215,15 +234,15 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
 
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>Alert Feed</Text>
-          {unreadCount > 0 && (
+          {openCount > 0 && (
             <View style={styles.unreadBadge}>
-              <Text style={styles.unreadText}>{unreadCount} open</Text>
+              <Text style={styles.unreadText}>{openCount} open</Text>
             </View>
           )}
         </View>
 
         <Pressable
-          onPress={() => { setRefreshing(true); void load(true); }}
+          onPress={() => { setRefreshing(true); void load(); }}
           style={({ pressed }) => [styles.refreshBtn, pressed && { opacity: 0.6 }]}
         >
           <Ionicons name="refresh" size={20} color="#2563EB" />
@@ -235,12 +254,20 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
           <ActivityIndicator size="large" color="#2563EB" />
           <Text style={styles.loadingText}>Loading alerts...</Text>
         </View>
+      ) : loadError && alerts.length === 0 ? (
+        <View style={styles.center}>
+          <Ionicons name="warning-outline" size={36} color="#DC2626" style={{ marginBottom: 10 }} />
+          <Text style={styles.emptyTitle}>Alerts unavailable</Text>
+          <Text style={styles.emptySub}>
+            Could not load safety alerts. Tap refresh to try again.
+          </Text>
+        </View>
       ) : alerts.length === 0 ? (
         <View style={styles.center}>
           <Text style={styles.emptyEmoji}>🔔</Text>
           <Text style={styles.emptyTitle}>No alerts</Text>
           <Text style={styles.emptySub}>
-            When your patients trigger geofence alerts, they appear here.
+            When your patients trigger safety alerts, they appear here.
           </Text>
         </View>
       ) : (
@@ -252,22 +279,9 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => { setRefreshing(true); void load(true); }}
+              onRefresh={() => { setRefreshing(true); void load(); }}
               tintColor="#2563EB"
             />
-          }
-          ListFooterComponent={() =>
-            hasMore ? (
-              <Pressable
-                style={styles.loadMoreBtn}
-                onPress={() => { setLoadingMore(true); void load(false); }}
-                disabled={loadingMore}
-              >
-                {loadingMore
-                  ? <ActivityIndicator size="small" color="#2563EB" />
-                  : <Text style={styles.loadMoreText}>Load more</Text>}
-              </Pressable>
-            ) : null
           }
         />
       )}
@@ -347,9 +361,6 @@ const styles = StyleSheet.create({
 
   ackedRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   ackedText: { fontFamily: F.medium, fontSize: 11, color: '#10B981' },
-
-  loadMoreBtn: { alignItems: 'center', paddingVertical: 16 },
-  loadMoreText: { fontFamily: F.medium, fontSize: 14, color: '#2563EB' },
 
   center:      { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
   loadingText: { fontFamily: F.medium, fontSize: 14, color: '#6B7280', marginTop: 12 },

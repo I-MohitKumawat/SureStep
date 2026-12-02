@@ -19,12 +19,17 @@ import * as Location from 'expo-location';
 import * as Battery from 'expo-battery';
 import type { UserRoleType } from '../types/enums';
 import type { CareContext } from '../types/api.types';
+import { resolveLanguageCode } from '../constants/languages';
 import { setFirebaseTokenResolver, clearFirebaseTokenResolver } from '../services/apiClient';
-import { connectSocket, disconnectSocket, setSocketTokenResolver } from '../services/socketClient';
+import { connectSocket, disconnectSocket, getSocket, setSocketTokenResolver } from '../services/socketClient';
 import { getMe } from '../services/userService';
 import { bootstrapFcmToken } from '../services/fcmTokenService';
 import { bootstrapExpoPushToken } from '../services/expoPushService';
 import locationService from '../services/locationService';
+import {
+  clearPersistedLocationSharingContext,
+  setPersistedLocationSharingConsent,
+} from '../utils/geofenceUtils';
 import {
   requestBackgroundLocationPermission,
   startBackgroundLocationUpdates,
@@ -66,15 +71,17 @@ type AuthContextValue = {
   login:                (user: AuthUser, careCtx?: CareContext, role?: UserRoleType) => void;
   logout:               () => void;
   setStatus:            (s: AuthStatus) => void;
-  loginDevMode:         (role: UserRoleType) => Promise<void>;
   updateUser:           (patch: Partial<AuthUser>) => void;
 };
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
+
+const isKnownAppRole = (role: unknown): role is UserRoleType =>
+  role === 'PATIENT' || role === 'FAMILY' || role === 'CAREGIVER';
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [status,              setStatus]              = useState<AuthStatus>('loading');
@@ -99,67 +106,102 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const resActiveRole = resData?.activeRole || dbUser?.role;
       const resCareContext = resData?.careContext || null;
 
-      console.log('[AUTH] resolved activeRole =', resActiveRole);
-      console.log('[AUTH] resolved careContext profiles =', JSON.stringify(resCareContext?.profiles ?? {}));
-
-      if (!dbUser || !dbUser.name) {
-        // DB row missing or basic profile not yet completed
-        if (dbUser?.id) {
-          setUser({
-            id:        dbUser.id,
-            phone:     dbUser.phone || fbUser.phoneNumber || '',
-            name:      '',
-            role:      (resActiveRole && resActiveRole !== 'NEW_USER' ? resActiveRole : 'PATIENT') as UserRoleType,
-            photo_url: dbUser.photo_url || undefined,
-          });
-          console.log('[AUTH] Status transition -> no_profile');
-          setStatus('no_profile');
-        } else {
-          // No user row at all in DB
-          console.log('[AUTH] Status transition -> no_role');
-          setStatus('no_role');
-        }
+      // Fail closed for missing user row or unknown/malformed role
+      const roleCandidate =
+        resActiveRole && resActiveRole !== 'NEW_USER' ? resActiveRole : dbUser?.role;
+      if (!dbUser?.id || !isKnownAppRole(roleCandidate)) {
+        setUser(null);
+        setCareContext(null);
+        setActiveRole(null);
         setNetworkError(false);
         setNetworkErrorMessage(null);
+        console.log('[AUTH] Status transition -> no_role');
+        setStatus('no_role');
         return;
       }
 
-      // Valid account with a name exists
+      const profiles = resCareContext?.profiles || {};
+      const hasRoleProfile =
+        roleCandidate === 'PATIENT'
+          ? Boolean(profiles.hasPatientProfile)
+          : roleCandidate === 'CAREGIVER'
+            ? Boolean(profiles.hasCaregiverProfile)
+            : Boolean(profiles.hasFamilyProfile);
+
+      // Use authoritative role-specific profile completion rather than name alone
+      const isProfileComplete =
+        hasRoleProfile &&
+        Boolean(dbUser.name && String(dbUser.name).trim()) &&
+        (dbUser.onboarding_complete !== false || Boolean(profiles.profileSubmitted));
+
+      if (!isProfileComplete) {
+        setUser({
+          id:        dbUser.id,
+          phone:     dbUser.phone || fbUser.phoneNumber || '',
+          name:      dbUser.name || '',
+          role:      roleCandidate,
+          photo_url: dbUser.photo_url || undefined,
+        });
+        setCareContext(resCareContext);
+        setActiveRole(roleCandidate);
+        setNetworkError(false);
+        setNetworkErrorMessage(null);
+        console.log('[AUTH] Status transition -> no_profile');
+        setStatus('no_profile');
+        return;
+      }
+
       const resolvedUser: AuthUser = {
-        id:                  dbUser.id || '',
+        id:                  dbUser.id,
         phone:               dbUser.phone || fbUser.phoneNumber || '',
-        name:                dbUser.name || '',
-        role:                (resActiveRole && resActiveRole !== 'NEW_USER' ? resActiveRole : dbUser.role || 'PATIENT') as UserRoleType,
+        name:                String(dbUser.name).trim(),
+        role:                roleCandidate,
         photo_url:           dbUser.photo_url || undefined,
-        preferred_language:  dbUser.preferred_language || undefined,
+        preferred_language:  resolveLanguageCode(dbUser.preferred_language),
         city:                dbUser.city || undefined,
         date_of_birth:       dbUser.date_of_birth || undefined,
         gender:              dbUser.gender || undefined,
       };
       setUser(resolvedUser);
       setCareContext(resCareContext);
-      setActiveRole(resActiveRole);
+      setActiveRole(roleCandidate);
       setNetworkError(false);
       setNetworkErrorMessage(null);
 
-      // Connect socket
+      // Connect socket (re-check session generation after async token retrieval)
       try {
         const token = await fbUser.getIdToken();
+        if (currentSeq !== resolutionSeq.current) return;
         if (token) connectSocket(token);
-      } catch (tokenErr) {
-        console.warn('[AuthContext] Failed to resolve token for socket connection:', tokenErr);
+      } catch {
+        if (currentSeq !== resolutionSeq.current) return;
+        console.warn('[AuthContext] Failed to resolve token for socket connection');
       }
 
+      if (currentSeq !== resolutionSeq.current) return;
       console.log('[AUTH] Status transition -> authenticated');
       setStatus('authenticated');
-      void bootstrapFcmToken();
-      void bootstrapExpoPushToken();
+      void (async () => {
+        const fcmRegistered = await bootstrapFcmToken();
+        if (!fcmRegistered) {
+          await bootstrapExpoPushToken();
+        }
+      })();
 
       if (resolvedUser.role === 'PATIENT') {
-        void (async () => {
-          const granted = await requestBackgroundLocationPermission();
-          if (granted) await startBackgroundLocationUpdates();
-        })();
+        const sharingEnabled = resCareContext?.profiles?.locationSharingEnabled === true;
+        void setPersistedLocationSharingConsent(sharingEnabled, resolvedUser.id);
+        if (sharingEnabled) {
+          void (async () => {
+            const granted = await requestBackgroundLocationPermission();
+            if (granted) await startBackgroundLocationUpdates();
+          })();
+        } else {
+          void stopBackgroundLocationUpdates();
+        }
+      } else {
+        void setPersistedLocationSharingConsent(false, resolvedUser.id);
+        void stopBackgroundLocationUpdates();
       }
     } catch (err: any) {
       if (currentSeq !== resolutionSeq.current) return;
@@ -220,7 +262,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const unsubscribe = onAuthStateChanged(authInstance, async (fbUser) => {
       if (!fbUser) {
         resolutionSeq.current++;
-        // Signed out — clear everything
+        // Signed out — clear everything and stop background patient location context
         clearFirebaseTokenResolver();
         disconnectSocket();
         setFirebaseUser(null);
@@ -228,7 +270,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setCareContext(null);
         setActiveRole(null);
         setNetworkError(false);
+        setNetworkErrorMessage(null);
+        setIsRetrying(false);
         setStatus('unauthenticated');
+        void clearPersistedLocationSharingContext();
+        void stopBackgroundLocationUpdates();
         return;
       }
 
@@ -283,63 +329,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setNetworkErrorMessage(null);
       setIsRetrying(false);
       setStatus('unauthenticated');
-      // Stop patient background location on logout
+      // Stop patient background location and clear persisted consent context on logout
+      void clearPersistedLocationSharingContext();
       void stopBackgroundLocationUpdates();
-    }
-  }, []);
-
-  const loginDevMode = useCallback(async (role: UserRoleType) => {
-    setStatus('loading');
-    const mockToken = `mock-dev-${role.toLowerCase()}-token`;
-    
-    // Set token resolver
-    const resolver = () => Promise.resolve(mockToken);
-    setFirebaseTokenResolver(resolver);
-    setSocketTokenResolver(resolver);
-
-    try {
-      // Call backend to auto-provision / login the mock user
-      const response = await getMe();
-      const resData = (response.data as any)?.data || response.data;
-      const dbUser = resData?.user || resData;
-      const resActiveRole = resData?.activeRole || role;
-      const resCareContext = resData?.careContext || null;
-
-      setFirebaseUser({
-        uid: dbUser?.firebase_uid || `mock-dev-${role.toLowerCase()}-uid`,
-        phoneNumber: dbUser?.phone || (role === 'PATIENT' ? '+919999999999' : '+918888888888'),
-      } as any);
-
-      setUser({
-        id:                  dbUser?.id || '',
-        phone:               dbUser?.phone || '',
-        name:                dbUser?.name || '',
-        role:                resActiveRole as UserRoleType,
-        photo_url:           dbUser?.photo_url || undefined,
-        preferred_language:  dbUser?.preferred_language || undefined,
-        city:                dbUser?.city || undefined,
-        date_of_birth:       dbUser?.date_of_birth || undefined,
-        gender:              dbUser?.gender || undefined,
-      });
-      setCareContext(resCareContext);
-      setActiveRole(resActiveRole);
-      setNetworkError(false);
-      connectSocket(mockToken);
-      setStatus('authenticated');
-    } catch (err: any) {
-      console.warn('[AuthContext] loginDevMode getMe failed, setting local mock state:', err?.message);
-      // Fallback
-      setUser({
-        id: `mock-dev-${role.toLowerCase()}-id`,
-        phone: role === 'PATIENT' ? '+919999999999' : '+918888888888',
-        name: `Demo ${role.charAt(0) + role.slice(1).toLowerCase()}`,
-        role,
-      });
-      setCareContext(null);
-      setActiveRole(role);
-      setNetworkError(false);
-      connectSocket(mockToken);
-      setStatus('authenticated');
     }
   }, []);
 
@@ -349,6 +341,32 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       return { ...prev, ...patch };
     });
   }, []);
+
+  // Live capability & Care Circle sync for Patients
+  useEffect(() => {
+    if (status !== 'authenticated' || !user || user.role !== 'PATIENT') {
+      return;
+    }
+
+    const socket = getSocket();
+    if (!socket) return;
+
+    const handleCapabilitySync = () => {
+      void refreshUser();
+    };
+
+    const events = [
+      'patient:capabilities_updated',
+      'circle:join_reviewed',
+      'circle:member_removed',
+      'circle:member_left',
+      'circle:terminated',
+    ];
+    events.forEach((ev) => socket.on(ev, handleCapabilitySync));
+    return () => {
+      events.forEach((ev) => socket.off(ev, handleCapabilitySync));
+    };
+  }, [status, user?.id, user?.role, refreshUser]);
 
   // Caregiver and Family location watching
   useEffect(() => {
@@ -428,7 +446,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       login,
       logout,
       setStatus,
-      loginDevMode,
       updateUser,
     }),
     [
@@ -444,7 +461,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       refreshUser,
       login,
       logout,
-      loginDevMode,
       updateUser,
     ],
   );

@@ -5,6 +5,11 @@
  * NO screen or component imports axios directly — all calls go through this client.
  */
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+import {
+  classifyRoutineImageUri,
+  isTrustedApiRequestTarget,
+  parseApiBaseUrl,
+} from '../utils/routineMediaUri';
 
 // Token resolver — set by AuthContext after Firebase signs in
 let _getFirebaseToken: (() => Promise<string | null>) | null = null;
@@ -17,15 +22,43 @@ export const clearFirebaseTokenResolver = () => {
   _getFirebaseToken = null;
 };
 
+export const getFirebaseToken = async (): Promise<string | null> => {
+  if (!_getFirebaseToken) return null;
+  try {
+    return await _getFirebaseToken();
+  } catch (error) {
+    console.error('[apiClient] Error resolving Firebase token:', error);
+    return null;
+  }
+};
+
+export const API_BASE_URL =
+  (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1').replace(/\/+$/, '');
+
+export const API_ORIGIN = parseApiBaseUrl(API_BASE_URL).origin;
+
+export function resolveApiResourceUrl(pathOrUrl: string): string {
+  const classified = classifyRoutineImageUri(pathOrUrl, API_BASE_URL);
+  return classified.resolvedUrl;
+}
+
 // ─── Axios instance ────────────────────────────────────────────────────────────
 const apiClient: AxiosInstance = axios.create({
-  baseURL: process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1',
+  baseURL: API_BASE_URL,
   timeout: 45_000,
   headers: { 'Content-Type': 'application/json' },
 });
 
 // ─── Request interceptor: attach Firebase ID token ─────────────────────────────
 apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  const trustedTarget = isTrustedApiRequestTarget(config.url, config.baseURL, API_BASE_URL);
+  if (!trustedTarget) {
+    if (config.headers && 'Authorization' in config.headers) {
+      delete config.headers.Authorization;
+    }
+    return config;
+  }
+
   if (_getFirebaseToken && config.headers) {
     try {
       const token = await _getFirebaseToken();

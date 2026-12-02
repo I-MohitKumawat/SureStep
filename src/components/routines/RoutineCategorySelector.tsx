@@ -1,0 +1,309 @@
+
+/**
+ * SureStep — src/components/routines/RoutineCategorySelector.tsx
+ *
+ * Shared category selection for Patient, Family and Caregiver.
+ */
+
+import React, { useState } from 'react';
+
+import {
+  Pressable,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+
+import { Ionicons } from '@expo/vector-icons';
+
+import { ROUTINE_CATEGORY_OPTIONS } from '../../constants/routines';
+
+import {
+  tryNormalizeRoutineCategory,
+  type RoutineCategory,
+} from '../../services/routineService';
+
+import { useTheme } from '../../theme/ThemeContext';
+
+import type {
+  RoutineEditorRole,
+} from '../../types/routineForm.types';
+
+export interface RoutineCategorySelectorProps {
+  selectedLabel: string;
+  legacyCategory?: string | null;
+  role: RoutineEditorRole;
+  showCategoryInput?: boolean;
+  onSelectCategory: (label: string) => void;
+}
+
+/* Category icons — presentation only */
+
+const CATEGORY_ICONS: Record<
+  RoutineCategory,
+  React.ComponentProps<typeof Ionicons>['name']
+> = {
+  MEDICATION: 'medkit-outline',
+  MEAL: 'restaurant-outline',
+  EXERCISE: 'walk-outline',
+  HYGIENE: 'water-outline',
+  APPOINTMENT: 'calendar-outline',
+};
+
+export const RoutineCategorySelector: React.FC<
+  RoutineCategorySelectorProps
+> = ({
+  selectedLabel,
+  legacyCategory,
+  role,
+  showCategoryInput = false,
+  onSelectCategory,
+}) => {
+
+  const theme = useTheme();
+
+  const { width, fontScale } =
+    useWindowDimensions();
+
+  const isDark = theme.mode === 'dark';
+
+  const [inputFocused, setInputFocused] =
+    useState(false);
+
+  const singleColumn =
+    width < 360 || fontScale > 1.3;
+
+  const normalizedSelected =
+    tryNormalizeRoutineCategory(selectedLabel);
+
+  const accent = isDark
+    ? '#6EE7B7'
+    : '#0E7A67';
+
+  const softBackground = isDark
+    ? '#16201E'
+    : '#F8FAF9';
+
+  const selectedBackground = isDark
+    ? '#203E32'
+    : '#E4F3EC';
+
+  const iconBackground = isDark
+    ? '#263630'
+    : '#EDF1EF';
+
+  const selectedIconBackground = isDark
+    ? '#305244'
+    : '#D0EADF';
+
+  return (
+    <View className="mt-[18px]">
+
+      {/* Field label */}
+
+      <Text
+        className="mb-[12px] font-inter-medium text-[14px] leading-[20px]"
+        style={{
+          color: theme.colors.textPrimary,
+        }}
+      >
+        Category
+        <Text style={{ color: accent }}>
+          {' *'}
+        </Text>
+      </Text>
+
+      {!!legacyCategory && !normalizedSelected && (
+        <Text
+          className="mb-[10px] font-inter-regular text-[12px] leading-[18px]"
+          style={{
+            color: theme.colors.textSecondary,
+          }}
+        >
+          Current category ({legacyCategory}) will be preserved unless you choose one below.
+        </Text>
+      )}
+
+      {/* Responsive category cards */}
+
+      <View className="flex-row flex-wrap justify-between gap-y-[10px]">
+
+        {ROUTINE_CATEGORY_OPTIONS.map(
+          (option, index) => {
+
+            const displayLabel =
+              role === 'family' &&
+              option.familyLabel
+                ? option.familyLabel
+                : option.label;
+
+            const active =
+              normalizedSelected ===
+              option.category;
+
+            const isLastUnpaired =
+              index ===
+                ROUTINE_CATEGORY_OPTIONS.length - 1 &&
+              ROUTINE_CATEGORY_OPTIONS.length % 2 !== 0;
+
+            const fullWidth =
+              singleColumn || isLastUnpaired;
+
+            return (
+              <Pressable
+                key={option.id}
+                onPress={() =>
+                  onSelectCategory(option.category)
+                }
+                accessibilityRole="radio"
+                accessibilityLabel={displayLabel}
+                accessibilityState={{
+                  checked: active,
+                  selected: active,
+                }}
+                className="min-h-[62px] flex-row items-center gap-[8px] rounded-[12px] border px-[10px] py-[10px] active:opacity-75"
+                style={{
+                  width: fullWidth
+                    ? '100%'
+                    : '48.5%',
+
+                  backgroundColor: active
+                    ? selectedBackground
+                    : softBackground,
+
+                  borderColor: active
+                    ? accent
+                    : theme.colors.borderSubtle,
+                }}
+              >
+
+                {/* Category icon */}
+
+                <View
+                  className="h-[32px] w-[32px] shrink-0 items-center justify-center rounded-[9px]"
+                  style={{
+                    backgroundColor: active
+                      ? selectedIconBackground
+                      : iconBackground,
+                  }}
+                >
+
+                  <Ionicons
+                    name={
+                      CATEGORY_ICONS[option.category]
+                      ?? 'calendar-outline'
+                    }
+                    size={19}
+                    color={
+                      active
+                        ? accent
+                        : theme.colors.textSecondary
+                    }
+                  />
+
+                </View>
+
+                {/* Category name */}
+
+                <Text
+                  className="flex-1 font-inter-medium text-[12px] leading-[18px]"
+                  style={{
+                    color: active
+                      ? isDark
+                        ? '#A7F3D0'
+                        : '#0E6650'
+                      : theme.colors.textPrimary,
+                  }}
+                >
+                  {displayLabel}
+                </Text>
+
+                {/* Selection indicator */}
+
+                <Ionicons
+                  name={
+                    active
+                      ? 'checkmark-circle'
+                      : 'ellipse-outline'
+                  }
+                  size={17}
+                  color={
+                    active
+                      ? accent
+                      : isDark
+                        ? '#52665D'
+                        : '#C6D1CC'
+                  }
+                />
+
+              </Pressable>
+            );
+          },
+        )}
+
+      </View>
+
+      {/* Existing custom category option */}
+
+      {showCategoryInput && (
+
+        <View className="mt-[14px]">
+
+          <Text
+            className="mb-[8px] font-inter-medium text-[13px] leading-[19px]"
+            style={{
+              color: theme.colors.textSecondary,
+            }}
+          >
+            Custom category
+          </Text>
+
+          <View
+            className="min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border px-[12px]"
+            style={{
+              backgroundColor: softBackground,
+
+              borderColor: inputFocused
+                ? accent
+                : theme.colors.borderSubtle,
+            }}
+          >
+
+            <Ionicons
+              name="pricetag-outline"
+              size={18}
+              color={
+                inputFocused
+                  ? accent
+                  : theme.colors.textSecondary
+              }
+            />
+
+            <TextInput
+              value={selectedLabel}
+              onChangeText={onSelectCategory}
+              onFocus={() => setInputFocused(true)}
+              onBlur={() => setInputFocused(false)}
+              placeholder="e.g. Hydration, Reading"
+              placeholderTextColor={
+                theme.colors.textSecondary
+              }
+              accessibilityLabel="Custom category"
+              autoCapitalize="sentences"
+              returnKeyType="done"
+              className="min-h-[48px] flex-1 font-inter-regular text-[14px] leading-[20px]"
+              style={{
+                color: theme.colors.textPrimary,
+              }}
+            />
+
+          </View>
+
+        </View>
+
+      )}
+
+    </View>
+  );
+};
