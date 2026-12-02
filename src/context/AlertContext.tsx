@@ -170,10 +170,10 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
     return alerts.filter(a => a.status === 'new').length;
   }, [alerts]);
 
-  // WebSocket subscriptions for real-time alert updates.
+  // WebSocket subscriptions for real-time alert updates (re-binds on account login/socket connect).
   useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
+    if (!authUserId) return;
+    let boundSocket: any = null;
 
     const upsertAlert = (apiAlert: any) => {
       if (!apiAlert?.id || !apiAlert?.patient_id) return;
@@ -229,28 +229,43 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
       }
     };
 
-    socket.on('alert:new', handleAlertNewOrUpdated);
-    socket.on('alert:updated', handleAlertNewOrUpdated);
-    socket.on('alert:response', handleAlertResponse);
-    socket.on('alert:resolved', handleAlertResolved);
-    socket.on('sos:triggered', handleAlertNewOrUpdated);
-    socket.on('relationship:change', handleAccessRevoked);
-    socket.on('circle:member_removed', handleAccessRevoked);
-    socket.on('circle:member_left', handleAccessRevoked);
-    socket.on('circle:terminated', handleAccessRevoked);
+    const unbind = (s: any) => {
+      if (!s) return;
+      s.off('alert:new', handleAlertNewOrUpdated);
+      s.off('alert:updated', handleAlertNewOrUpdated);
+      s.off('alert:response', handleAlertResponse);
+      s.off('alert:resolved', handleAlertResolved);
+      s.off('sos:triggered', handleAlertNewOrUpdated);
+      s.off('relationship:change', handleAccessRevoked);
+      s.off('circle:member_removed', handleAccessRevoked);
+      s.off('circle:member_left', handleAccessRevoked);
+      s.off('circle:terminated', handleAccessRevoked);
+    };
+
+    const bind = () => {
+      const s = getSocket();
+      if (!s || s === boundSocket) return;
+      unbind(boundSocket);
+      boundSocket = s;
+      s.on('alert:new', handleAlertNewOrUpdated);
+      s.on('alert:updated', handleAlertNewOrUpdated);
+      s.on('alert:response', handleAlertResponse);
+      s.on('alert:resolved', handleAlertResolved);
+      s.on('sos:triggered', handleAlertNewOrUpdated);
+      s.on('relationship:change', handleAccessRevoked);
+      s.on('circle:member_removed', handleAccessRevoked);
+      s.on('circle:member_left', handleAccessRevoked);
+      s.on('circle:terminated', handleAccessRevoked);
+    };
+
+    bind();
+    const timer = setInterval(bind, 1000);
 
     return () => {
-      socket.off('alert:new', handleAlertNewOrUpdated);
-      socket.off('alert:updated', handleAlertNewOrUpdated);
-      socket.off('alert:response', handleAlertResponse);
-      socket.off('alert:resolved', handleAlertResolved);
-      socket.off('sos:triggered', handleAlertNewOrUpdated);
-      socket.off('relationship:change', handleAccessRevoked);
-      socket.off('circle:member_removed', handleAccessRevoked);
-      socket.off('circle:member_left', handleAccessRevoked);
-      socket.off('circle:terminated', handleAccessRevoked);
+      clearInterval(timer);
+      unbind(boundSocket);
     };
-  }, []);
+  }, [authUserId]);
 
   const value = useMemo<AlertContextValue>(() => ({
     alerts,

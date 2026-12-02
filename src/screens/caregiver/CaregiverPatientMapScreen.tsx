@@ -210,19 +210,24 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
     (accuracyM == null || accuracyM <= 50) &&
     patientState?.location_state !== 'NO_SIGNAL';
 
+  const isLowConfidence = accuracyM != null && accuracyM > 50;
   const safetyText = patientState?.sos_active || patientState?.safety_state === 'CRITICAL'
     ? 'EMERGENCY: SOS Active'
     : patientState?.safety_state === 'BREACH'
     ? 'Outside Safe Zone'
+    : (patientState as any)?.location_sharing_enabled === false || (patientState as any)?.location_freshness === 'DISABLED'
+    ? 'Location Sharing Off'
     : !coords
     ? 'Location Unavailable'
+    : isLowConfidence
+    ? 'Location Accuracy Low'
     : !isFreshLocation
     ? 'Last Known Location'
     : activeZones.length === 0
     ? 'No Safe Zones Configured'
     : patientState?.safety_state === 'APPROACHING'
     ? 'Approaching Boundary'
-    : activeZoneLabel && (patientState?.location_state === 'STATIONARY_KNOWN' || computedActiveZone)
+    : patientState?.safety_state === 'SAFE' && activeZoneLabel && (patientState?.location_state === 'STATIONARY_KNOWN' || computedActiveZone)
     ? `Inside ${activeZoneLabel}`
     : 'Boundary Uncertain';
 
@@ -230,7 +235,9 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
     ? '#EF4444'
     : patientState?.safety_state === 'APPROACHING'
     ? '#F59E0B'
-    : '#10B981';
+    : patientState?.safety_state === 'SAFE' && isFreshLocation && !isLowConfidence && activeZoneLabel
+    ? '#10B981'
+    : '#6B7280';
 
   // ─── Age counter ────────────────────────────────────────────────────────────────
   useEffect(() => {

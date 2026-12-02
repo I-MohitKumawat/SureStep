@@ -103,7 +103,6 @@ export const CaregiverOnboardingScreen: React.FC<
     firebaseUser,
     user,
     status,
-    login,
     refreshUser,
   } = useAuth();
 
@@ -433,34 +432,14 @@ export const CaregiverOnboardingScreen: React.FC<
         '[CAREGIVER_ONBOARDING] Caregiver profile successfully updated'
       );
 
-      /* 5. Authenticate caregiver session */
+      /* 5. Refresh authenticated user from authoritative backend */
 
-      await login(
-        {
-          id: provisionedUser.id,
-
-          phone:
-            provisionedUser.phone ||
-            phone,
-
-          name:
-            state.name.trim(),
-
-          role: 'CAREGIVER',
-
-          preferred_language:
-            preferredLanguage,
-
-          photo_url:
-            remotePhotoUrl || undefined,
-        },
-        undefined,
-        'CAREGIVER'
-      );
-
-      /* 6. Refresh authenticated user */
-
-      await refreshUser();
+      const nextStatus = await refreshUser();
+      if (nextStatus !== 'authenticated') {
+        throw new Error(
+          'Your caregiver profile was saved, but we could not verify your completed session. Please try again.'
+        );
+      }
 
       console.log(
         '[CAREGIVER_ONBOARDING] Onboarding successfully completed'

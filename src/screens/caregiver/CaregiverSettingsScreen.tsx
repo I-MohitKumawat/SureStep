@@ -20,14 +20,15 @@ export const CaregiverSettingsScreen: React.FC = () => {
   useEffect(() => {
     async function loadSettings() {
       try {
-        const res = await apiClient.get('/notifications/settings');
-        if (res.data?.settings) {
+        const res = await apiClient.get('/alerts/settings');
+        const loadedSettings = res.data?.data?.settings ?? res.data?.settings;
+        if (loadedSettings) {
           // Format times for display (e.g. "22:00:00" -> "22:00")
           const cleanTime = (t: string | null) => t ? t.slice(0, 5) : '';
           setSettings({
-            ...res.data.settings,
-            quiet_hours_start: cleanTime(res.data.settings.quiet_hours_start),
-            quiet_hours_end: cleanTime(res.data.settings.quiet_hours_end),
+            ...loadedSettings,
+            quiet_hours_start: cleanTime(loadedSettings.quiet_hours_start),
+            quiet_hours_end: cleanTime(loadedSettings.quiet_hours_end),
           });
         }
       } catch (err) {
@@ -52,7 +53,7 @@ export const CaregiverSettingsScreen: React.FC = () => {
       }
       
       const payloadVal = (key === 'quiet_hours_start' || key === 'quiet_hours_end') && value === '' ? null : value;
-      await apiClient.put('/notifications/settings', { [key]: payloadVal });
+      await apiClient.put('/alerts/settings', { [key]: payloadVal });
     } catch (err) {
       console.error('Failed to save caregiver setting:', err);
     }

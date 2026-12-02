@@ -49,12 +49,40 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
             setTriggering(true);
 
             try {
-              await triggerSOS(patientId);
+              const sosResult = await triggerSOS(patientId);
+              const notified = sosResult?.delivery?.emergency_notified === true;
 
-              Alert.alert(
-                'SOS Sent',
-                'Your emergency alert has been sent.'
-              );
+              if (notified) {
+                Alert.alert(
+                  'SOS Sent',
+                  'Your emergency alert has been sent.',
+                );
+              } else {
+                try {
+                  const profRes = await getPatientProfile(patientId);
+                  const prof = profRes?.data?.data?.profile ?? profRes?.data?.profile ?? profRes?.data?.data;
+                  const emergPhone = String(prof?.emergency_contact_phone || '').trim();
+                  const emergName = String(prof?.emergency_contact_name || '').trim() || 'emergency contact';
+                  const cleanTel = emergPhone.replace(/[^+\d]/g, '');
+                  if (cleanTel.length >= 7) {
+                    Alert.alert(
+                      'No Care Circle Alert Delivered',
+                      `No Care Circle emergency notification was delivered. Would you like to open your phone dialer to call ${emergName} directly?`,
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: `Call ${emergName}`, onPress: () => { void Linking.openURL(`tel:${cleanTel}`).catch(() => {}); } },
+                      ],
+                    );
+                    return;
+                  }
+                } catch {
+                  // Fall through to generic direct-dial notice
+                }
+                Alert.alert(
+                  'No Care Circle Alert Delivered',
+                  'Your SOS could not reach any Care Circle members or caregivers. Please call your emergency contact or local emergency services directly.',
+                );
+              }
             } catch (err: any) {
               console.warn('[HomeHeader] SOS trigger failed:', err);
               const errCode = err?.response?.data?.error?.code;

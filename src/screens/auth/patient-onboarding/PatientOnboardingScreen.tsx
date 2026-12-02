@@ -68,7 +68,7 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
     returnToStep,
   } = route.params || {};
 
-  const { firebaseUser, user, status, login, refreshUser } = useAuth();
+  const { firebaseUser, user, status, refreshUser } = useAuth();
 
   const [currentStep, setCurrentStep] = useState<number>(
     returnToStep || 1
@@ -331,24 +331,14 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
         '[PATIENT_ONBOARDING] Patient profile successfully saved'
       );
 
-      // 5. Authenticate session as PATIENT.
+      // 5. Refresh user context from authoritative backend before transitioning.
 
-      await login(
-        {
-          id: provisionedUser.id,
-          phone: provisionedUser.phone || phone,
-          name: state.name.trim(),
-          role: 'PATIENT',
-          preferred_language: preferredLanguage,
-          photo_url: remotePhotoUrl || undefined,
-        },
-        undefined,
-        'PATIENT'
-      );
-
-      // 6. Refresh user context.
-
-      await refreshUser();
+      const nextStatus = await refreshUser();
+      if (nextStatus !== 'authenticated') {
+        throw new Error(
+          'Your profile was saved, but we could not verify your completed session. Please try again.'
+        );
+      }
 
       console.log(
         '[PATIENT_ONBOARDING] Onboarding successfully completed'

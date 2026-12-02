@@ -23,7 +23,7 @@ import { writeLocationPing } from '../../utils/geofenceUtils';
 import { getSocket } from '../../services/socketClient';
 import apiClient from '../../services/apiClient';
 import type { PatientStackParams } from '../../types/navigation.types';
-import { startBackgroundTracking, updateBackgroundTrackingMode } from '../../utils/locationTask';
+import { startBackgroundTracking, stopBackgroundTracking, updateBackgroundTrackingMode } from '../../utils/locationTask';
 import { getBatteryPercentage, getNetworkStatus } from '../../utils/deviceTelemetry';
 import { formatLocalYYYYMMDD } from '../../utils/dateUtils';
 import {
@@ -385,10 +385,14 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
 
   useEffect(() => {
     if (patientId) {
-      void startBackgroundTracking(patientId);
       setActivePatientId(patientId);
+      if (locationSharingEnabled === true) {
+        void startBackgroundTracking(patientId);
+      } else {
+        void stopBackgroundTracking();
+      }
     }
-  }, [patientId, setActivePatientId]);
+  }, [patientId, locationSharingEnabled, setActivePatientId]);
 
   // WebSocket listeners for safety state & relationship changes (routines sync via TaskContext)
   useEffect(() => {
@@ -398,6 +402,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     socket.emit('join:patient', patientId);
 
     const handleLocationRequest = async () => {
+      if (locationSharingEnabled !== true) return;
       try {
         const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
         await writeLocationPing({

@@ -67,7 +67,11 @@ function testOnboardingDraftsAndMedicationModal() {
   assert.ok(step5.includes('takesMedication === true') && step5.includes('takesMedication === false'), 'Step5Medications distinguishes null/unanswered from No');
 
   const famOnboard = read('src/screens/auth/family-onboarding/FamilyOnboardingScreen.tsx');
-  assert.ok(famOnboard.indexOf('redeemInviteCode') < famOnboard.indexOf('await login('), 'Family onboarding redeems invite before navigator transition and reports retryable error');
+  assert.ok(
+    famOnboard.indexOf('redeemInviteCode') < famOnboard.indexOf('await refreshUser(') &&
+    !famOnboard.includes('await login('),
+    'Family onboarding redeems invite before authoritative refreshUser transition and reports retryable error',
+  );
 
   const cgOnboard = read('src/screens/auth/caregiver-onboarding/CaregiverOnboardingScreen.tsx');
   assert.ok(cgOnboard.includes('hasDementiaTraining: null'), 'Caregiver onboarding starts hasDementiaTraining as null until chosen');

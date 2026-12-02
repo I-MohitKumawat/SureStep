@@ -28,6 +28,7 @@ import { bootstrapExpoPushToken } from '../services/expoPushService';
 import locationService from '../services/locationService';
 import {
   clearPersistedLocationSharingContext,
+  getCareLocationSharingConsent,
   setPersistedLocationSharingConsent,
 } from '../utils/geofenceUtils';
 import {
@@ -35,6 +36,7 @@ import {
   startBackgroundLocationUpdates,
   stopBackgroundLocationUpdates,
 } from '../services/backgroundLocationService';
+import { stopBackgroundTracking } from '../utils/locationTask';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -67,7 +69,7 @@ type AuthContextValue = {
   networkErrorMessage?: string | null;
   isRetrying:           boolean;
   retryAuth:            () => Promise<void>;
-  refreshUser:          () => Promise<void>;
+  refreshUser:          () => Promise<AuthStatus | null>;
   login:                (user: AuthUser, careCtx?: CareContext, role?: UserRoleType) => void;
   logout:               () => void;
   setStatus:            (s: AuthStatus) => void;
@@ -94,12 +96,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isRetrying,          setIsRetrying]          = useState(false);
   const resolutionSeq = useRef(0);
 
-  const resolveSession = useCallback(async (fbUser: FirebaseAuthTypes.User) => {
+  const resolveSession = useCallback(async (fbUser: FirebaseAuthTypes.User): Promise<AuthStatus | null> => {
     const currentSeq = ++resolutionSeq.current;
     try {
       console.log('[AUTH] GET /users/me started');
       const response = await getMe();
-      if (currentSeq !== resolutionSeq.current) return;
+      if (currentSeq !== resolutionSeq.current) return null;
       console.log('[AUTH] GET /users/me succeeded');
       const resData = (response.data as any)?.data || response.data;
       const dbUser = resData?.user || resData;
@@ -117,7 +119,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setNetworkErrorMessage(null);
         console.log('[AUTH] Status transition -> no_role');
         setStatus('no_role');
-        return;
+        return 'no_role';
       }
 
       const profiles = resCareContext?.profiles || {};
@@ -148,7 +150,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setNetworkErrorMessage(null);
         console.log('[AUTH] Status transition -> no_profile');
         setStatus('no_profile');
-        return;
+        return 'no_profile';
       }
 
       const resolvedUser: AuthUser = {
@@ -168,21 +170,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setNetworkError(false);
       setNetworkErrorMessage(null);
 
-      // Connect socket (re-check session generation after async token retrieval)
+      // Connect socket (re-check session generation and Firebase identity after async token retrieval)
       try {
         const token = await fbUser.getIdToken();
-        if (currentSeq !== resolutionSeq.current) return;
+        if (currentSeq !== resolutionSeq.current) return null;
+        if (getAuth().currentUser?.uid !== fbUser.uid) return null;
         if (token) connectSocket(token);
       } catch {
-        if (currentSeq !== resolutionSeq.current) return;
+        if (currentSeq !== resolutionSeq.current) return null;
         console.warn('[AuthContext] Failed to resolve token for socket connection');
       }
 
-      if (currentSeq !== resolutionSeq.current) return;
+      if (currentSeq !== resolutionSeq.current) return null;
+      if (getAuth().currentUser?.uid !== fbUser.uid) return null;
       console.log('[AUTH] Status transition -> authenticated');
       setStatus('authenticated');
       void (async () => {
+        if (currentSeq !== resolutionSeq.current) return;
         const fcmRegistered = await bootstrapFcmToken();
+        if (currentSeq !== resolutionSeq.current) return;
         if (!fcmRegistered) {
           await bootstrapExpoPushToken();
         }
@@ -194,23 +200,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         if (sharingEnabled) {
           void (async () => {
             const granted = await requestBackgroundLocationPermission();
+            if (currentSeq !== resolutionSeq.current) return;
+            if (getAuth().currentUser?.uid !== fbUser.uid) return;
             if (granted) await startBackgroundLocationUpdates();
           })();
         } else {
           void stopBackgroundLocationUpdates();
+          void stopBackgroundTracking();
         }
       } else {
         void setPersistedLocationSharingConsent(false, resolvedUser.id);
         void stopBackgroundLocationUpdates();
+        void stopBackgroundTracking();
       }
+      return 'authenticated';
     } catch (err: any) {
-      if (currentSeq !== resolutionSeq.current) return;
+      if (currentSeq !== resolutionSeq.current) return null;
       if (err.response?.status === 404) {
         // True 404: Authenticated with Firebase, but no SureStep user account yet.
         console.log('[AuthContext] User not in DB (404) — directing to onboarding');
         setNetworkError(false);
         setNetworkErrorMessage(null);
         setStatus('no_role');
+        return 'no_role';
       } else {
         const httpStatus = err.response?.status;
         const errCode = err.code;
@@ -232,6 +244,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setNetworkErrorMessage(errorMsg);
         // Do not log user out! If already authenticated, maintain state. Otherwise stay in loading and allow retry.
         setStatus((prev) => (prev === 'authenticated' ? 'authenticated' : 'loading'));
+        return 'loading';
       }
     }
   }, []);
@@ -248,11 +261,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [resolveSession]);
 
-  const refreshUser = useCallback(async () => {
+  const refreshUser = useCallback(async (): Promise<AuthStatus | null> => {
     const authInstance = getAuth();
     if (authInstance.currentUser) {
-      await resolveSession(authInstance.currentUser);
+      return await resolveSession(authInstance.currentUser);
     }
+    return null;
   }, [resolveSession]);
 
   useEffect(() => {
@@ -275,6 +289,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setStatus('unauthenticated');
         void clearPersistedLocationSharingContext();
         void stopBackgroundLocationUpdates();
+        void stopBackgroundTracking();
         return;
       }
 
@@ -293,6 +308,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [resolveSession]);
 
   const login = useCallback(async (authUser: AuthUser, careCtx?: CareContext, role?: UserRoleType) => {
+    const currentSeq = ++resolutionSeq.current;
+    const expectedUid = getAuth().currentUser?.uid ?? null;
     setUser(authUser);
     if (careCtx) setCareContext(careCtx);
     if (role) setActiveRole(role);
@@ -300,11 +317,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const fbUser = getAuth().currentUser;
       if (fbUser) {
         const token = await fbUser.getIdToken();
+        if (currentSeq !== resolutionSeq.current) return;
+        if (getAuth().currentUser?.uid !== expectedUid) return;
         if (token) connectSocket(token);
       }
     } catch (err) {
+      if (currentSeq !== resolutionSeq.current) return;
       console.warn('[AuthContext] Failed to connect socket on login:', err);
     }
+    if (currentSeq !== resolutionSeq.current) return;
+    if (expectedUid && getAuth().currentUser?.uid !== expectedUid) return;
     setNetworkError(false);
     setStatus('authenticated');
   }, []);
@@ -332,6 +354,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Stop patient background location and clear persisted consent context on logout
       void clearPersistedLocationSharingContext();
       void stopBackgroundLocationUpdates();
+      void stopBackgroundTracking();
     }
   }, []);
 
@@ -368,17 +391,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [status, user?.id, user?.role, refreshUser]);
 
-  // Caregiver and Family location watching
+  // Caregiver and Family location watching — strictly requires explicit per-account opt-in consent
   useEffect(() => {
-    if (status !== 'authenticated' || !user || (user.role !== 'CAREGIVER' && user.role !== 'FAMILY')) {
+    if (status !== 'authenticated' || !user?.id || (user.role !== 'CAREGIVER' && user.role !== 'FAMILY')) {
       return;
     }
 
+    const activeUserId = user.id;
     let sub: Location.LocationSubscription | null = null;
     let isCleaningUp = false;
 
     const startWatching = async () => {
       try {
+        const hasExplicitConsent = await getCareLocationSharingConsent(activeUserId);
+        if (!hasExplicitConsent || isCleaningUp) {
+          return;
+        }
+
         const { status: fgStatus } = await Location.requestForegroundPermissionsAsync();
         if (fgStatus !== 'granted') {
           console.warn('[AuthContext] Foreground location permission denied for', user.role);
@@ -394,6 +423,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             distanceInterval: 10,
           },
           async (loc) => {
+            if (isCleaningUp) return;
+            if (!(await getCareLocationSharingConsent(activeUserId))) return;
             try {
               let batteryPct: number | undefined;
               const batteryLevel = await Battery.getBatteryLevelAsync().catch(() => -1);
@@ -410,6 +441,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
                 battery_pct: batteryPct,
                 recorded_at: new Date(loc.timestamp).toISOString(),
                 source: 'PHONE',
+                consent_granted: true,
               });
             } catch (err) {
               console.warn('[AuthContext] Failed to send location ping:', err);
@@ -429,7 +461,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         sub.remove();
       }
     };
-  }, [status, user]);
+  }, [status, user?.id, user?.role]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

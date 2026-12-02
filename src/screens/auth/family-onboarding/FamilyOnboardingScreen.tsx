@@ -73,7 +73,6 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
     firebaseUser,
     user,
     status,
-    login,
     refreshUser,
   } = useAuth();
 
@@ -302,16 +301,15 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
       await updateFamilyProfile({
         relation_label:
           state.relationLabel.trim() ||
-          null,
+          undefined,
 
         proximity:
-          state.proximity || null,
+          state.proximity || undefined,
 
         involvement_interests:
           state.involvementInterests,
 
-        avatar_url:
-          remotePhotoUrl || null,
+        ...(remotePhotoUrl ? { avatar_url: remotePhotoUrl } : {}),
       });
 
       console.log(
@@ -343,32 +341,14 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
         }
       }
 
-      /* 6. Authenticate family session */
+      /* 6. Refresh authentication context from authoritative backend */
 
-      await login(
-        {
-          id: provisionedUser.id,
-
-          phone:
-            provisionedUser.phone ||
-            phone,
-
-          name: state.name.trim(),
-
-          role: 'FAMILY',
-
-          preferred_language: preferredLanguage,
-
-          photo_url:
-            remotePhotoUrl || undefined,
-        },
-        undefined,
-        'FAMILY'
-      );
-
-      /* 7. Refresh authentication context */
-
-      await refreshUser();
+      const nextStatus = await refreshUser();
+      if (nextStatus !== 'authenticated') {
+        throw new Error(
+          'Your Family profile was saved, but we could not verify your completed session. Please try again.'
+        );
+      }
 
       console.log(
         '[FAMILY_ONBOARDING] Onboarding successfully completed'

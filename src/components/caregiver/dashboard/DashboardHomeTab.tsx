@@ -117,17 +117,19 @@ export const DashboardHomeTab: React.FC<Props> = ({
     ? 'Outside safe zone'
     : unackedAlerts > 0
     ? 'Active safety alert'
+    : (patientState as any)?.location_sharing_enabled === false || (patientState as any)?.location_freshness === 'DISABLED'
+    ? 'Location sharing is off'
     : !hasRealLocation && !patientState?.last_ping_at
     ? 'Location unavailable'
+    : (patientState as any)?.is_low_confidence
+    ? 'Location confidence low'
     : !isFreshLocation
     ? 'Last known location'
     : !hasRealZones
     ? 'No Safe Zones configured'
     : patientState?.safety_state === 'APPROACHING'
     ? 'Approaching boundary'
-    : patientState?.current_zone_name && patientState?.location_state === 'STATIONARY_KNOWN'
-    ? `Inside ${patientState.current_zone_name}`
-    : patientState?.safety_state === 'SAFE' && activeZoneLabel && patientState?.location_state === 'STATIONARY_KNOWN'
+    : patientState?.safety_state === 'SAFE' && activeZoneLabel && (patientState?.location_state === 'STATIONARY_KNOWN' || computedActiveZone)
     ? `Inside ${activeZoneLabel}`
     : 'Boundary state uncertain';
 

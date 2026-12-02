@@ -141,10 +141,29 @@ export async function fetchPatientGeofences(patientId: string): Promise<Geofence
 const OFFLINE_QUEUE_KEY = '@surestep:offline_pings';
 const ACTIVE_CONSENT_USER_KEY = '@surestep:active_location_user_id';
 const LOCATION_SHARING_CONSENT_PREFIX = '@surestep:location_sharing_enabled:';
+const CARE_LOCATION_CONSENT_PREFIX = '@surestep:care_location_sharing_enabled:';
 const LEGACY_LOCATION_SHARING_CONSENT_KEY = '@surestep:location_sharing_enabled';
 
 function consentStorageKey(userId: string): string {
   return `${LOCATION_SHARING_CONSENT_PREFIX}${userId}`;
+}
+
+export async function getCareLocationSharingConsent(userId?: string | null): Promise<boolean> {
+  try {
+    if (!userId) return false;
+    const val = await AsyncStorage.getItem(`${CARE_LOCATION_CONSENT_PREFIX}${userId}`);
+    return val === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export async function setCareLocationSharingConsent(
+  enabled: boolean,
+  userId?: string | null,
+): Promise<void> {
+  if (!userId) return;
+  await AsyncStorage.setItem(`${CARE_LOCATION_CONSENT_PREFIX}${userId}`, enabled ? 'true' : 'false');
 }
 
 export async function getPersistedLocationSharingConsent(userId?: string | null): Promise<boolean> {

@@ -16,6 +16,7 @@ const locationService = {
     network_status?: string;
     source?: string;
     recorded_at: string;
+    consent_granted?: boolean;
   }) => apiClient.post('/location/ping', ping),
 
   getCurrentLocation: (patientId: string) =>

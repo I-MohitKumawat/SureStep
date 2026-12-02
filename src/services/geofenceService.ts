@@ -68,6 +68,18 @@ export const registerDeviceToken = async (
 
 // ─── SOS Trigger ─────────────────────────────────────────────────────────────
 
-export const triggerSOS = async (patientId: string): Promise<void> => {
-  await apiClient.post(`/alerts/sos/patient/${patientId}`);
+export interface TriggerSosResult {
+  message?: string;
+  alert?: any;
+  delivery?: {
+    circle_id?: string | null;
+    external_recipient_count?: number;
+    notifications_sent?: number;
+    emergency_notified?: boolean;
+  };
+}
+
+export const triggerSOS = async (patientId: string): Promise<TriggerSosResult | null> => {
+  const res = await apiClient.post(`/alerts/sos/patient/${patientId}`);
+  return (res.data?.data ?? res.data ?? null) as TriggerSosResult | null;
 };
