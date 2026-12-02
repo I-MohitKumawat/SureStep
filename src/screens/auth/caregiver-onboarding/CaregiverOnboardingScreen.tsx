@@ -434,10 +434,11 @@ export const CaregiverOnboardingScreen: React.FC<
 
       /* 5. Refresh authenticated user from authoritative backend */
 
-      const nextStatus = await refreshUser();
-      if (nextStatus !== 'authenticated') {
+      const sessionResult = await refreshUser();
+      if (sessionResult.status !== 'authenticated') {
         throw new Error(
-          'Your caregiver profile was saved, but we could not verify your completed session. Please try again.'
+          sessionResult.error ||
+            'Your caregiver profile was saved, but the server did not mark onboarding complete. Please try again.'
         );
       }
 

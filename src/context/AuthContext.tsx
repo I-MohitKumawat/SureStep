@@ -59,6 +59,11 @@ export type AuthUser = {
   gender?:             string;
 };
 
+export type RefreshUserResult = {
+  status: AuthStatus | null;
+  error?: string;
+};
+
 type AuthContextValue = {
   status:               AuthStatus;
   user:                 AuthUser | null;
@@ -69,7 +74,7 @@ type AuthContextValue = {
   networkErrorMessage?: string | null;
   isRetrying:           boolean;
   retryAuth:            () => Promise<void>;
-  refreshUser:          () => Promise<AuthStatus | null>;
+  refreshUser:          () => Promise<RefreshUserResult>;
   login:                (user: AuthUser, careCtx?: CareContext, role?: UserRoleType) => void;
   logout:               () => void;
   setStatus:            (s: AuthStatus) => void;
@@ -96,12 +101,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [isRetrying,          setIsRetrying]          = useState(false);
   const resolutionSeq = useRef(0);
 
-  const resolveSession = useCallback(async (fbUser: FirebaseAuthTypes.User): Promise<AuthStatus | null> => {
+  const resolveSession = useCallback(async (fbUser: FirebaseAuthTypes.User): Promise<RefreshUserResult> => {
     const currentSeq = ++resolutionSeq.current;
     try {
       console.log('[AUTH] GET /users/me started');
       const response = await getMe();
-      if (currentSeq !== resolutionSeq.current) return null;
+      if (currentSeq !== resolutionSeq.current) return { status: null };
       console.log('[AUTH] GET /users/me succeeded');
       const resData = (response.data as any)?.data || response.data;
       const dbUser = resData?.user || resData;
@@ -119,7 +124,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setNetworkErrorMessage(null);
         console.log('[AUTH] Status transition -> no_role');
         setStatus('no_role');
-        return 'no_role';
+        return { status: 'no_role' };
       }
 
       const profiles = resCareContext?.profiles || {};
@@ -150,7 +155,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setNetworkErrorMessage(null);
         console.log('[AUTH] Status transition -> no_profile');
         setStatus('no_profile');
-        return 'no_profile';
+        return { status: 'no_profile' };
       }
 
       const resolvedUser: AuthUser = {
@@ -173,16 +178,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       // Connect socket (re-check session generation and Firebase identity after async token retrieval)
       try {
         const token = await fbUser.getIdToken();
-        if (currentSeq !== resolutionSeq.current) return null;
-        if (getAuth().currentUser?.uid !== fbUser.uid) return null;
+        if (currentSeq !== resolutionSeq.current) return { status: null };
+        if (getAuth().currentUser?.uid !== fbUser.uid) return { status: null };
         if (token) connectSocket(token);
       } catch {
-        if (currentSeq !== resolutionSeq.current) return null;
+        if (currentSeq !== resolutionSeq.current) return { status: null };
         console.warn('[AuthContext] Failed to resolve token for socket connection');
       }
 
-      if (currentSeq !== resolutionSeq.current) return null;
-      if (getAuth().currentUser?.uid !== fbUser.uid) return null;
+      if (currentSeq !== resolutionSeq.current) return { status: null };
+      if (getAuth().currentUser?.uid !== fbUser.uid) return { status: null };
       console.log('[AUTH] Status transition -> authenticated');
       setStatus('authenticated');
       void (async () => {
@@ -213,16 +218,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         void stopBackgroundLocationUpdates();
         void stopBackgroundTracking();
       }
-      return 'authenticated';
+      return { status: 'authenticated' };
     } catch (err: any) {
-      if (currentSeq !== resolutionSeq.current) return null;
+      if (currentSeq !== resolutionSeq.current) return { status: null };
       if (err.response?.status === 404) {
         // True 404: Authenticated with Firebase, but no SureStep user account yet.
         console.log('[AuthContext] User not in DB (404) — directing to onboarding');
         setNetworkError(false);
         setNetworkErrorMessage(null);
         setStatus('no_role');
-        return 'no_role';
+        return { status: 'no_role' };
       } else {
         const httpStatus = err.response?.status;
         const errCode = err.code;
@@ -244,7 +249,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setNetworkErrorMessage(errorMsg);
         // Do not log user out! If already authenticated, maintain state. Otherwise stay in loading and allow retry.
         setStatus((prev) => (prev === 'authenticated' ? 'authenticated' : 'loading'));
-        return 'loading';
+        return { status: 'loading', error: errorMsg };
       }
     }
   }, []);
@@ -261,12 +266,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [resolveSession]);
 
-  const refreshUser = useCallback(async (): Promise<AuthStatus | null> => {
+  const refreshUser = useCallback(async (): Promise<RefreshUserResult> => {
     const authInstance = getAuth();
     if (authInstance.currentUser) {
       return await resolveSession(authInstance.currentUser);
     }
-    return null;
+    return { status: null, error: 'No active Firebase session.' };
   }, [resolveSession]);
 
   useEffect(() => {

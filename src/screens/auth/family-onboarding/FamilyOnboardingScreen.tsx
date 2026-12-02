@@ -343,10 +343,11 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
 
       /* 6. Refresh authentication context from authoritative backend */
 
-      const nextStatus = await refreshUser();
-      if (nextStatus !== 'authenticated') {
+      const sessionResult = await refreshUser();
+      if (sessionResult.status !== 'authenticated') {
         throw new Error(
-          'Your Family profile was saved, but we could not verify your completed session. Please try again.'
+          sessionResult.error ||
+            'Your Family profile was saved, but the server did not mark onboarding complete. Please try again.'
         );
       }
 

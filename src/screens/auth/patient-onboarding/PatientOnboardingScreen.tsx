@@ -333,10 +333,11 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
 
       // 5. Refresh user context from authoritative backend before transitioning.
 
-      const nextStatus = await refreshUser();
-      if (nextStatus !== 'authenticated') {
+      const sessionResult = await refreshUser();
+      if (sessionResult.status !== 'authenticated') {
         throw new Error(
-          'Your profile was saved, but we could not verify your completed session. Please try again.'
+          sessionResult.error ||
+            'Your profile was saved, but the server did not mark onboarding complete. Please try again.'
         );
       }
 
