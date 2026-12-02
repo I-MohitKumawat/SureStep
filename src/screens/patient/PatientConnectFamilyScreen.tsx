@@ -1,592 +1,518 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Image,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, RefreshControl, TextInput, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { useAuth } from '../../hooks/useAuth';
-import { useTheme } from '../../theme/ThemeContext';
-import { F } from '../../theme/fonts';
-import { C } from '../../theme/colors';
-import apiClient from '../../services/apiClient';
+import { usePatientCareMode } from '../../hooks/usePatientCareMode';
+import {
+  leaveCareCircle,
+  listMyCareCircles,
+  listMyPendingJoinRequests,
+  lookupCircleInvite,
+  redeemCircleInvite,
+  type PendingCircleJoinRequest,
+} from '../../services/careCircleService';
 import { fetchMyFamily, type FamilyMemberItem } from '../../services/relationshipService';
+import { updatePatientCapabilities } from '../../services/userService';
 import type { PatientStackParams } from '../../types/navigation.types';
-import { HomeHeader } from '../../components/patient/home/HomeHeader';
-import { IconFamily } from '../../assets/icons/NavIcons';
+import {
+  SettingsPage,
+  SettingsCard,
+  SettingsHeading,
+  SettingsText,
+  SettingsAvatar,
+  SettingsButton,
+  SettingsNotice,
+  SettingsChoice,
+  RetainedCapabilitiesFields,
+  type RetainedCapabilities,
+  useSettingsPalette,
+} from '../../components/patient/settings/PatientSettingsUI';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientConnectFamilyScreen'>;
+type Invite = Awaited<ReturnType<typeof lookupCircleInvite>>;
 
-interface ValidatedInvitation {
-  id: string;
-  circleId: string;
-  circleName: string;
-  ownerName: string;
-  expiresAt: string;
-}
+const INITIAL_JOIN_CAPABILITIES: RetainedCapabilities = {
+  manageOwnRoutines: null,
+  findCaregivers: null,
+};
 
 export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
-  const insets = useSafeAreaInsets();
-  const { mode } = useTheme();
-  const { user } = useAuth();
-  const isDark = mode === 'dark';
-
+  const p = useSettingsPalette();
+  const { user, refreshUser } = useAuth();
+  const {
+    careMode,
+    canManageOwnRoutines,
+    canFindCaregivers,
+    hasActiveCareCircle,
+    onboardingSource,
+  } = usePatientCareMode();
   const patientId = user?.id || null;
 
   const [code, setCode] = useState('');
-  const [validating, setValidating] = useState(false);
+  const [invite, setInvite] = useState<Invite | null>(null);
+  const [verifiedCode, setVerifiedCode] = useState('');
+  const [checking, setChecking] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [invitation, setInvitation] = useState<ValidatedInvitation | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [isSuccess, setIsSuccess] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [ack, setAck] = useState(false);
+  const [joinCaps, setJoinCaps] = useState<RetainedCapabilities>(INITIAL_JOIN_CAPABILITIES);
 
-  // Existing family check
-  const [connectedFamily, setConnectedFamily] = useState<FamilyMemberItem[]>([]);
-  const [loadingFamily, setLoadingFamily] = useState(true);
+  const [family, setFamily] = useState<FamilyMemberItem[]>([]);
+  const [circleId, setCircleId] = useState<string | null>(null);
+  const [circleName, setCircleName] = useState<string | null>(null);
+  const [pendingReq, setPendingReq] = useState<PendingCircleJoinRequest | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadFamily = useCallback(async () => {
-    setLoadingFamily(true);
-    try {
-      const family = await fetchMyFamily();
-      setConnectedFamily(family);
-    } catch {
-      setConnectedFamily([]);
-    } finally {
-      setLoadingFamily(false);
-    }
-  }, []);
+  const [editingCaps, setEditingCaps] = useState(false);
+  const [draftCaps, setDraftCaps] = useState<RetainedCapabilities>(INITIAL_JOIN_CAPABILITIES);
+  const [savingCaps, setSavingCaps] = useState(false);
+  const [capsError, setCapsError] = useState<string | null>(null);
 
-  useEffect(() => {
-    void loadFamily();
-  }, [loadFamily]);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
-  const handleValidateCode = async (inputCode = code) => {
-    const clean = inputCode.trim();
-    if (!/^[0-9]{6}$/.test(clean)) {
-      setErrorMsg('Please enter a 6-digit connection code.');
-      setInvitation(null);
+  const requestRef = useRef(false);
+  const validationSeq = useRef(0);
+  const loadSeq = useRef(0);
+
+  const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    setLoading(true);
+    setLoadError(null);
+    if (!patientId) {
+      setFamily([]);
+      setCircleId(null);
+      setCircleName(null);
+      setPendingReq(null);
+      setLoading(false);
       return;
     }
 
-    setErrorMsg(null);
-    setValidating(true);
     try {
-      const res = await apiClient.get(`/care-circles/invitations/${clean}`);
-      const data = res.data?.data || res.data;
-      if (data) {
-        setInvitation({
-          id: data.id,
-          circleId: data.circleId || data.circle_id,
-          circleName: data.circleName || data.circle_name || 'Family Network',
-          ownerName: data.ownerName || data.owner_name || 'Family Organizer',
-          expiresAt: data.expiresAt || data.expires_at,
-        });
+      const [members, circles, pendingList] = await Promise.all([
+        fetchMyFamily({ throwOnError: true }),
+        listMyCareCircles({ throwOnError: true }),
+        listMyPendingJoinRequests(),
+      ]);
+      if (seq !== loadSeq.current) return;
+
+      const activeCircle = circles[0]?.id ? circles[0] : null;
+      setFamily(members);
+      setCircleId(activeCircle?.id ?? null);
+      setCircleName(activeCircle ? activeCircle.name || 'Care Circle' : null);
+      setPendingReq(activeCircle ? null : (pendingList[0] ?? null));
+      await refreshUser();
+    } catch {
+      if (seq === loadSeq.current) {
+        setLoadError('Could not check your care circle. Try again.');
       }
-    } catch (err: any) {
-      console.warn('[PatientConnectFamilyScreen] Code validation failed:', err);
-      const backendMsg =
-        err?.response?.data?.error?.message ||
-        'Invitation code not found or expired. Please check the 6-digit code with your family.';
-      setErrorMsg(backendMsg);
-      setInvitation(null);
     } finally {
-      setValidating(false);
+      if (seq === loadSeq.current) {
+        setLoading(false);
+      }
+    }
+  }, [patientId, refreshUser]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void load();
+      return () => {
+        loadSeq.current++;
+        validationSeq.current++;
+        setChecking(false);
+      };
+    }, [load]),
+  );
+
+  const verify = async () => {
+    if (!/^\d{6}$/.test(code) || checking || submitting) return;
+    const seq = ++validationSeq.current;
+    setChecking(true);
+    setError(null);
+    setInvite(null);
+    setAck(false);
+    setJoinCaps(INITIAL_JOIN_CAPABILITIES);
+    try {
+      const result = await lookupCircleInvite(code);
+      if (!result.id || !result.circleId) throw new Error('Invalid invitation');
+      if (seq === validationSeq.current) {
+        setInvite(result);
+        setVerifiedCode(code);
+      }
+    } catch (e: any) {
+      if (seq === validationSeq.current) {
+        setError(
+          e?.response?.data?.error?.message ||
+            'Could not verify this code. Check it with the person who invited you.',
+        );
+      }
+    } finally {
+      if (seq === validationSeq.current) setChecking(false);
     }
   };
 
-  const handleConfirmJoin = async () => {
-    if (!invitation || submitting) return;
+  const canSubmitJoin =
+    Boolean(invite) &&
+    ack &&
+    verifiedCode === code &&
+    joinCaps.manageOwnRoutines !== null &&
+    joinCaps.findCaregivers !== null &&
+    !loading &&
+    !loadError &&
+    !circleId &&
+    family.length === 0;
 
+  const join = async () => {
+    if (!canSubmitJoin || requestRef.current || !patientId) return;
+    requestRef.current = true;
     setSubmitting(true);
-    setErrorMsg(null);
+    setError(null);
     try {
-      await apiClient.post(`/care-circles/invitations/${code.trim()}/join`);
-      setIsSuccess(true);
-    } catch (err: any) {
-      console.warn('[PatientConnectFamilyScreen] Join request failed:', err);
-      const codeType = err?.response?.data?.error?.code;
-      if (codeType === 'ALREADY_IN_CIRCLE') {
-        setErrorMsg('You are already connected to this care network.');
-      } else if (codeType === 'ALREADY_REQUESTED') {
-        setErrorMsg('You already have a pending connection request for this network.');
-      } else {
-        const msg = err?.response?.data?.error?.message || 'Could not complete connection. Please try again.';
-        setErrorMsg(msg);
-      }
+      const createdReq = await redeemCircleInvite(verifiedCode, {
+        manageOwnRoutines: Boolean(joinCaps.manageOwnRoutines),
+        findCaregivers: Boolean(joinCaps.findCaregivers),
+      });
+      setPendingReq({
+        id: createdReq?.id || 'pending',
+        circle_id: invite!.circleId,
+        circle_name: invite!.circleName || 'Care Circle',
+        owner_name: invite!.ownerName || '',
+        status: 'PENDING',
+        requested_manage_own_routines: Boolean(joinCaps.manageOwnRoutines),
+        requested_find_caregivers: Boolean(joinCaps.findCaregivers),
+        created_at: createdReq?.created_at || new Date().toISOString(),
+      });
+    } catch (e: any) {
+      const err = e?.response?.data?.error;
+      setError(
+        err?.code === 'ALREADY_REQUESTED' || err?.code === 'PENDING_REQUEST_EXISTS'
+          ? 'You already have a pending request for this circle.'
+          : err?.message || 'Could not send your request. Please try again.',
+      );
     } finally {
+      requestRef.current = false;
       setSubmitting(false);
     }
   };
 
-  const handleCodeChange = (text: string) => {
-    const numeric = text.replace(/[^0-9]/g, '').slice(0, 6);
-    setCode(numeric);
-    setErrorMsg(null);
-    if (numeric.length === 6) {
-      void handleValidateCode(numeric);
-    } else {
-      setInvitation(null);
+  const openEditCapabilities = () => {
+    setCapsError(null);
+    setDraftCaps({
+      manageOwnRoutines: canManageOwnRoutines,
+      findCaregivers: canFindCaregivers,
+    });
+    setEditingCaps(true);
+  };
+
+  const saveCapabilities = async () => {
+    if (
+      savingCaps ||
+      draftCaps.manageOwnRoutines === null ||
+      draftCaps.findCaregivers === null
+    ) {
+      return;
+    }
+    setSavingCaps(true);
+    setCapsError(null);
+    try {
+      await updatePatientCapabilities({
+        can_manage_own_routines: draftCaps.manageOwnRoutines,
+        can_find_caregivers: draftCaps.findCaregivers,
+      });
+      await refreshUser();
+      setEditingCaps(false);
+    } catch (e: any) {
+      setCapsError(
+        e?.response?.data?.error?.message ||
+          'Could not save your preferences. Please try again.',
+      );
+    } finally {
+      setSavingCaps(false);
     }
   };
 
+  const confirmLeaveCircle = async () => {
+    if (!circleId || leaving) return;
+    setLeaving(true);
+    setLeaveError(null);
+    try {
+      await leaveCareCircle(circleId);
+      setLeaveConfirmOpen(false);
+      await load();
+    } catch (e: any) {
+      setLeaveError(
+        e?.response?.data?.error?.message || 'Could not leave Care Circle. Please try again.',
+      );
+    } finally {
+      setLeaving(false);
+    }
+  };
+
+  const joined = Boolean(circleId || circleName || family.length > 0 || hasActiveCareCircle);
+  const canSelfUpdateCapabilities = onboardingSource !== 'FAMILY';
+
   return (
-    <ScreenContainer edges={['top', 'left', 'right']} style={styles.container}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingTop: Math.max(insets.top, 8) },
-        ]}
-        showsVerticalScrollIndicator={false}
+    <>
+      <SettingsPage
+        title="Care Circle"
+        subtitle="Connect with the people supporting you and choose what you manage yourself."
+        patientId={patientId}
+        onBack={() => {
+          if (!submitting && !savingCaps && !leaving) navigation.goBack();
+        }}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => void load()}
+            tintColor={p.accent}
+            colors={[p.accent]}
+          />
+        }
       >
-        {/* Brand Header + SOS */}
-        <HomeHeader patientId={patientId} showSettings={false} />
-
-        {/* Back Navigation Bar */}
-        <View style={styles.navBar}>
-          <Pressable
-            onPress={() => navigation.goBack()}
-            accessibilityRole="button"
-            accessibilityLabel="Back to Settings"
-            style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.6 }]}
-          >
-            <Ionicons
-              name="chevron-back"
-              size={24}
-              color={isDark ? '#F5F7F6' : '#161E1C'}
-            />
-            <Text style={[styles.backBtnText, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-              Settings
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* Title */}
-        <View style={styles.titleSection}>
-          <Text style={[styles.title, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-            Connect with Family
-          </Text>
-          <Text style={[styles.subtitle, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-            Join your family care network with a 6-digit connection code
-          </Text>
-        </View>
-
-        {/* Already Connected Family Section (if present) */}
-        {connectedFamily.length > 0 && !isSuccess && (
-          <View
-            style={[
-              styles.connectedCard,
-              {
-                backgroundColor: isDark ? '#1C2422' : '#FFFFFF',
-                borderColor: isDark ? '#2C3835' : '#E5E0D8',
-              },
-            ]}
-          >
-            <View style={styles.connectedHeader}>
-              <View style={styles.badgePill}>
-                <Ionicons name="checkmark-circle" size={14} color="#065F46" />
-                <Text style={styles.badgePillText}>Currently Connected</Text>
-              </View>
-            </View>
-
-            <Text style={[styles.connectedFamilyTitle, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-              Your Connected Family
-            </Text>
-
-            <View style={styles.familyMembersList}>
-              {connectedFamily.map((fm) => (
-                <View key={fm.id} style={styles.familyRow}>
-                  <View style={styles.familyAvatarWrap}>
-                    {fm.photo_url ? (
-                      <Image source={{ uri: fm.photo_url }} style={styles.familyAvatarImg} />
-                    ) : (
-                      <Ionicons name="person" size={18} color={C.primary} />
-                    )}
+        <SettingsCard>
+          <SettingsHeading>{circleName || 'Your connections'}</SettingsHeading>
+          {loading ? (
+            <ActivityIndicator color={p.accent} />
+          ) : loadError ? (
+            <>
+              <SettingsNotice error message={loadError} />
+              <SettingsButton secondary label="Try again" onPress={() => void load()} />
+            </>
+          ) : joined ? (
+            <>
+              <SettingsText muted>Connected care network</SettingsText>
+              {family.length === 0 ? (
+                <SettingsText muted>
+                  You belong to {circleName || 'a Care Circle'}. No other members are listed yet.
+                </SettingsText>
+              ) : (
+                family.map((f) => (
+                  <View key={f.id} className="flex-row items-center gap-3">
+                    <SettingsAvatar name={f.name} uri={f.photo_url} />
+                    <View className="flex-1">
+                      <SettingsText>{f.name}</SettingsText>
+                      <SettingsText muted>
+                        {f.relationship_type?.replace(/_/g, ' ') || 'Family'}
+                      </SettingsText>
+                    </View>
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.familyName, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-                      {fm.name}
-                    </Text>
-                    <Text style={[styles.familyRole, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-                      {fm.relationship_type.replace('_', ' ').toLowerCase()}
-                    </Text>
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
-        )}
-
-        {/* Connection Form or Success */}
-        {isSuccess ? (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: isDark ? '#1C2422' : '#FFFFFF',
-                borderColor: isDark ? '#2C3835' : '#E5E0D8',
-              },
-            ]}
-          >
-            <View style={styles.successIconCircle}>
-              <Ionicons name="checkmark" size={36} color="#059669" />
-            </View>
-
-            <Text style={[styles.cardTitle, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-              Connection Request Sent
-            </Text>
-
-            <Text style={[styles.cardDescription, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-              Your request to join {invitation?.circleName || 'your family network'} has been submitted.
-              Your family organizer will confirm the connection shortly.
-            </Text>
-
-            <Pressable
-              onPress={() => navigation.goBack()}
-              accessibilityRole="button"
-              accessibilityLabel="Return to Settings"
-              style={({ pressed }) => [
-                styles.actionBtn,
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <Text style={styles.actionBtnText}>Done</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: isDark ? '#1C2422' : '#FFFFFF',
-                borderColor: isDark ? '#2C3835' : '#E5E0D8',
-              },
-            ]}
-          >
-            <View style={styles.iconCircle}>
-              <IconFamily size={32} color={C.primary} strokeWidth={2} />
-            </View>
-
-            <Text style={[styles.cardTitle, { color: isDark ? '#F5F7F6' : '#161E1C' }]}>
-              Enter 6-Digit Code
-            </Text>
-
-            <Text style={[styles.cardDescription, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-              Ask your family member for the 6-digit connection code generated from their SureStep app.
-            </Text>
-
-            {/* 6-Digit Code Input */}
-            <View
-              style={[
-                styles.inputWrap,
-                {
-                  backgroundColor: isDark ? '#121816' : '#F9FAFB',
-                  borderColor: errorMsg
-                    ? '#DC2626'
-                    : isDark
-                    ? '#2C3835'
-                    : '#D1D5DB',
-                },
-              ]}
-            >
-              <TextInput
-                value={code}
-                onChangeText={handleCodeChange}
-                placeholder="123456"
-                placeholderTextColor={isDark ? '#6B7280' : '#9CA3AF'}
-                keyboardType="numeric"
-                maxLength={6}
-                accessibilityLabel="6-digit invitation code"
-                style={[
-                  styles.codeInput,
-                  { color: isDark ? '#F5F7F6' : '#161E1C' },
-                ]}
+                ))
+              )}
+              <SettingsButton
+                secondary
+                label="View my people"
+                onPress={() => navigation.navigate('PatientTabs', { screen: 'FamilyTab' })}
               />
-            </View>
+              {circleId && (
+                <SettingsButton
+                  secondary
+                  danger
+                  label="Leave Care Circle"
+                  onPress={() => {
+                    setLeaveError(null);
+                    setLeaveConfirmOpen(true);
+                  }}
+                />
+              )}
+            </>
+          ) : (
+            <SettingsText muted>
+              You are currently using SureStep independently with no active Care Circle.
+            </SettingsText>
+          )}
+        </SettingsCard>
 
-            {validating && (
-              <View style={styles.validatingRow}>
-                <ActivityIndicator size="small" color={C.primary} />
-                <Text style={[styles.validatingText, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-                  Checking connection code...
-                </Text>
-              </View>
-            )}
-
-            {errorMsg && (
-              <View style={styles.errorRow}>
-                <Ionicons name="alert-circle" size={16} color="#DC2626" />
-                <Text style={styles.errorText}>{errorMsg}</Text>
-              </View>
-            )}
-
-            {/* Validated Invitation Preview */}
-            {invitation && !validating && (
-              <View
-                style={[
-                  styles.previewBox,
-                  {
-                    backgroundColor: isDark ? '#16221F' : '#F0FDF4',
-                    borderColor: isDark ? '#1E3B33' : '#BBF7D0',
-                  },
-                ]}
-              >
-                <View style={styles.previewHeader}>
-                  <Ionicons name="people" size={18} color="#059669" />
-                  <Text style={[styles.previewCircleName, { color: isDark ? '#A7F3D0' : '#065F46' }]}>
-                    {invitation.circleName}
-                  </Text>
+        <SettingsCard>
+          <SettingsHeading>My independence</SettingsHeading>
+          {careMode === null ? (
+            <SettingsText muted>Care management status unavailable.</SettingsText>
+          ) : (
+            <>
+              <SettingsText>
+                Routines:{' '}
+                {canManageOwnRoutines
+                  ? "I manage my own routines"
+                  : 'Managed by my care circle'}
+              </SettingsText>
+              <SettingsText>
+                Caregiver discovery:{' '}
+                {canFindCaregivers
+                  ? 'I can search for caregivers'
+                  : 'Managed by my care circle'}
+              </SettingsText>
+              <SettingsText muted>
+                You can always view and complete your daily routines.
+              </SettingsText>
+              {canSelfUpdateCapabilities && !editingCaps && (
+                <SettingsButton
+                  secondary
+                  label="Change my preferences"
+                  onPress={openEditCapabilities}
+                />
+              )}
+              {editingCaps && (
+                <View className="gap-3 pt-1">
+                  <RetainedCapabilitiesFields
+                    value={draftCaps}
+                    onChange={setDraftCaps}
+                    disabled={savingCaps}
+                  />
+                  {capsError && <SettingsNotice error message={capsError} />}
+                  <SettingsButton
+                    label="Save preferences"
+                    busy={savingCaps}
+                    onPress={() => void saveCapabilities()}
+                  />
+                  <SettingsButton
+                    secondary
+                    label="Cancel"
+                    disabled={savingCaps}
+                    onPress={() => {
+                      setEditingCaps(false);
+                      setCapsError(null);
+                    }}
+                  />
                 </View>
-                <Text style={[styles.previewInviter, { color: isDark ? '#9EABA7' : '#52605D' }]}>
-                  Organized by {invitation.ownerName}
-                </Text>
+              )}
+            </>
+          )}
+        </SettingsCard>
 
-                <Pressable
-                  onPress={handleConfirmJoin}
-                  disabled={submitting}
-                  accessibilityRole="button"
-                  accessibilityLabel="Confirm & Connect"
-                  style={({ pressed }) => [
-                    styles.actionBtn,
-                    { marginTop: 14 },
-                    pressed && { opacity: 0.85 },
-                  ]}
-                >
-                  {submitting ? (
-                    <ActivityIndicator size="small" color="#FFFFFF" />
-                  ) : (
-                    <Text style={styles.actionBtnText}>Confirm & Connect</Text>
-                  )}
-                </Pressable>
-              </View>
-            )}
+        {!loading &&
+          !loadError &&
+          !joined &&
+          (pendingReq ? (
+            <SettingsCard>
+              <SettingsHeading>Request pending approval</SettingsHeading>
+              <SettingsText>
+                You asked to join {pendingReq.circle_name}
+                {pendingReq.owner_name ? ` (organizer: ${pendingReq.owner_name})` : ''}. The circle
+                organizer must approve your request before any Care Circle connection becomes active.
+              </SettingsText>
+              {pendingReq.requested_manage_own_routines !== null &&
+                pendingReq.requested_find_caregivers !== null && (
+                  <SettingsNotice
+                    message={`Your requested choices: ${
+                      pendingReq.requested_manage_own_routines
+                        ? 'manage own routines'
+                        : 'let care circle manage routines'
+                    }; ${
+                      pendingReq.requested_find_caregivers
+                        ? 'find caregivers yourself'
+                        : 'let care circle handle caregiver search'
+                    }.`}
+                  />
+                )}
+              <SettingsButton secondary label="Refresh status" onPress={() => void load()} />
+            </SettingsCard>
+          ) : (
+            <SettingsCard>
+              <SettingsHeading>Join a Care Circle</SettingsHeading>
+              <SettingsText muted>
+                Ask your family member or caregiver for their six-digit invitation code.
+              </SettingsText>
+              <TextInput
+                accessibilityLabel="Six-digit invitation code"
+                value={code}
+                onChangeText={(v) => {
+                  validationSeq.current++;
+                  setChecking(false);
+                  setCode(v.replace(/[^0-9]/g, '').slice(0, 6));
+                  setInvite(null);
+                  setVerifiedCode('');
+                  setAck(false);
+                  setJoinCaps(INITIAL_JOIN_CAPABILITIES);
+                  setError(null);
+                }}
+                editable={!submitting}
+                keyboardType="number-pad"
+                maxLength={6}
+                placeholder="000000"
+                placeholderTextColor={p.muted}
+                className="min-h-[60px] text-center font-inter-semibold text-[24px] tracking-widest border rounded-[14px] px-3"
+                style={{ backgroundColor: p.soft, borderColor: p.border, color: p.text }}
+              />
+              <SettingsButton
+                label="Check code"
+                secondary
+                disabled={code.length !== 6 || submitting}
+                busy={checking}
+                onPress={() => void verify()}
+              />
+              {error && <SettingsNotice error message={error} />}
+              {invite && (
+                <View className="gap-3">
+                  <SettingsNotice message="Joining a Care Circle adds support from people you invite and approve. Your routines, memories, and chosen independence settings stay yours." />
+                  <SettingsHeading>{invite.circleName || 'Care Circle'}</SettingsHeading>
+                  <SettingsText muted>
+                    Organizer: {invite.ownerName || 'Name not provided'}
+                  </SettingsText>
+
+                  <RetainedCapabilitiesFields
+                    value={joinCaps}
+                    onChange={setJoinCaps}
+                    disabled={submitting}
+                  />
+
+                  <SettingsChoice
+                    multiple
+                    label="I recognize this care circle and want to request access with these preferences."
+                    selected={ack}
+                    disabled={submitting}
+                    onPress={() => setAck((v) => !v)}
+                  />
+
+                  <SettingsButton
+                    label="Request to join"
+                    disabled={!canSubmitJoin}
+                    busy={submitting}
+                    onPress={() => void join()}
+                  />
+                </View>
+              )}
+            </SettingsCard>
+          ))}
+      </SettingsPage>
+
+      <Modal
+        transparent
+        visible={leaveConfirmOpen}
+        animationType="fade"
+        onRequestClose={() => {
+          if (!leaving) setLeaveConfirmOpen(false);
+        }}
+      >
+        <View
+          className="flex-1 items-center justify-center px-5"
+          style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
+        >
+          <View accessibilityViewIsModal className="w-full max-w-[420px]">
+            <SettingsCard>
+              <SettingsHeading>Leave {circleName || 'Care Circle'}?</SettingsHeading>
+              <SettingsText muted>
+                Third-party Care Circle and caregiver access to your account will stop right away.
+                Your saved routines and memories will stay intact.
+              </SettingsText>
+              {leaveError && <SettingsNotice error message={leaveError} />}
+              <SettingsButton
+                danger
+                label="Leave Care Circle"
+                busy={leaving}
+                onPress={() => void confirmLeaveCircle()}
+              />
+              <SettingsButton
+                secondary
+                label="Cancel"
+                disabled={leaving}
+                onPress={() => setLeaveConfirmOpen(false)}
+              />
+            </SettingsCard>
           </View>
-        )}
-
-        <View style={{ height: 40 }} />
-      </ScrollView>
-    </ScreenContainer>
+        </View>
+      </Modal>
+    </>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: '#FAF8F5',
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-  },
-  navBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  backBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 4,
-    paddingRight: 8,
-  },
-  backBtnText: {
-    fontFamily: F.medium,
-    fontSize: 16,
-    marginLeft: 2,
-  },
-  titleSection: {
-    paddingTop: 8,
-    paddingBottom: 20,
-  },
-  title: {
-    fontFamily: Platform.select({ ios: 'Georgia', default: 'serif' }),
-    fontSize: 32,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-  },
-  subtitle: {
-    fontFamily: F.regular,
-    fontSize: 15,
-    marginTop: 4,
-    lineHeight: 20,
-  },
-  card: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 24,
-    alignItems: 'center',
-    marginBottom: 20,
-  },
-  connectedCard: {
-    borderRadius: 20,
-    borderWidth: 1,
-    padding: 20,
-    marginBottom: 20,
-  },
-  connectedHeader: {
-    flexDirection: 'row',
-    justifyContent: 'flex-start',
-    marginBottom: 10,
-  },
-  badgePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: '#E6F7F0',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 16,
-  },
-  badgePillText: {
-    fontFamily: F.bold,
-    fontSize: 12,
-    color: '#065F46',
-  },
-  connectedFamilyTitle: {
-    fontFamily: F.bold,
-    fontSize: 17,
-    marginBottom: 12,
-  },
-  familyMembersList: {
-    gap: 10,
-  },
-  familyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  familyAvatarWrap: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#E5E0D8',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  familyAvatarImg: {
-    width: 36,
-    height: 36,
-  },
-  familyName: {
-    fontFamily: F.semiBold,
-    fontSize: 15,
-  },
-  familyRole: {
-    fontFamily: F.regular,
-    fontSize: 13,
-  },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: '#E8F3EE',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  successIconCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#E6F7F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  cardTitle: {
-    fontFamily: F.bold,
-    fontSize: 20,
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  cardDescription: {
-    fontFamily: F.regular,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    marginBottom: 20,
-  },
-  inputWrap: {
-    width: '100%',
-    borderRadius: 14,
-    borderWidth: 1.5,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginBottom: 12,
-  },
-  codeInput: {
-    fontFamily: F.bold,
-    fontSize: 26,
-    letterSpacing: 10,
-    textAlign: 'center',
-  },
-  validatingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginVertical: 8,
-  },
-  validatingText: {
-    fontFamily: F.medium,
-    fontSize: 13,
-  },
-  errorRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginVertical: 8,
-    paddingHorizontal: 8,
-  },
-  errorText: {
-    fontFamily: F.medium,
-    fontSize: 13,
-    color: '#DC2626',
-    flex: 1,
-    textAlign: 'center',
-  },
-  previewBox: {
-    width: '100%',
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
-    marginTop: 10,
-  },
-  previewHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 4,
-  },
-  previewCircleName: {
-    fontFamily: F.bold,
-    fontSize: 16,
-  },
-  previewInviter: {
-    fontFamily: F.regular,
-    fontSize: 13,
-  },
-  actionBtn: {
-    backgroundColor: C.primary,
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 28,
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionBtnText: {
-    fontFamily: F.bold,
-    fontSize: 16,
-    color: '#FFFFFF',
-  },
-});

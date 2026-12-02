@@ -140,14 +140,29 @@ export function formatRelationship(type: string): string {
   return type.replace('_', ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+export interface RelationshipFetchOptions {
+  patientId?: string;
+  throwOnError?: boolean;
+}
+
 /**
  * Fetch all confirmed family members in the care circle for the current patient.
  */
-export const fetchMyFamily = async (): Promise<FamilyMemberItem[]> => {
+export const fetchMyFamily = async (
+  options?: RelationshipFetchOptions,
+): Promise<FamilyMemberItem[]> => {
   try {
-    const { data } = await apiClient.get('/relationships/my-family');
-    return data.data?.family || [];
+    const { data } = await apiClient.get('/relationships/my-family', {
+      params: options?.patientId ? { patientId: options.patientId } : undefined,
+    });
+    const list = data?.data?.family ?? data?.family;
+    if (!Array.isArray(list)) {
+      if (options?.throwOnError) throw new Error('Malformed family connections response');
+      return [];
+    }
+    return list;
   } catch (error) {
+    if (options?.throwOnError) throw error;
     console.warn('[relationshipService] fetchMyFamily failed:', error);
     return [];
   }
@@ -156,26 +171,37 @@ export const fetchMyFamily = async (): Promise<FamilyMemberItem[]> => {
 /**
  * Fetch all connected caregivers for the current patient.
  */
-export const fetchMyCaregivers = async (): Promise<CaregiverListing[]> => {
+export const fetchMyCaregivers = async (
+  options?: RelationshipFetchOptions,
+): Promise<CaregiverListing[]> => {
   try {
-    const { data } = await apiClient.get('/relationships/my-caregivers');
-    const rows = data.data?.caregivers || [];
+    const { data } = await apiClient.get('/relationships/my-caregivers', {
+      params: options?.patientId ? { patientId: options.patientId } : undefined,
+    });
+    const rows = data?.data?.caregivers ?? data?.caregivers;
+    if (!Array.isArray(rows)) {
+      if (options?.throwOnError) throw new Error('Malformed caregiver connections response');
+      return [];
+    }
     return rows.map((row: any) => mapCaregiverRow(row));
   } catch (error) {
+    if (options?.throwOnError) throw error;
     console.warn('[relationshipService] fetchMyCaregivers failed:', error);
     return [];
   }
 };
 
 /**
- * Unified helper for My People screen: aggregates confirmed family members
- * and actively assigned caregivers into a deduplicated list of ConnectedPerson.
+ * Unified helper for My People & memory person tagging: aggregates confirmed
+ * family members and actively assigned caregivers into ConnectedPerson items.
  */
-export const fetchConnectedPeople = async (): Promise<ConnectedPerson[]> => {
+export const fetchConnectedPeople = async (
+  options?: RelationshipFetchOptions,
+): Promise<ConnectedPerson[]> => {
   try {
     const [family, caregivers] = await Promise.all([
-      fetchMyFamily(),
-      fetchMyCaregivers(),
+      fetchMyFamily(options),
+      fetchMyCaregivers(options),
     ]);
 
     const people: ConnectedPerson[] = [];
@@ -214,6 +240,7 @@ export const fetchConnectedPeople = async (): Promise<ConnectedPerson[]> => {
 
     return people;
   } catch (error) {
+    if (options?.throwOnError) throw error;
     console.warn('[relationshipService] fetchConnectedPeople failed:', error);
     return [];
   }

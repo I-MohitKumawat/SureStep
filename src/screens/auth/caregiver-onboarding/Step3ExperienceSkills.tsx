@@ -20,12 +20,12 @@ import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayou
 interface Step3Props {
   yearsExperience: number | null;
   dementiaExperienceYears: number | null;
-  hasDementiaTraining: boolean;
+  hasDementiaTraining: boolean | null;
 
   onUpdate: (fields: {
     yearsExperience?: number | null;
     dementiaExperienceYears?: number | null;
-    hasDementiaTraining?: boolean;
+    hasDementiaTraining?: boolean | null;
   }) => void;
 
   onNext: () => void;
@@ -375,7 +375,7 @@ export const Step3ExperienceSkills: React.FC<
           </View>
 
           <Switch
-            value={hasDementiaTraining}
+            value={hasDementiaTraining === true}
             onValueChange={(value) =>
               onUpdate({
                 hasDementiaTraining: value,
@@ -384,7 +384,7 @@ export const Step3ExperienceSkills: React.FC<
             accessibilityLabel="Completed formal dementia care training"
             accessibilityRole="switch"
             accessibilityState={{
-              checked: hasDementiaTraining,
+              checked: hasDementiaTraining === true,
             }}
             trackColor={{
               false: '#D0D5D3',

@@ -1,45 +1,24 @@
-/**
- * SureStep — src/screens/patient/PatientPersonalDetailsScreen.tsx
- * Dedicated Patient Personal Details screen for viewing and updating the 9 authoritative fields:
- * 1. Name
- * 2. Date of Birth
- * 3. Gender
- * 4. Preferred Language
- * 5. City / Location
- * 6. Living Arrangement
- * 7. Assistance / Care Needs
- * 8. Safety Concerns
- * 9. Emergency Contact (Name, Phone, Relation)
- */
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-
-import { ScreenContainer } from '../../components/shared/ScreenContainer';
-import { useTheme } from '../../theme/ThemeContext';
-import { F } from '../../theme/fonts';
 import { useAuth } from '../../hooks/useAuth';
 import { getPatientProfile, updatePatientProfile } from '../../services/userService';
 import {
   CORE_SUPPORTED_LANGUAGES,
   DEFAULT_LANGUAGE_CODE,
-  getLanguageDisplayName,
   resolveLanguageCode,
 } from '../../constants/languages';
 import type { PatientStackParams } from '../../types/navigation.types';
+import {
+  SettingsPage,
+  SettingsCard,
+  SettingsHeading,
+  SettingsText,
+  SettingsChoice,
+  SettingsButton,
+  SettingsNotice,
+  useSettingsPalette,
+} from '../../components/patient/settings/PatientSettingsUI';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientPersonalDetailsScreen'>;
 
@@ -70,666 +49,387 @@ const SAFETY_CONCERNS_OPTIONS = [
   { id: 'forgetting_appliances', label: 'Stove / Appliance Safety' },
 ];
 
-export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) => {
-  const insets = useSafeAreaInsets();
-  const { mode } = useTheme();
-  const { user, refreshUser } = useAuth();
-  const isDark = mode === 'dark';
+type ProfileForm = {
+  name: string;
+  dob: string;
+  gender: string;
+  language: string;
+  city: string;
+  living: string;
+  careNeeds: string[];
+  safetyConcerns: string[];
+  emergName: string;
+  emergPhone: string;
+  emergRel: string;
+};
 
+const EMPTY: ProfileForm = {
+  name: '',
+  dob: '',
+  gender: '',
+  language: DEFAULT_LANGUAGE_CODE,
+  city: '',
+  living: '',
+  careNeeds: [],
+  safetyConcerns: [],
+  emergName: '',
+  emergPhone: '',
+  emergRel: '',
+};
+
+function Field({
+  label,
+  value,
+  onChange,
+  editable,
+  placeholder,
+  phone = false,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  editable: boolean;
+  placeholder?: string;
+  phone?: boolean;
+}) {
+  const p = useSettingsPalette();
+  return (
+    <View className="gap-1">
+      <Text className="font-inter-medium text-[14px]" style={{ color: p.text }}>
+        {label}
+      </Text>
+      {editable ? (
+        <TextInput
+          accessibilityLabel={label}
+          value={value}
+          onChangeText={onChange}
+          placeholder={placeholder}
+          placeholderTextColor={p.muted}
+          keyboardType={phone ? 'phone-pad' : 'default'}
+          className="min-h-[50px] rounded-[12px] border px-3 py-3 font-inter-regular text-[15px]"
+          style={{ backgroundColor: p.soft, borderColor: p.border, color: p.text }}
+        />
+      ) : (
+        <SettingsText muted>{value || 'Not provided'}</SettingsText>
+      )}
+    </View>
+  );
+}
+
+export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) => {
+  const p = useSettingsPalette();
+  const { user, refreshUser } = useAuth();
   const patientId = user?.id || '';
 
+  const [form, setForm] = useState<ProfileForm>(EMPTY);
+  const [saved, setSaved] = useState<ProfileForm | null>(null);
   const [loading, setLoading] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [isEditing, setIsEditing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Form fields
-  const [name, setName] = useState('');
-  const [dob, setDob] = useState('');
-  const [gender, setGender] = useState('');
-  const [language, setLanguage] = useState<string>(DEFAULT_LANGUAGE_CODE);
-  const [city, setCity] = useState('');
-  const [living, setLiving] = useState('');
-  const [careNeeds, setCareNeeds] = useState<string[]>([]);
-  const [safetyConcerns, setSafetyConcerns] = useState<string[]>([]);
-  const [emergName, setEmergName] = useState('');
-  const [emergPhone, setEmergPhone] = useState('');
-  const [emergRel, setEmergRel] = useState('');
+  const seq = useRef(0);
+  const savingRef = useRef(false);
 
-  const loadProfile = useCallback(async () => {
+  const load = useCallback(async () => {
+    const id = ++seq.current;
+    setLoading(true);
+    setError(null);
+    setSaved(null);
+    setEditing(false);
+    setForm(EMPTY);
+
     if (!patientId) {
+      setError('Sign in to view your personal details.');
       setLoading(false);
       return;
     }
-    setLoading(true);
+
     try {
       const res = await getPatientProfile(patientId);
-      const data = res?.data?.profile || res?.data?.data || res?.data || res;
-      if (data) {
-        setName(data.name || user?.name || '');
-        setDob(data.date_of_birth ? String(data.date_of_birth).split('T')[0] : '');
-        setGender(data.gender || '');
-        setLanguage(resolveLanguageCode(data.preferred_language || user?.preferred_language));
-        setCity(data.city || user?.city || '');
-        setLiving(data.living_arrangement || '');
-        setCareNeeds(Array.isArray(data.care_needs) ? data.care_needs : []);
-        setSafetyConcerns(Array.isArray(data.safety_concerns) ? data.safety_concerns : []);
-        setEmergName(data.emergency_contact_name || '');
-        setEmergPhone(data.emergency_contact_phone || '');
-        setEmergRel(data.emergency_contact_relation || '');
+      const data =
+        res?.data?.data?.profile ||
+        res?.data?.profile ||
+        res?.data?.data ||
+        res?.data ||
+        res;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('Invalid profile');
       }
-    } catch (err) {
-      console.warn('[PatientPersonalDetailsScreen] Load failed:', err);
-      if (user) {
-        setName(user.name || '');
-        setLanguage(resolveLanguageCode(user.preferred_language));
-        setCity(user.city || '');
-        setDob(user.date_of_birth || '');
-        setGender(user.gender || '');
+      const next: ProfileForm = {
+        name: data.name || user?.name || '',
+        dob: data.date_of_birth ? String(data.date_of_birth).split('T')[0] : '',
+        gender: data.gender || '',
+        language: resolveLanguageCode(data.preferred_language || user?.preferred_language),
+        city: data.city || user?.city || '',
+        living: data.living_arrangement || '',
+        careNeeds: Array.isArray(data.care_needs) ? data.care_needs : [],
+        safetyConcerns: Array.isArray(data.safety_concerns) ? data.safety_concerns : [],
+        emergName: data.emergency_contact_name || '',
+        emergPhone: data.emergency_contact_phone || '',
+        emergRel: data.emergency_contact_relation || '',
+      };
+      if (id === seq.current) {
+        setForm(next);
+        setSaved(next);
+      }
+    } catch {
+      if (id === seq.current) {
+        setError('Could not load your details. Try again before editing.');
       }
     } finally {
-      setLoading(false);
+      if (id === seq.current) {
+        setLoading(false);
+      }
     }
-  }, [patientId, user]);
+  }, [patientId, user?.name, user?.city, user?.preferred_language]);
 
   useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+    void load();
+    return () => {
+      seq.current++;
+    };
+  }, [load]);
 
-  const toggleCareNeed = (id: string) => {
-    setCareNeeds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
-  };
+  const change = <K extends keyof ProfileForm>(key: K, value: ProfileForm[K]) =>
+    setForm((prev) => ({ ...prev, [key]: value }));
 
-  const toggleSafetyConcern = (id: string) => {
-    if (id === 'none') {
-      setSafetyConcerns(['none']);
+  const toggle = (key: 'careNeeds' | 'safetyConcerns', id: string) =>
+    setForm((prev) => {
+      const a = prev[key];
+      const next = a.includes(id) ? a.filter((x) => x !== id) : [...a, id];
+      return {
+        ...prev,
+        [key]:
+          key === 'safetyConcerns' && !a.includes(id)
+            ? id === 'none'
+              ? ['none']
+              : next.filter((x) => x !== 'none')
+            : next,
+      };
+    });
+
+  const save = async () => {
+    if (!saved || !editing || savingRef.current) return;
+    if (!form.name.trim()) {
+      setError('Enter your full name.');
       return;
     }
-    const filtered = safetyConcerns.filter((c) => c !== 'none');
-    setSafetyConcerns(
-      filtered.includes(id) ? filtered.filter((c) => c !== id) : [...filtered, id]
-    );
-  };
-
-  const handleSave = async () => {
-    if (!name.trim()) {
-      Alert.alert('Required Field', 'Please enter your full name.');
+    const cleanDob = form.dob.trim();
+    if (
+      cleanDob &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDob) ||
+        !Number.isFinite(Date.parse(cleanDob)) ||
+        new Date(cleanDob).toISOString().slice(0, 10) !== cleanDob ||
+        new Date(cleanDob) > new Date())
+    ) {
+      setError('Enter a valid date of birth in YYYY-MM-DD format.');
       return;
     }
+    const cleanEmergPhone = form.emergPhone.trim();
+    if (cleanEmergPhone) {
+      const digits = cleanEmergPhone.replace(/\D/g, '');
+      if (digits.length < 7 || digits.length > 15) {
+        setError('Enter a valid emergency contact phone number (7–15 digits) or leave it blank.');
+        return;
+      }
+    }
 
+    savingRef.current = true;
     setSaving(true);
+    setError(null);
     try {
       await updatePatientProfile({
-        name: name.trim(),
-        date_of_birth: dob.trim() || undefined,
-        gender: gender || undefined,
-        preferred_language: resolveLanguageCode(language),
-        city: city.trim() || undefined,
-        living_arrangement: living || undefined,
-        care_needs: careNeeds,
-        safety_concerns: safetyConcerns,
-        emergency_contact_name: emergName.trim() || undefined,
-        emergency_contact_phone: emergPhone.trim() || undefined,
-        emergency_contact_relation: emergRel.trim() || undefined,
+        name: form.name.trim(),
+        date_of_birth: cleanDob || null,
+        gender: form.gender || null,
+        preferred_language: resolveLanguageCode(form.language),
+        city: form.city.trim() || null,
+        living_arrangement: form.living || null,
+        care_needs: form.careNeeds,
+        safety_concerns: form.safetyConcerns,
+        emergency_contact_name: form.emergName.trim() || null,
+        emergency_contact_phone: cleanEmergPhone || null,
+        emergency_contact_relation: form.emergRel.trim() || null,
       });
-
+      setSaved({
+        ...form,
+        name: form.name.trim(),
+        dob: cleanDob,
+        city: form.city.trim(),
+        emergName: form.emergName.trim(),
+        emergPhone: cleanEmergPhone,
+        emergRel: form.emergRel.trim(),
+      });
+      setEditing(false);
       await refreshUser();
-      setIsEditing(false);
       Alert.alert('Saved', 'Your personal details have been updated.');
-    } catch (err: any) {
-      console.error('[PatientPersonalDetailsScreen] Save error:', err);
-      Alert.alert('Save Error', err?.response?.data?.error?.message || 'Could not update details.');
+    } catch (e: any) {
+      setError(e?.response?.data?.error?.message || 'Could not update your details.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
-  const livingLabel = LIVING_OPTIONS.find((o) => o.id === living)?.label || living || 'Not specified';
+  const field = (
+    key: 'name' | 'dob' | 'city' | 'emergName' | 'emergPhone' | 'emergRel',
+    label: string,
+    placeholder?: string,
+    phone?: boolean,
+  ) => (
+    <Field
+      label={label}
+      value={form[key]}
+      onChange={(v) => change(key, v)}
+      editable={editing && !saving}
+      placeholder={placeholder}
+      phone={phone}
+    />
+  );
+
+  const choiceList = (
+    key: 'gender' | 'language' | 'living',
+    label: string,
+    options: { id: string; label: string }[],
+  ) => (
+    <View className="gap-2">
+      <SettingsText>{label}</SettingsText>
+      {editing ? (
+        options.map((o) => (
+          <SettingsChoice
+            key={o.id}
+            label={o.label}
+            selected={form[key] === o.id}
+            disabled={saving}
+            onPress={() => change(key, o.id)}
+          />
+        ))
+      ) : (
+        <SettingsText muted>
+          {options.find((o) => o.id === form[key])?.label || form[key] || 'Not provided'}
+        </SettingsText>
+      )}
+    </View>
+  );
+
+  const multi = (
+    key: 'careNeeds' | 'safetyConcerns',
+    options: { id: string; label: string }[],
+  ) =>
+    editing ? (
+      <View className="gap-2">
+        {options.map((o) => (
+          <SettingsChoice
+            key={o.id}
+            label={o.label}
+            selected={form[key].includes(o.id)}
+            disabled={saving}
+            multiple
+            onPress={() => toggle(key, o.id)}
+          />
+        ))}
+        {form[key]
+          .filter((id) => !options.some((o) => o.id === id))
+          .map((id) => (
+            <SettingsText key={id} muted>
+              {id}
+            </SettingsText>
+          ))}
+      </View>
+    ) : (
+      <SettingsText muted>
+        {form[key].map((id) => options.find((o) => o.id === id)?.label || id).join(', ') ||
+          'Not provided'}
+      </SettingsText>
+    );
 
   return (
-    <ScreenContainer edges={['top', 'left', 'right']} style={styles.container}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            { paddingTop: Math.max(insets.top, 8) },
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          {/* Header */}
-          <View style={styles.headerRow}>
-            <Pressable
-              onPress={() => navigation.goBack()}
-              hitSlop={12}
-              style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.6 }]}
-            >
-              <Ionicons name="chevron-back" size={26} color={isDark ? '#FFFFFF' : '#0E5A4A'} />
-            </Pressable>
-
-            <Text
-              style={[
-                styles.headerTitle,
-                { color: isDark ? '#FFFFFF' : '#111827' },
-              ]}
-            >
-              Personal Details
-            </Text>
-
-            <Pressable
+    <SettingsPage
+      title="Personal details"
+      subtitle={editing ? 'Update only what you want to change.' : 'Your profile and care information.'}
+      patientId={patientId || null}
+      onBack={() => {
+        if (!saving) navigation.goBack();
+      }}
+      footer={
+        saved && editing ? (
+          <View className="gap-2">
+            <SettingsButton label="Save changes" busy={saving} onPress={() => void save()} />
+            <SettingsButton
+              secondary
+              label="Cancel"
+              disabled={saving}
               onPress={() => {
-                if (isEditing) {
-                  handleSave();
-                } else {
-                  setIsEditing(true);
-                }
+                setForm(saved);
+                setEditing(false);
+                setError(null);
               }}
-              disabled={saving || loading}
-              style={({ pressed }) => [
-                styles.editBtn,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              {saving ? (
-                <ActivityIndicator size="small" color="#0E5A4A" />
-              ) : (
-                <Text style={styles.editBtnText}>
-                  {isEditing ? 'Save' : 'Edit'}
-                </Text>
-              )}
-            </Pressable>
+            />
           </View>
-
-          {loading ? (
-            <View style={styles.loadingWrap}>
-              <ActivityIndicator size="large" color="#0E5A4A" />
-            </View>
-          ) : (
-            <View style={styles.body}>
-              {/* Identity Section */}
-              <View style={styles.sectionCard}>
-                <Text style={styles.sectionHeader}>IDENTITY</Text>
-
-                {/* Name */}
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Full Name</Text>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.input}
-                      value={name}
-                      onChangeText={setName}
-                      placeholder="Your name"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  ) : (
-                    <Text style={styles.fieldValue}>{name || '—'}</Text>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                {/* Date of Birth */}
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Date of Birth</Text>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.input}
-                      value={dob}
-                      onChangeText={setDob}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  ) : (
-                    <Text style={styles.fieldValue}>{dob || '—'}</Text>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                {/* Gender */}
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Gender</Text>
-                  {isEditing ? (
-                    <View style={styles.chipWrap}>
-                      {GENDER_OPTIONS.map((g) => (
-                        <Pressable
-                          key={g}
-                          onPress={() => setGender(g)}
-                          style={[
-                            styles.chip,
-                            gender === g && styles.chipActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              gender === g && styles.chipTextActive,
-                            ]}
-                          >
-                            {g}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : (
-                    <Text style={styles.fieldValue}>{gender || '—'}</Text>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                {/* Preferred Language */}
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Preferred Language</Text>
-                  {isEditing ? (
-                    <View style={styles.chipWrap}>
-                      {CORE_SUPPORTED_LANGUAGES.map((l) => {
-                        const selected = resolveLanguageCode(language) === l.code;
-                        return (
-                          <Pressable
-                            key={l.code}
-                            onPress={() => setLanguage(l.code)}
-                            style={[
-                              styles.chip,
-                              selected && styles.chipActive,
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.chipText,
-                                selected && styles.chipTextActive,
-                              ]}
-                            >
-                              {l.name}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    <Text style={styles.fieldValue}>{getLanguageDisplayName(language)}</Text>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                {/* City */}
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>City / Location</Text>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.input}
-                      value={city}
-                      onChangeText={setCity}
-                      placeholder="e.g., Bengaluru"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  ) : (
-                    <Text style={styles.fieldValue}>{city || '—'}</Text>
-                  )}
-                </View>
-              </View>
-
-              {/* Living & Care Environment */}
-              <View style={styles.sectionCard}>
-                <Text style={styles.sectionHeader}>LIVING & CARE</Text>
-
-                {/* Living Arrangement */}
-                <View style={styles.fieldColumn}>
-                  <Text style={styles.fieldLabel}>Living Arrangement</Text>
-                  {isEditing ? (
-                    <View style={[styles.chipWrap, { marginTop: 8 }]}>
-                      {LIVING_OPTIONS.map((opt) => (
-                        <Pressable
-                          key={opt.id}
-                          onPress={() => setLiving(opt.id)}
-                          style={[
-                            styles.chip,
-                            living === opt.id && styles.chipActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.chipText,
-                              living === opt.id && styles.chipTextActive,
-                            ]}
-                          >
-                            {opt.label}
-                          </Text>
-                        </Pressable>
-                      ))}
-                    </View>
-                  ) : (
-                    <Text style={[styles.fieldValue, { marginTop: 4 }]}>{livingLabel}</Text>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                {/* Assistance / Care Needs */}
-                <View style={styles.fieldColumn}>
-                  <Text style={styles.fieldLabel}>Assistance Needs</Text>
-                  {isEditing ? (
-                    <View style={[styles.chipWrap, { marginTop: 8 }]}>
-                      {CARE_NEEDS_OPTIONS.map((opt) => {
-                        const selected = careNeeds.includes(opt.id);
-                        return (
-                          <Pressable
-                            key={opt.id}
-                            onPress={() => toggleCareNeed(opt.id)}
-                            style={[styles.chip, selected && styles.chipActive]}
-                          >
-                            <Text
-                              style={[
-                                styles.chipText,
-                                selected && styles.chipTextActive,
-                              ]}
-                            >
-                              {opt.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    <View style={[styles.chipWrap, { marginTop: 8 }]}>
-                      {careNeeds.length > 0 ? (
-                        careNeeds.map((id) => {
-                          const label = CARE_NEEDS_OPTIONS.find((o) => o.id === id)?.label || id;
-                          return (
-                            <View key={id} style={styles.readOnlyChip}>
-                              <Text style={styles.readOnlyChipText}>{label}</Text>
-                            </View>
-                          );
-                        })
-                      ) : (
-                        <Text style={styles.fieldValue}>None specified</Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                {/* Safety Concerns */}
-                <View style={styles.fieldColumn}>
-                  <Text style={styles.fieldLabel}>Safety & Wandering Information</Text>
-                  {isEditing ? (
-                    <View style={[styles.chipWrap, { marginTop: 8 }]}>
-                      {SAFETY_CONCERNS_OPTIONS.map((opt) => {
-                        const selected = safetyConcerns.includes(opt.id);
-                        return (
-                          <Pressable
-                            key={opt.id}
-                            onPress={() => toggleSafetyConcern(opt.id)}
-                            style={[styles.chip, selected && styles.chipActive]}
-                          >
-                            <Text
-                              style={[
-                                styles.chipText,
-                                selected && styles.chipTextActive,
-                              ]}
-                            >
-                              {opt.label}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : (
-                    <View style={[styles.chipWrap, { marginTop: 8 }]}>
-                      {safetyConcerns.length > 0 ? (
-                        safetyConcerns.map((id) => {
-                          const label = SAFETY_CONCERNS_OPTIONS.find((o) => o.id === id)?.label || id;
-                          return (
-                            <View key={id} style={styles.readOnlyChip}>
-                              <Text style={styles.readOnlyChipText}>{label}</Text>
-                            </View>
-                          );
-                        })
-                      ) : (
-                        <Text style={styles.fieldValue}>None specified</Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              {/* Emergency Contact */}
-              <View style={styles.sectionCard}>
-                <Text style={styles.sectionHeader}>PRIMARY EMERGENCY CONTACT</Text>
-
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Contact Name</Text>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.input}
-                      value={emergName}
-                      onChangeText={setEmergName}
-                      placeholder="e.g. Anita Sharma"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  ) : (
-                    <Text style={styles.fieldValue}>{emergName || '—'}</Text>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Phone Number</Text>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.input}
-                      value={emergPhone}
-                      onChangeText={setEmergPhone}
-                      placeholder="e.g. +91 9876543210"
-                      placeholderTextColor="#9CA3AF"
-                      keyboardType="phone-pad"
-                    />
-                  ) : (
-                    <Text style={styles.fieldValue}>{emergPhone || '—'}</Text>
-                  )}
-                </View>
-
-                <View style={styles.divider} />
-
-                <View style={styles.fieldRow}>
-                  <Text style={styles.fieldLabel}>Relationship</Text>
-                  {isEditing ? (
-                    <TextInput
-                      style={styles.input}
-                      value={emergRel}
-                      onChangeText={setEmergRel}
-                      placeholder="e.g. Daughter, Spouse"
-                      placeholderTextColor="#9CA3AF"
-                    />
-                  ) : (
-                    <Text style={styles.fieldValue}>{emergRel || '—'}</Text>
-                  )}
-                </View>
-              </View>
-
-              {isEditing && (
-                <View style={styles.bottomSaveWrap}>
-                  <Pressable
-                    onPress={handleSave}
-                    disabled={saving}
-                    style={({ pressed }) => [
-                      styles.primarySaveBtn,
-                      pressed && { opacity: 0.9 },
-                      saving && { opacity: 0.6 },
-                    ]}
-                  >
-                    {saving ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.primarySaveText}>Save Changes</Text>
-                    )}
-                  </Pressable>
-                </View>
-              )}
-            </View>
+        ) : undefined
+      }
+    >
+      {loading ? (
+        <SettingsCard>
+          <ActivityIndicator color={p.accent} />
+          <SettingsText muted>Loading details…</SettingsText>
+        </SettingsCard>
+      ) : !saved ? (
+        <SettingsCard>
+          <SettingsNotice error message={error || 'Details unavailable.'} />
+          <SettingsButton secondary label="Try again" onPress={() => void load()} />
+        </SettingsCard>
+      ) : (
+        <>
+          {!editing && (
+            <SettingsButton
+              label="Edit details"
+              icon="create-outline"
+              secondary
+              onPress={() => setEditing(true)}
+            />
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </ScreenContainer>
+          {error && <SettingsNotice error message={error} />}
+          <SettingsCard>
+            <SettingsHeading>About me</SettingsHeading>
+            {field('name', 'Full name')}
+            {field('dob', 'Date of birth', 'YYYY-MM-DD')}
+            {choiceList(
+              'gender',
+              'Gender',
+              GENDER_OPTIONS.map((v) => ({ id: v, label: v })),
+            )}
+            {choiceList(
+              'language',
+              'Preferred language',
+              CORE_SUPPORTED_LANGUAGES.map((v) => ({ id: v.code, label: v.name })),
+            )}
+          </SettingsCard>
+          <SettingsCard>
+            <SettingsHeading>Living situation</SettingsHeading>
+            {field('city', 'City')}
+            {choiceList('living', 'Living arrangement', LIVING_OPTIONS)}
+          </SettingsCard>
+          <SettingsCard>
+            <SettingsHeading>Care needs</SettingsHeading>
+            {multi('careNeeds', CARE_NEEDS_OPTIONS)}
+          </SettingsCard>
+          <SettingsCard>
+            <SettingsHeading>Safety concerns</SettingsHeading>
+            {multi('safetyConcerns', SAFETY_CONCERNS_OPTIONS)}
+          </SettingsCard>
+          <SettingsCard>
+            <SettingsHeading>Emergency contact</SettingsHeading>
+            <SettingsText muted>
+              Optional contact information. Leave fields blank to remove an existing contact.
+            </SettingsText>
+            {field('emergName', 'Name')}
+            {field('emergPhone', 'Phone number', undefined, true)}
+            {field('emergRel', 'Relationship')}
+          </SettingsCard>
+        </>
+      )}
+    </SettingsPage>
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FAF8F5',
-  },
-  scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 40,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    marginBottom: 8,
-  },
-  backBtn: {
-    padding: 4,
-    marginRight: 6,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    fontFamily: Platform.select({ ios: 'Georgia', default: 'serif' }),
-    flex: 1,
-  },
-  editBtn: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 18,
-    backgroundColor: '#E6F4F1',
-  },
-  editBtnText: {
-    fontFamily: F.bold,
-    fontSize: 14,
-    color: '#0E5A4A',
-  },
-  loadingWrap: {
-    paddingVertical: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  body: {
-    gap: 16,
-    marginTop: 6,
-  },
-  sectionCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#EAE6DF',
-  },
-  sectionHeader: {
-    fontFamily: F.bold,
-    fontSize: 12,
-    color: '#0E5A4A',
-    letterSpacing: 0.6,
-    marginBottom: 14,
-  },
-  fieldRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-  },
-  fieldColumn: {
-    paddingVertical: 8,
-  },
-  fieldLabel: {
-    fontFamily: F.medium,
-    fontSize: 14,
-    color: '#52605D',
-  },
-  fieldValue: {
-    fontFamily: F.semiBold,
-    fontSize: 15,
-    color: '#111827',
-  },
-  input: {
-    fontFamily: F.medium,
-    fontSize: 15,
-    color: '#111827',
-    backgroundColor: '#F7F6F2',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    minWidth: 160,
-    textAlign: 'right',
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-  },
-  divider: {
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: '#EAE6DF',
-    marginVertical: 4,
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  chip: {
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: '#F3F4F6',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  chipActive: {
-    backgroundColor: '#E6F4F1',
-    borderColor: '#0E5A4A',
-  },
-  chipText: {
-    fontFamily: F.medium,
-    fontSize: 12,
-    color: '#4B5563',
-  },
-  chipTextActive: {
-    fontFamily: F.bold,
-    color: '#0E5A4A',
-  },
-  readOnlyChip: {
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    backgroundColor: '#F7F6F2',
-    borderWidth: 1,
-    borderColor: '#EAE6DF',
-  },
-  readOnlyChipText: {
-    fontFamily: F.medium,
-    fontSize: 12,
-    color: '#374151',
-  },
-  bottomSaveWrap: {
-    marginTop: 8,
-    marginBottom: 16,
-  },
-  primarySaveBtn: {
-    backgroundColor: '#0E5A4A',
-    height: 50,
-    borderRadius: 25,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primarySaveText: {
-    fontFamily: F.bold,
-    fontSize: 16,
-    color: '#FFFFFF',
-  },
-});

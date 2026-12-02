@@ -1,195 +1,30 @@
-/**
- * SureStep — src/screens/family/JoinCareCircleScreen.tsx
- * Screen for entering a 6-digit invitation code to join an existing Care Circle.
- */
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  TextInput,
-  TouchableOpacity,
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
-import { FamilyStackParams } from '../../types/navigation.types';
+import { listMyPendingJoinRequests, lookupCircleInvite, redeemCircleInvite } from '../../services/careCircleService';
+import { useAuth } from '../../context/AuthContext';
 import { useFamilyContext } from '../../context/FamilyContext';
-import { redeemCircleInvite } from '../../services/careCircleService';
-import { C } from '../../theme/colors';
-import { F } from '../../theme/fonts';
-
+import { CircleAvatar, CircleButton, CircleCard, CircleHeader, CircleState, CircleText, useCirclePalette } from '../../components/care-circle/CircleUI';
 type Props = NativeStackScreenProps<any>;
-
 export const JoinCareCircleScreen: React.FC<Props> = ({ navigation }) => {
-  const insets = useSafeAreaInsets();
-  const { reloadFamilyData } = useFamilyContext();
-  const [code, setCode] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-
-  const handleJoin = async () => {
-    const trimmed = code.trim();
-    if (!/^[0-9]{6}$/.test(trimmed)) {
-      Alert.alert('Invalid Code', 'Please enter a valid 6-digit invitation code.');
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      const res = await redeemCircleInvite(trimmed);
-      try {
-        await reloadFamilyData();
-      } catch (_) {}
-      Alert.alert(
-        'Request Submitted',
-        res?.message || 'Your request to join the Care Circle has been submitted to the Circle Owner for approval.',
-        [{ text: 'OK', onPress: () => navigation.goBack() }]
-      );
-    } catch (err: any) {
-      const msg = err?.response?.data?.error?.message || err?.message || 'Invalid or expired invitation code.';
-      Alert.alert('Unable to Join', msg);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <KeyboardAvoidingView
-      style={[styles.container, { paddingTop: insets.top }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={() => navigation.goBack()}
-          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-        >
-          <Ionicons name="arrow-back" size={22} color={C.textPrimary} />
-        </TouchableOpacity>
-        <View style={styles.headerTitleWrap}>
-          <Text style={styles.headerTitle}>Join Care Circle</Text>
-          <Text style={styles.headerSubtitle}>Enter 6-digit invite code</Text>
-        </View>
-      </View>
-
-      <View style={styles.content}>
-        <Text style={styles.label}>6-Digit Code</Text>
-        <TextInput
-          style={styles.codeInput}
-          value={code}
-          onChangeText={(val) => setCode(val.replace(/[^0-9]/g, '').slice(0, 6))}
-          placeholder="123456"
-          placeholderTextColor="#8A9592"
-          maxLength={6}
-          keyboardType="number-pad"
-          autoCorrect={false}
-          autoFocus
-        />
-
-        <Text style={styles.hint}>
-          Ask the Care Circle Owner for their 6-digit invitation code. Codes are valid for 72 hours.
-        </Text>
-
-        <TouchableOpacity
-          style={[styles.joinBtn, (submitting || code.trim().length !== 6) && { opacity: 0.6 }]}
-          onPress={handleJoin}
-          disabled={submitting || code.trim().length !== 6}
-        >
-          {submitting ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Text style={styles.joinBtnText}>Submit Join Request</Text>
-          )}
-        </TouchableOpacity>
-      </View>
-    </KeyboardAvoidingView>
-  );
+  const p = useCirclePalette(); const insets = useSafeAreaInsets(); const { user, refreshUser } = useAuth(); const { reloadFamilyData } = useFamilyContext();
+  const [code, setCode] = useState(''); const [preview, setPreview] = useState<Awaited<ReturnType<typeof lookupCircleInvite>> | null>(null); const [pendingCircleName, setPendingCircleName] = useState<string | null>(null); const [loadingPending, setLoadingPending] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(''); const [submitted, setSubmitted] = useState(false); const lock = useRef(false);
+  const valid = /^\d{6}$/.test(code); const allowed = user?.role === 'FAMILY' || user?.role === 'CAREGIVER';
+  useFocusEffect(useCallback(() => {
+    let alive = true;
+    if (!allowed) { setLoadingPending(false); return () => { alive = false; }; }
+    setLoadingPending(true);
+    void listMyPendingJoinRequests().then(list => {
+      if (!alive) return;
+      const first = list.find(r => r.status === 'PENDING');
+      if (first) { setSubmitted(true); setPendingCircleName(first.circle_name || null); }
+      else { setSubmitted(false); setPendingCircleName(null); }
+    }).catch(() => { /* fallback to local state */ }).finally(() => { if (alive) setLoadingPending(false); });
+    return () => { alive = false; };
+  }, [allowed]));
+  const check = async () => { if (!valid || !allowed || lock.current) return; lock.current = true; setBusy(true); setError(''); setPreview(null); try { const result = await lookupCircleInvite(code); if (!result.circleId || !result.circleName || !Number.isFinite(Date.parse(result.expiresAt)) || Date.parse(result.expiresAt) <= Date.now()) throw new Error('Invitation is unavailable or expired.'); setPreview(result); } catch (e: any) { setError(e?.response?.data?.error?.message || e?.message || 'Could not verify invitation.'); } finally { lock.current = false; setBusy(false); } };
+  const join = async () => { if (!preview || !allowed || lock.current || submitted) return; if (Date.parse(preview.expiresAt) <= Date.now()) { setPreview(null); setError('Invitation expired. Ask for a new code.'); return; } lock.current = true; setBusy(true); setError(''); try { await redeemCircleInvite(code); setPendingCircleName(preview.circleName); setSubmitted(true); await refreshUser().catch(() => { }); if (user?.role === 'FAMILY') await reloadFamilyData().catch(() => { }); } catch (e: any) { setError(e?.response?.data?.error?.message || e?.message || 'Could not submit request.'); } finally { lock.current = false; setBusy(false); } };
+  return <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ backgroundColor: p.bg }}><CircleHeader title="Join Care Circle" onBack={() => navigation.goBack()} /><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 24 }}>{loadingPending ? <CircleState loading message="Checking pending invitations…" /> : <CircleCard><CircleAvatar icon={submitted ? 'checkmark-circle-outline' : 'people-outline'} /><CircleText kind="section">{submitted ? 'Request submitted' : 'Connect with a Care Circle'}</CircleText>{submitted ? <><CircleText>{pendingCircleName ? `Your request to join ${pendingCircleName} is awaiting approval. Patient access is not granted yet.` : 'Your request is awaiting approval. Patient access is not granted yet.'}</CircleText><CircleButton label="Done" onPress={() => navigation.goBack()} /></> : !allowed ? <CircleText>Use your patient Care Circle screen to choose your independence settings.</CircleText> : <><CircleText>Enter the six-digit invitation code from the circle organizer.</CircleText><CircleText kind="label">Invitation code</CircleText><TextInput accessibilityLabel="Six-digit invitation code" value={code} editable={!busy} onChangeText={v => { setCode(v.replace(/[^0-9]/g, '').slice(0, 6)); setPreview(null); setError(''); }} keyboardType="number-pad" autoCorrect={false} maxLength={6} placeholder="000000" placeholderTextColor={p.muted} className="font-inter-semibold text-[28px] rounded-[14px] border text-center py-[14px]" style={{ color: p.text, borderColor: p.border, backgroundColor: p.bg, letterSpacing: 5 }} />{error ? <CircleText kind="danger">{error}</CircleText> : null}{!preview ? <CircleButton label="Check code" disabled={!valid} busy={busy} onPress={() => void check()} /> : <View className="gap-[12px] rounded-[14px] p-[14px]" style={{ backgroundColor: p.soft }}><CircleText kind="accent">Invitation found</CircleText><CircleText kind="section">{preview.circleName}</CircleText>{preview.ownerName ? <CircleText>Organizer: {preview.ownerName}</CircleText> : null}<CircleText>Joining requires approval. Confirm that you recognize this circle.</CircleText><CircleButton label="Request to join" busy={busy} onPress={() => Alert.alert('Request to join?', `Send your request to ${preview.circleName}?`, [{ text: 'Cancel', style: 'cancel' }, { text: 'Send request', onPress: () => void join() }])} /></View>}</>}</CircleCard>}</ScrollView></KeyboardAvoidingView>;
 };
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#FAF8F5',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E0D8',
-    backgroundColor: '#FAF8F5',
-  },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-  },
-  headerTitleWrap: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  headerTitle: {
-    fontFamily: F.bold,
-    fontSize: 18,
-    color: '#161E1C',
-  },
-  headerSubtitle: {
-    fontFamily: F.regular,
-    fontSize: 13,
-    color: '#52605D',
-    marginTop: 2,
-  },
-  content: {
-    padding: 20,
-  },
-  label: {
-    fontFamily: F.semiBold,
-    fontSize: 14,
-    color: '#161E1C',
-    marginBottom: 8,
-  },
-  codeInput: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E0D8',
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontFamily: F.bold,
-    fontSize: 24,
-    color: '#0E7A67',
-    textAlign: 'center',
-    letterSpacing: 4,
-    marginBottom: 12,
-  },
-  hint: {
-    fontFamily: F.regular,
-    fontSize: 13,
-    color: '#52605D',
-    lineHeight: 18,
-    marginBottom: 28,
-  },
-  joinBtn: {
-    backgroundColor: '#0E7A67',
-    borderRadius: 12,
-    paddingVertical: 15,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  joinBtnText: {
-    fontFamily: F.bold,
-    fontSize: 16,
-    color: '#FFFFFF',
-  },
-});

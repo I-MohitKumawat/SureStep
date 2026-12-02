@@ -54,11 +54,15 @@ export const CareDiscoveryScreen: React.FC = () => {
   const route = useRoute<ScreenRouteProp>();
   const { user } = useAuth();
 
-  const { patient: familyPatient, isLoading: isFamilyLoading } = useFamilyContext();
+  const { patients, patient: familyPatient, isLoading: isFamilyLoading } = useFamilyContext();
 
   const isFamilyUser = user?.role === 'FAMILY';
-  const effectivePatientId = route.params?.targetPatientId || (isFamilyUser ? familyPatient?.id : (user?.role === 'PATIENT' ? user?.id : undefined));
-  const effectivePatientName = route.params?.targetPatientName || (isFamilyUser ? familyPatient?.name : (user?.role === 'PATIENT' ? (user?.name || 'yourself') : undefined));
+  const routePatientId = route.params?.targetPatientId;
+  const effectivePatientId = routePatientId || (isFamilyUser ? familyPatient?.id : (user?.role === 'PATIENT' ? user?.id : undefined));
+  const authorizedFamilyPatient = routePatientId ? patients.find((p) => p.id === routePatientId) : familyPatient;
+  const effectivePatientName = isFamilyUser
+    ? authorizedFamilyPatient?.name
+    : (user?.role === 'PATIENT' ? (user?.name || 'yourself') : route.params?.targetPatientName);
 
   // Search & Filter State
   const [query, setQuery] = useState('');

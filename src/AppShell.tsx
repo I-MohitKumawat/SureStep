@@ -49,6 +49,8 @@ const AppShellInner: React.FC = () => {
         title={banner.title}
         body={banner.body}
         type={banner.type}
+        contentAccessAllowed={banner.contentAccessAllowed}
+        onPress={banner.onPress}
         onDismiss={dismissBanner}
       />
     </>

@@ -5,6 +5,11 @@
  * NO screen or component imports axios directly — all calls go through this client.
  */
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+import {
+  classifyRoutineImageUri,
+  isTrustedApiRequestTarget,
+  parseApiBaseUrl,
+} from '../utils/routineMediaUri';
 
 // Token resolver — set by AuthContext after Firebase signs in
 let _getFirebaseToken: (() => Promise<string | null>) | null = null;
@@ -30,23 +35,11 @@ export const getFirebaseToken = async (): Promise<string | null> => {
 export const API_BASE_URL =
   (process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000/api/v1').replace(/\/+$/, '');
 
+export const API_ORIGIN = parseApiBaseUrl(API_BASE_URL).origin;
+
 export function resolveApiResourceUrl(pathOrUrl: string): string {
-  const trimmed = pathOrUrl.trim();
-  if (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('file://') ||
-    trimmed.startsWith('content://') ||
-    trimmed.startsWith('ph://')
-  ) {
-    return trimmed;
-  }
-  const normalizedPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-  if (normalizedPath.startsWith('/api/v1/')) {
-    const origin = API_BASE_URL.replace(/\/api\/v1$/, '');
-    return `${origin}${normalizedPath}`;
-  }
-  return `${API_BASE_URL}${normalizedPath}`;
+  const classified = classifyRoutineImageUri(pathOrUrl, API_BASE_URL);
+  return classified.resolvedUrl;
 }
 
 // ─── Axios instance ────────────────────────────────────────────────────────────
@@ -58,6 +51,14 @@ const apiClient: AxiosInstance = axios.create({
 
 // ─── Request interceptor: attach Firebase ID token ─────────────────────────────
 apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
+  const trustedTarget = isTrustedApiRequestTarget(config.url, config.baseURL, API_BASE_URL);
+  if (!trustedTarget) {
+    if (config.headers && 'Authorization' in config.headers) {
+      delete config.headers.Authorization;
+    }
+    return config;
+  }
+
   if (_getFirebaseToken && config.headers) {
     try {
       const token = await _getFirebaseToken();

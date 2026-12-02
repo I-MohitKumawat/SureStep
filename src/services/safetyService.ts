@@ -23,6 +23,7 @@ export interface SafetyAlert {
   alert_type: 'SOS_MANUAL' | 'ZONE_BREACH';
   severity: 'CRITICAL' | 'WARNING' | 'INFO';
   status: 'TRIGGERED' | 'ACTIVE' | 'VIEWED' | 'RESOLVED';
+  location_access_allowed?: boolean;
   lat?: number | null;
   lng?: number | null;
   zone_name?: string | null;
@@ -47,6 +48,7 @@ export interface PatientTelemetry {
   patient_id: string;
   latitude: number | null;
   longitude: number | null;
+  sharing_enabled?: boolean;
   accuracy_meters?: number | null;
   accuracy_m?: number | null;
   battery_pct?: number | null;
@@ -87,8 +89,9 @@ function normalizeAlert(row: any): SafetyAlert {
     alert_type: row.alert_type,
     severity: row.alert_type === 'SOS_MANUAL' ? 'CRITICAL' : 'WARNING',
     status: row.status,
-    lat: row.trigger_lat ?? row.lat ?? null,
-    lng: row.trigger_lng ?? row.lng ?? null,
+    location_access_allowed: row.location_access_allowed === true,
+    lat: row.location_access_allowed === true ? (row.trigger_lat ?? row.lat ?? null) : null,
+    lng: row.location_access_allowed === true ? (row.trigger_lng ?? row.lng ?? null) : null,
     zone_id: row.safe_zone_id ?? row.zone_id ?? null,
     zone_name: row.zone_name ?? null,
     distance_from_zone_m: row.distance_from_zone_m ?? null,
@@ -108,8 +111,11 @@ export async function listCircleSafetyAlerts(
   const res = await apiClient.get(`/care-circles/${circleId}/alerts`, {
     params: status ? { status } : undefined,
   });
-  const rows = res.data?.data?.alerts ?? res.data?.data ?? res.data?.alerts ?? [];
-  return Array.isArray(rows) ? rows.map(normalizeAlert) : [];
+  const rows = res.data?.data?.alerts ?? res.data?.data ?? res.data?.alerts;
+  if (!Array.isArray(rows)) {
+    throw new Error('Invalid safety alerts response');
+  }
+  return rows.map(normalizeAlert);
 }
 
 /** Aggregate canonical alerts across the caller's active Circles. */
@@ -156,5 +162,28 @@ export async function resolveAlert(
 
 export async function fetchPatientTelemetry(patientId: string): Promise<PatientTelemetry | null> {
   const res = await apiClient.get(`/location/patient/${patientId}/current`);
-  return res.data?.data?.location ?? res.data?.location ?? res.data?.data ?? null;
+  const payload = res.data?.data ?? res.data;
+  const sharingEnabled =
+    payload?.sharing_enabled !== undefined
+      ? Boolean(payload.sharing_enabled)
+      : payload?.location?.sharing_enabled !== undefined
+        ? Boolean(payload.location.sharing_enabled)
+        : undefined;
+
+  if (sharingEnabled === false) {
+    return {
+      patient_id: patientId,
+      latitude: null,
+      longitude: null,
+      sharing_enabled: false,
+      freshness_tier: 'UNAVAILABLE',
+    };
+  }
+
+  const loc = payload?.location ?? (payload?.patient_id || payload?.latitude != null ? payload : null);
+  if (!loc) return null;
+  return {
+    ...loc,
+    ...(sharingEnabled !== undefined ? { sharing_enabled: sharingEnabled } : {}),
+  };
 }

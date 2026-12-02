@@ -1,0 +1,25 @@
+import React,{useCallback} from 'react';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useAuth} from '../../context/AuthContext';
+import {useFamilyContext} from '../../context/FamilyContext';
+import {getPatientProfile} from '../../services/userService';
+import type {FamilyStackParams} from '../../types/navigation.types';
+import {getLanguageDisplayName} from '../../constants/languages';
+import {FamilyPage,FamilyCard,FT,FamilyAvatar,FamilyRow,FamilySection,FamilyLoading,FamilyNotice,useFamilyPalette,useFamilyRead,useFamilyFocusRefresh} from '../../components/family/FamilyUI';
+
+type Props=NativeStackScreenProps<FamilyStackParams,'PatientProfileScreen'>;
+type CareProfile={name?:string;photo_url?:string;date_of_birth?:string;gender?:string;preferred_language?:string;city?:string;living_arrangement?:string;care_needs?:string[];communication_preferences?:string[];diagnosis?:string;severity_level?:string;other_conditions?:string[];takes_medication?:boolean|null;medications?:{id?:string;name?:string;dosage?:string;times_of_day?:string[];instructions?:string}[];safety_concerns?:string[];emergency_contact_name?:string;emergency_contact_phone?:string;emergency_contact_relation?:string;};
+function readable(v?:string|null){return v?.trim()?v.replace(/_/g,' ').toLowerCase().replace(/^./,c=>c.toUpperCase()):'Not provided';}
+export const FamilyPatientProfileScreen:React.FC<Props>=({route,navigation})=>{
+ const {patientId}=route.params;const {user}=useAuth();const {patients,activeCircle,isLoading,refresh}=useFamilyContext();const pt=patients.find(p=>p.id===patientId);const p=useFamilyPalette();useFamilyFocusRefresh(refresh);
+ const read=useCallback(async():Promise<CareProfile>=>{const res=await getPatientProfile(patientId);const data=res.data?.data?.profile??res.data?.profile??res.data?.data;if(!data||typeof data!=='object'||Array.isArray(data))throw new Error('Invalid profile');return data;},[patientId]);
+ const profile=useFamilyRead(user?.id&&activeCircle&&pt?`${user.id}:${activeCircle.id}:${patientId}`:null,read);const d=profile.data;const reload=()=>{void refresh().catch(()=>{});profile.retry();};
+ return <FamilyPage title="Care profile" subtitle={pt?.name} standalone back={()=>navigation.goBack()} onRefresh={reload} refreshing={profile.loading}>
+ {isLoading?<FamilyLoading/>:!pt?<FamilyNotice title="Patient not currently available" retry={reload}/>:profile.loading?<FamilyLoading/>:profile.error||!d?<FamilyNotice title="Could not load care profile" error retry={reload}/>:<>
+ <FamilyCard style={{backgroundColor:p.soft}}><FamilyRow leading={<FamilyAvatar name={d.name||pt.name} uri={d.photo_url||pt.photo_url} size={64}/>} title={d.name||pt.name} subtitle={pt.relationship_label}/><FT size={12} color={p.muted}>Patient-provided information · Read only</FT></FamilyCard>
+ <FamilySection title="Personal details"/><FamilyCard>{[{label:'Date of birth',value:d.date_of_birth?.slice(0,10)},{label:'Gender',value:readable(d.gender)},{label:'Language',value:d.preferred_language?getLanguageDisplayName(d.preferred_language):undefined},{label:'City',value:d.city},{label:'Living arrangement',value:readable(d.living_arrangement)}].map(r=><FamilyRow key={r.label} title={r.label} subtitle={r.value||'Not provided'}/>)}</FamilyCard>
+ <FamilySection title="Care & support"/><FamilyCard><FT kind="medium">Care needs</FT><FT color={p.muted}>{Array.isArray(d.care_needs)&&d.care_needs.length?d.care_needs.map(readable).join(' · '):'Not provided'}</FT><FT kind="medium">Safety concerns</FT><FT color={p.muted}>{Array.isArray(d.safety_concerns)&&d.safety_concerns.length?d.safety_concerns.map(readable).join(' · '):'Not provided'}</FT></FamilyCard>
+ <FamilySection title="Health & medication"/><FamilyCard><FamilyRow title="Recorded diagnosis" subtitle={readable(d.diagnosis)}/><FamilyRow title="Recorded stage" subtitle={readable(d.severity_level)}/><FamilyRow title="Other conditions" subtitle={Array.isArray(d.other_conditions)&&d.other_conditions.length?d.other_conditions.map(readable).join(' · '):'Not provided'}/><FamilyRow title="Medication" subtitle={d.takes_medication===true?'Reported medication use':d.takes_medication===false?'No medication reported':'Not provided'}/>{Array.isArray(d.medications)?d.medications.map((m,i)=><FamilyRow key={m.id||String(i)} title={m.name||'Medication'} subtitle={[m.dosage,Array.isArray(m.times_of_day)?m.times_of_day.join(', '):undefined,m.instructions].filter(Boolean).join(' · ')}/>):null}<FT size={12} color={p.muted}>Information from the care profile; not a clinical assessment or prescribing instruction.</FT></FamilyCard><FamilySection title="Emergency contact"/><FamilyCard>{d.emergency_contact_name||d.emergency_contact_phone?<FamilyRow icon="call-outline" title={d.emergency_contact_name||'Emergency contact'} subtitle={[d.emergency_contact_relation,d.emergency_contact_phone].filter(Boolean).join(' · ')}/>:<FT color={p.muted}>No emergency contact provided.</FT>}</FamilyCard>
+ </>}
+ </FamilyPage>;
+};

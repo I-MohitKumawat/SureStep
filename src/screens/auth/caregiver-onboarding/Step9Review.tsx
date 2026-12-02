@@ -698,9 +698,11 @@ export const Step9Review: React.FC<
             <DetailRow
               label="Formal dementia training"
               value={
-                data.hasDementiaTraining
-                  ? 'Yes, self-reported'
-                  : 'No'
+                data.hasDementiaTraining === null
+                  ? 'Not specified'
+                  : data.hasDementiaTraining
+                    ? 'Yes, self-reported'
+                    : 'No'
               }
             />
 

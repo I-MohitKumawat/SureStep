@@ -1,336 +1,62 @@
-/**
- * SureStep — src/screens/shared/NotificationHistoryScreen.tsx
- *
- * Notification center for all roles.
- * Enhanced from the original stub with:
- *   - Date grouping (Today / Yesterday / Earlier)
- *   - Type-based icons and accent colors
- *   - Unread badge count reset on screen open
- *   - Notification settings shortcut in header
- *   - Real-time WebSocket new notification insertion
- *   - Mark single + mark all read
- *   - Deep-link navigation from payload
- */
-import React, { useState, useEffect, useCallback } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  FlatList,
-  SectionList,
-  Pressable,
-  ActivityIndicator,
-  RefreshControl,
-  Alert,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import { ScreenContainer }   from '../../components/shared/ScreenContainer';
-import { fetchNotificationHistory, markNotificationRead, markAllNotificationsRead, type NotificationLog } from '../../services/notificationService';
-import { getSocket }         from '../../services/socketClient';
-import { useNotifications }  from '../../context/NotificationContext';
-import { C, SOS_RED }        from '../../theme/colors';
-import { F }                 from '../../theme/fonts';
+import React,{useCallback,useRef,useState} from 'react';
+import {Alert,Pressable,RefreshControl,SectionList,View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
+import {useFocusEffect,useNavigation} from '@react-navigation/native';
+import {Ionicons} from '@expo/vector-icons';
+import {useAuth} from '../../context/AuthContext';
+import {useNotifications} from '../../context/NotificationContext';
+import {getSocket} from '../../services/socketClient';
+import {fetchNotificationHistoryPage,markAllNotificationsRead,markNotificationRead,type NotificationLog} from '../../services/notificationService';
+import {UHeader,UIconButton,UCard,UT,UChoices,UButton,UNotice,ULoading,UIcon,useUpdatesPalette,updateDate,type UpdatesIcon} from '../../components/notifications/UpdatesUI';
 
-// ─── Type icon + color ────────────────────────────────────────────────────────
-
-function getTypeStyle(notifType: string | null): { icon: keyof typeof Ionicons.glyphMap; color: string } {
-  const t = (notifType ?? '').toUpperCase();
-  if (t.includes('SOS'))                                     return { icon: 'alert-circle',      color: SOS_RED };
-  if (t.includes('GEOFENCE') || t.includes('ZONE') || t.includes('BREACH'))
-                                                             return { icon: 'map',               color: '#7C3AED' };
-  if (t.includes('ROUTINE') || t.includes('TASK') || t.includes('MISSED'))
-                                                             return { icon: 'checkmark-circle',  color: '#F59E0B' };
-  if (t.includes('REMINDER'))                                return { icon: 'alarm',             color: '#0E7A67' };
-  if (t.includes('RELATIONSHIP') || t.includes('ACCEPTED') || t.includes('JOINED'))
-                                                             return { icon: 'people',            color: '#0E7A67' };
-  if (t.includes('ALERT'))                                   return { icon: 'warning',           color: '#DC2626' };
-  if (t.includes('TEST'))                                    return { icon: 'flask',             color: '#6B7280' };
-  return                                                            { icon: 'notifications',     color: C.primary };
+type Filter='ALL'|'UNREAD';
+function sectionsFor(rows:NotificationLog[]){
+  const now=new Date();const yesterday=new Date(now);yesterday.setDate(now.getDate()-1);
+  const groups=[{title:'Today',data:[] as NotificationLog[]},{title:'Yesterday',data:[] as NotificationLog[]},{title:'Earlier',data:[] as NotificationLog[]}];
+  [...rows].sort((a,b)=>new Date(b.created_at).getTime()-new Date(a.created_at).getTime()).forEach(n=>{const d=new Date(n.created_at).toDateString();groups[d===now.toDateString()?0:d===yesterday.toDateString()?1:2].data.push(n);});return groups.filter(g=>g.data.length);
 }
-
-// ─── Date grouping ────────────────────────────────────────────────────────────
-
-function groupByDate(notifications: NotificationLog[]): Array<{ title: string; data: NotificationLog[] }> {
-  const today     = new Date().toDateString();
-  const yesterday = new Date(Date.now() - 86400000).toDateString();
-
-  const todayItems:     NotificationLog[] = [];
-  const yesterdayItems: NotificationLog[] = [];
-  const earlierItems:   NotificationLog[] = [];
-
-  for (const n of notifications) {
-    const d = new Date(n.created_at).toDateString();
-    if (d === today)     todayItems.push(n);
-    else if (d === yesterday) yesterdayItems.push(n);
-    else                 earlierItems.push(n);
-  }
-
-  const sections: Array<{ title: string; data: NotificationLog[] }> = [];
-  if (todayItems.length)     sections.push({ title: 'Today',     data: todayItems });
-  if (yesterdayItems.length) sections.push({ title: 'Yesterday', data: yesterdayItems });
-  if (earlierItems.length)   sections.push({ title: 'Earlier',   data: earlierItems });
-  return sections;
+function typeInfo(type:string|null):{icon:UpdatesIcon;label:string;urgent:boolean}{
+  const t=(type??'').toUpperCase();
+  if(t.includes('SOS')||t.includes('ZONE')||t.includes('BREACH')||t.includes('GEOFENCE'))return {icon:'alert-circle-outline',label:'Safety update',urgent:true};
+  if(t.includes('MEMORY'))return {icon:'images-outline',label:'Memory update',urgent:false};
+  if(t.includes('REQUEST')||t.includes('RELATIONSHIP')||t.includes('JOIN')||t.includes('CIRCLE'))return {icon:'people-outline',label:'Care connection',urgent:false};
+  if(t.includes('ROUTINE')||t.includes('TASK'))return {icon:'calendar-outline',label:'Routine update',urgent:false};
+  return {icon:'notifications-outline',label:'Notification',urgent:false};
 }
-
-// ─── Time formatting ──────────────────────────────────────────────────────────
-
-function timeAgo(dateStr: string): string {
-  const seconds = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
-  if (seconds < 0)   return 'Just now';
-  if (seconds < 60)  return `${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60)  return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24)    return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
-}
-
-// ─── Screen ───────────────────────────────────────────────────────────────────
-
-export const NotificationHistoryScreen: React.FC = () => {
-  const navigation = useNavigation<any>();
-  const { resetUnread } = useNotifications();
-
-  const [notifications, setNotifications] = useState<NotificationLog[]>([]);
-  const [loading,       setLoading]        = useState(true);
-  const [refreshing,    setRefreshing]     = useState(false);
-
-  // Reset unread badge when screen opens
-  useEffect(() => {
-    resetUnread();
-  }, [resetUnread]);
-
-  const fetchNotifications = useCallback(async (isSilent = false) => {
-    if (!isSilent) setLoading(true);
-    try {
-      const list = await fetchNotificationHistory();
-      setNotifications(list);
-    } catch (err) {
-      console.error('[NotificationHistory] Fetch failed:', err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
-
-  useEffect(() => { void fetchNotifications(); }, [fetchNotifications]);
-
-  // Real-time new notification insertion
-  useEffect(() => {
-    const socket = getSocket();
-    if (!socket) return;
-
-    const handleNew = (notif: any) => {
-      const payload = typeof notif.payload === 'string'
-        ? (() => { try { return JSON.parse(notif.payload); } catch { return {}; } })()
-        : (notif.payload ?? {});
-      const parsed: NotificationLog = { ...notif, payload };
-      setNotifications((prev) => {
-        if (prev.some((n) => n.id === parsed.id)) return prev;
-        return [parsed, ...prev];
-      });
-    };
-
-    socket.on('notification:new', handleNew);
-    return () => socket.off('notification:new', handleNew);
-  }, []);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    void fetchNotifications(true);
+// Do not treat a retained historical record as proof of current patient access.
+function canShowContent(n:NotificationLog){return n.content_access_allowed===true;}
+const isId=(x:unknown):x is string=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x);
+export const NotificationHistoryScreen:React.FC=()=>{
+  const p=useUpdatesPalette();const nav=useNavigation<any>();const {user}=useAuth();const {refreshUnreadCount}=useNotifications();const account=user?.id??null;
+  const [snapshot,setSnapshot]=useState<{account:string;rows:NotificationLog[];unreadCount:number;hasMore:boolean;nextCursor:string|null}|null>(null);
+  const [failed,setFailed]=useState<string|null>(null);const [filter,setFilter]=useState<Filter>('ALL');const [rev,setRev]=useState(0);const [refreshing,setRefreshing]=useState(false);const [loadingMore,setLoadingMore]=useState(false);const [busy,setBusy]=useState(false);
+  const refresh=useRef<(()=>Promise<void>)|null>(null);const mutation=useRef(false);const activeAccount=useRef(account);activeAccount.current=account;const focused=useRef(false);
+  useFocusEffect(useCallback(()=>{
+    focused.current=true;if(!account){setSnapshot(null);setFailed(null);setRefreshing(false);return()=>{focused.current=false;};}
+    let active=true;let seq=0;let timer:ReturnType<typeof setTimeout>|undefined;
+    const load=async()=>{const id=++seq;setFailed(null);try{const page=await fetchNotificationHistoryPage({limit:30});if(!Array.isArray(page.notifications)||page.notifications.some(n=>n.user_id!==account))throw Error('Invalid notification scope');if(active&&id===seq){setSnapshot({account,rows:page.notifications,unreadCount:page.unread_count,hasMore:page.has_more,nextCursor:page.next_cursor});void refreshUnreadCount();}}catch{if(active&&id===seq){setSnapshot(null);setFailed(account);}}finally{if(active&&id===seq)setRefreshing(false);}};
+    const schedule=()=>{seq++;setSnapshot(null);if(timer)clearTimeout(timer);timer=setTimeout(()=>void load(),150);};
+    const socket=getSocket();const events=['notification:new','notification:read','circle:member_removed','circle:terminated','relationship:change','permission:updated'];events.forEach(e=>socket?.on(e,schedule));
+    refresh.current=load;setSnapshot(null);void load();return()=>{active=false;focused.current=false;refresh.current=null;if(timer)clearTimeout(timer);events.forEach(e=>socket?.off(e,schedule));};
+  },[account,rev,refreshUnreadCount]));
+  const loaded=!!account&&snapshot?.account===account;const rows=loaded?snapshot!.rows:[];const unread=loaded?snapshot!.unreadCount:0;const hasMore=loaded&&snapshot!.hasMore;
+  const loadMore=async()=>{if(!loaded||!hasMore||loadingMore||!snapshot?.nextCursor||activeAccount.current!==account)return;setLoadingMore(true);try{const page=await fetchNotificationHistoryPage({cursor:snapshot.nextCursor,limit:30});if(activeAccount.current!==account||!focused.current)return;if(page.notifications.some(n=>n.user_id!==account))throw Error('Invalid scope');setSnapshot(prev=>{if(!prev||prev.account!==account)return prev;const seen=new Set(prev.rows.map(r=>r.id));return {account,rows:[...prev.rows,...page.notifications.filter(r=>!seen.has(r.id))],unreadCount:page.unread_count,hasMore:page.has_more,nextCursor:page.next_cursor};});}catch{Alert.alert('Could not load older notifications','Please try again.');}finally{setLoadingMore(false);}};
+  const mark=async(id?:string)=>{if(mutation.current||!account||activeAccount.current!==account||!focused.current)return false;mutation.current=true;setBusy(true);try{if(id)await markNotificationRead(id);else await markAllNotificationsRead();if(activeAccount.current===account&&focused.current){await refresh.current?.();void refreshUnreadCount();}return activeAccount.current===account&&focused.current;}catch{if(activeAccount.current===account&&focused.current)Alert.alert('Could not update notifications','Please try again.');return false;}finally{mutation.current=false;setBusy(false);}};
+  const open=async(n:NotificationLog)=>{
+    if(mutation.current)return;
+    if(!canShowContent(n)){if(!n.is_read)await mark(n.id);Alert.alert('Content unavailable','Current access to this notification has not been confirmed.');return;}
+    if(!n.is_read&&!(await mark(n.id)))return;
+    // Only a known, role-appropriate destination. Its own API must recheck authorization.
+    const data=n.payload??{};const alertId=n.alert_id??data.alert_id??data.alertId;const circleId=data.circle_id??data.circleId;const patientId=data.patient_id??data.patientId;
+    if(user?.role==='FAMILY'&&typeInfo(n.notification_type).urgent&&isId(alertId)&&isId(circleId)&&isId(patientId)){nav.navigate('AlertDetailScreen',{alertId,circleId,patientId});}
+    else if(user?.role==='CAREGIVER'&&typeInfo(n.notification_type).urgent){nav.navigate('CaregiverAlertFeedScreen');}
   };
-
-  const handleMarkAllRead = async () => {
-    try {
-      await markAllNotificationsRead();
-      setNotifications((prev) =>
-        prev.map((n) => ({ ...n, is_read: true, read_at: new Date().toISOString() }))
-      );
-    } catch {
-      Alert.alert('Error', 'Failed to mark notifications as read.');
-    }
-  };
-
-  const handlePress = async (item: NotificationLog) => {
-    if (!item.is_read) {
-      try {
-        await markNotificationRead(item.id);
-        setNotifications((prev) =>
-          prev.map((n) => n.id === item.id ? { ...n, is_read: true } : n)
-        );
-      } catch { /* non-fatal */ }
-    }
-
-    const payload = item.payload as Record<string, any>;
-    if (payload?.route) {
-      try { navigation.navigate(payload.route, payload.params ?? {}); }
-      catch { /* fallback: stay on history */ }
-    }
-  };
-
-  const hasUnread = notifications.some((n) => !n.is_read);
-  const sections  = groupByDate(notifications);
-
-  // ─── Render item ────────────────────────────────────────────────────────
-
-  const renderItem = ({ item }: { item: NotificationLog }) => {
-    const { icon, color } = getTypeStyle(item.notification_type);
-    return (
-      <Pressable
-        style={({ pressed }) => [
-          styles.card,
-          !item.is_read && styles.cardUnread,
-          pressed && { opacity: 0.93 },
-        ]}
-        onPress={() => handlePress(item)}
-      >
-        <View style={[styles.iconBubble, { backgroundColor: color + '18' }]}>
-          <Ionicons name={icon} size={20} color={color} />
-        </View>
-        <View style={styles.cardBody}>
-          <View style={styles.cardHeader}>
-            <View style={styles.titleRow}>
-              {!item.is_read && <View style={[styles.dot, { backgroundColor: color }]} />}
-              <Text style={[styles.cardTitle, !item.is_read && styles.cardTitleUnread]} numberOfLines={1}>
-                {item.title}
-              </Text>
-            </View>
-            <Text style={styles.timeText}>{timeAgo(item.created_at)}</Text>
-          </View>
-          <Text style={styles.cardBody2} numberOfLines={2}>{item.body}</Text>
-        </View>
-      </Pressable>
-    );
-  };
-
-  const renderSectionHeader = ({ section: { title } }: { section: { title: string } }) => (
-    <View style={styles.sectionHeader}>
-      <Text style={styles.sectionHeaderText}>{title}</Text>
-    </View>
-  );
-
-  return (
-    <ScreenContainer edges={['top', 'bottom']} style={styles.screen}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Pressable onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color={C.textPrimary} />
-        </Pressable>
-        <Text style={styles.headerTitle}>Notifications</Text>
-        <View style={styles.headerActions}>
-          {hasUnread && (
-            <Pressable onPress={handleMarkAllRead} style={styles.markReadBtn}>
-              <Text style={styles.markReadText}>All read</Text>
-            </Pressable>
-          )}
-          <Pressable
-            onPress={() => navigation.navigate('NotificationSettingsScreen')}
-            style={styles.settingsBtn}
-            hitSlop={8}
-          >
-            <Ionicons name="settings-outline" size={22} color={C.textSecondary} />
-          </Pressable>
-        </View>
-      </View>
-
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={C.primary} />
-        </View>
-      ) : (
-        <SectionList
-          sections={sections}
-          keyExtractor={(item) => item.id}
-          renderItem={renderItem}
-          renderSectionHeader={renderSectionHeader}
-          contentContainerStyle={styles.listContent}
-          stickySectionHeadersEnabled={false}
-          refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={handleRefresh}
-              colors={[C.primary]}
-              tintColor={C.primary}
-            />
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="notifications-off-outline" size={48} color="#9CA3AF" />
-              <Text style={styles.emptyTitle}>All caught up!</Text>
-              <Text style={styles.emptySubtitle}>No notifications yet.</Text>
-            </View>
-          }
-          ListFooterComponent={
-            notifications.length > 0 ? (
-              <Pressable
-                onPress={() => navigation.navigate('NotificationTestScreen')}
-                style={styles.testLink}
-              >
-                <Ionicons name="flask-outline" size={14} color={C.textMuted} />
-                <Text style={styles.testLinkText}>Open Notification Testing Panel</Text>
-              </Pressable>
-            ) : null
-          }
-        />
-      )}
-    </ScreenContainer>
-  );
+  const markAll=()=>Alert.alert('Mark notifications as read?','This will not close any safety incidents.',[{text:'Cancel',style:'cancel'},{text:'Mark all read',onPress:()=>void mark()}]);
+  return <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}><UHeader title="Notifications" back={()=>nav.goBack()} right={<UIconButton icon="settings-outline" label="Notification settings" onPress={()=>nav.navigate('NotificationSettingsScreen')}/>}/>
+    <SectionList sections={sectionsFor(rows.filter(n=>filter==='ALL'||!n.is_read))} keyExtractor={n=>n.id} stickySectionHeadersEnabled={false} contentContainerStyle={{paddingHorizontal:20,paddingBottom:28,gap:10,width:'100%',maxWidth:760,alignSelf:'center'}} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>{if(refresh.current){setRefreshing(true);void refresh.current();}}} tintColor={p.accent} colors={[p.primary]}/>} ListHeaderComponent={<View style={{gap:12,marginBottom:8}}><UT color={p.muted}>{loaded?`${unread} unread across account`:'Updates for your account'}</UT><UChoices<Filter> value={filter} onChange={setFilter} options={[{value:'ALL',label:'All'},{value:'UNREAD',label:'Unread'}]}/>{unread>0?<UButton label="Mark all as read" onPress={markAll} secondary busy={busy}/>:null}</View>}
+    ListEmptyComponent={!account?<UNotice title="Sign in to see notifications"/>:failed===account?<UNotice title="Notifications unavailable" message="Please try again." retry={()=>setRev(v=>v+1)} error/>:!loaded?<ULoading/>:<UNotice title={filter==='UNREAD'?'No unread notifications in this list':'No notifications yet'} message="New updates will appear here." icon="notifications-off-outline"/>}
+    renderSectionHeader={({section})=><UT kind="heading" size={15} style={{marginTop:8}}>{section.title}</UT>}
+    renderItem={({item:n})=>{const allowed=canShowContent(n);const t=allowed?typeInfo(n.notification_type):{icon:'lock-closed-outline' as UpdatesIcon,label:'Notification',urgent:false};return <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void open(n)} style={({pressed})=>({opacity:pressed?0.75:1})}><UCard style={{backgroundColor:n.is_read?p.surface:p.soft,borderColor:n.is_read?p.border:p.accent}}><View className="flex-row items-start" style={{gap:12}}><UIcon icon={t.icon} color={t.urgent?p.danger:p.accent} bg={t.urgent?p.dangerBg:p.surface}/><View className="flex-1" style={{minWidth:0,gap:5}}><UT size={12} color={p.muted}>{t.label}{n.is_read?'':' · Unread'}</UT><UT kind="heading" size={16}>{allowed?n.title:'Content unavailable'}</UT><UT color={p.muted}>{allowed?n.body:'Current access has not been confirmed.'}</UT><UT size={12} color={p.muted}>{updateDate(n.created_at)}</UT></View>{allowed&&!n.is_read?<Ionicons name="checkmark-circle-outline" size={20} color={p.accent}/>:null}</View></UCard></Pressable>;}}
+    ListFooterComponent={<View style={{gap:10,marginTop:8}}>{hasMore?<UButton label="Load older notifications" secondary busy={loadingMore} onPress={()=>void loadMore()}/>:null}{__DEV__?<UButton label="Notification diagnostics" secondary onPress={()=>nav.navigate('NotificationTestScreen')}/>:null}</View>}/>
+  </SafeAreaView>;
 };
-
-const styles = StyleSheet.create({
-  screen:           { flex: 1, backgroundColor: '#F9FAFB', paddingHorizontal: 0, paddingVertical: 0 },
-  header: {
-    flexDirection:  'row',
-    alignItems:     'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-    gap: 10,
-  },
-  backButton:     { padding: 4 },
-  headerTitle:    { flex: 1, fontSize: 18, fontWeight: '700', color: '#111827', fontFamily: F.bold },
-  headerActions:  { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  markReadBtn:    { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 8, backgroundColor: C.primaryLight },
-  markReadText:   { fontSize: 12, fontWeight: '600', color: C.primary, fontFamily: F.semiBold },
-  settingsBtn:    { padding: 4 },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  listContent:    { padding: 16, paddingBottom: 32, gap: 4 },
-  sectionHeader:  { paddingVertical: 8, paddingTop: 16 },
-  sectionHeaderText: { fontSize: 12, fontFamily: F.semiBold, color: C.textSecondary, letterSpacing: 0.5, textTransform: 'uppercase' },
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 8,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    gap: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
-  },
-  cardUnread:     { borderColor: C.primaryLight, backgroundColor: '#F0FDF4' },
-  iconBubble:     { width: 42, height: 42, borderRadius: 13, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  cardBody:       { flex: 1 },
-  cardHeader:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  titleRow:       { flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, marginRight: 8 },
-  dot:            { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
-  cardTitle:      { fontSize: 14, fontFamily: F.semiBold, color: '#374151', flex: 1 },
-  cardTitleUnread: { color: '#111827', fontFamily: F.bold },
-  timeText:       { fontSize: 11, color: '#9CA3AF', fontFamily: F.regular, flexShrink: 0 },
-  cardBody2:      { fontSize: 13, color: '#4B5563', fontFamily: F.regular, lineHeight: 18 },
-  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 80 },
-  emptyTitle:     { fontSize: 16, fontWeight: '700', color: '#374151', fontFamily: F.bold, marginTop: 12 },
-  emptySubtitle:  { fontSize: 13, color: '#6B7280', fontFamily: F.regular, marginTop: 4 },
-  testLink:       { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center', paddingTop: 16, paddingBottom: 8 },
-  testLinkText:   { fontSize: 12, fontFamily: F.regular, color: C.textMuted },
-});

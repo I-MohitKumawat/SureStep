@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import Svg, { Rect, Path } from 'react-native-svg';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import type { CaregiverStackParams } from '../../types/navigation.types';
@@ -30,71 +29,6 @@ import { useAuth } from '../../context/AuthContext';
 import { getSocket } from '../../services/socketClient';
 
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverCareCircleScreen'>;
-
-// Generates a mock QR code grid based on invite code string
-const MockQrCode = ({ code }: { code: string }) => {
-  const size = 160;
-  const padding = 10;
-  const numGrid = 16;
-  const dotSize = (size - padding * 2) / numGrid;
-
-  // Stable pseudo-random grid based on the characters in the code
-  const getDotActive = (row: number, col: number) => {
-    // Top-left finder pattern
-    if (row < 5 && col < 5) {
-      if (row === 0 || row === 4 || col === 0 || col === 4) return true;
-      if (row === 2 && col === 2) return true;
-      return false;
-    }
-    // Top-right finder pattern
-    if (row < 5 && col >= numGrid - 5) {
-      const c = col - (numGrid - 5);
-      if (row === 0 || row === 4 || c === 0 || c === 4) return true;
-      if (row === 2 && c === 2) return true;
-      return false;
-    }
-    // Bottom-left finder pattern
-    if (row >= numGrid - 5 && col < 5) {
-      const r = row - (numGrid - 5);
-      if (r === 0 || r === 4 || col === 0 || col === 4) return true;
-      if (r === 2 && col === 2) return true;
-      return false;
-    }
-
-    // Pseudo-random dots for the rest
-    const charCode = code.charCodeAt((row + col) % code.length) || 42;
-    return (row * col * charCode) % 3 === 0;
-  };
-
-  const dots = [];
-  for (let r = 0; r < numGrid; r++) {
-    for (let c = 0; c < numGrid; c++) {
-      if (getDotActive(r, c)) {
-        dots.push(
-          <Rect
-            key={`${r}-${c}`}
-            x={padding + c * dotSize}
-            y={padding + r * dotSize}
-            width={dotSize - 0.5}
-            height={dotSize - 0.5}
-            fill="#111827"
-            rx={dotSize * 0.2}
-          />
-        );
-      }
-    }
-  }
-
-  return (
-    <View style={styles.qrContainer}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-        {/* Background */}
-        <Rect width={size} height={size} fill="#FFFFFF" rx={12} />
-        {dots}
-      </Svg>
-    </View>
-  );
-};
 
 export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }) => {
   const { patientId, patientName } = route.params;
@@ -115,7 +49,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const resolvedCircleId = await resolveCircleIdForPatient(patientId);
+      const resolvedCircleId = await resolveCircleIdForPatient(patientId, { throwOnError: true });
       setCircleId(resolvedCircleId);
       if (!resolvedCircleId) {
         setMembers([]);
@@ -124,7 +58,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
         return;
       }
 
-      const memberRows = await listCircleMembers(resolvedCircleId);
+      const memberRows = await listCircleMembers(resolvedCircleId, { throwOnError: true });
       setMembers(memberRows);
 
       const myMembership = memberRows.find((member) => member.user_id === user?.id);
@@ -160,10 +94,19 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
       void loadData();
     };
 
-    socket.on('relationship:change', handleRelationshipChange);
+    const circleEvents = [
+      'relationship:change',
+      'circle:membership_changed',
+      'circle:permissions_changed',
+      'circle:member_removed',
+      'circle:member_left',
+      'circle:ownership_transferred',
+      'circle:terminated',
+    ];
+    circleEvents.forEach((ev) => socket.on(ev, handleRelationshipChange));
 
     return () => {
-      socket.off('relationship:change', handleRelationshipChange);
+      circleEvents.forEach((ev) => socket.off(ev, handleRelationshipChange));
     };
   }, [loadData]);
 
@@ -382,11 +325,9 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
 
             {newInvite ? (
               <View style={styles.inviteResultContainer}>
-                <Text style={styles.inviteResultSubtitle}>Share this code or QR code with the family member:</Text>
+                <Text style={styles.inviteResultSubtitle}>Share this 6-digit invitation code privately:</Text>
                 
                 <Text style={styles.inviteBigCode}>{newInvite.code}</Text>
-
-                <MockQrCode code={newInvite.code} />
 
                 <Text style={styles.inviteExpiryNote}>
                   Expires on {new Date(newInvite.expires_at).toLocaleString()}

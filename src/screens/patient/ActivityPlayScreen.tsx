@@ -1,331 +1,284 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Ionicons } from '@expo/vector-icons';
-import {
-  Animated,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { AppState, BackHandler, Modal, ScrollView, View } from 'react-native';
+import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
-// Navigation types migrated to src/types/navigation.types.ts
-import { C } from '../../theme/colors';
-import { F } from '../../theme/fonts';
-import { getActivityById, recordSession, type Activity } from '../../activities/activityData';
-
-// Import game/exercise implementations from src/games and src/activities
-import { MemoryMatchGame }       from '../../games/MemoryMatchGame';
-import { PicturePuzzleGame }     from '../../games/PicturePuzzleGame';
-import { WordFinderGame }        from '../../games/WordFinderGame';
-import { MusicListenActivity }   from '../../activities/relaxing/MusicListenActivity';
-import { NatureSoundsActivity }  from '../../activities/relaxing/NatureSoundsActivity';
-import { GratitudeActivity }     from '../../activities/relaxing/GratitudeActivity';
-import { ChairMarchExercise }    from '../../activities/workout/ChairMarchExercise';
-import { ArmCirclesExercise }    from '../../activities/workout/ArmCirclesExercise';
-import { NeckRollsExercise }     from '../../activities/workout/NeckRollsExercise';
+import { getActivityById } from '../../activities/activityData';
+import {
+  ActivityButton,
+  ActivityHeader,
+  ActivityPanel,
+  ActivitySymbol,
+  ActivityText,
+  activityCopy,
+  useActivityPalette,
+} from '../../components/activities/ActivityUI';
+import { useAuth } from '../../hooks/useAuth';
+import {
+  createClientSessionId,
+  recordPatientActivityAttempt,
+  resolveActivityDescriptor,
+  type ActivityCompletionMeta,
+} from '../../services/activityService';
+import { MemoryMatchGame } from '../../games/MemoryMatchGame';
+import { PicturePuzzleGame } from '../../games/PicturePuzzleGame';
+import { WordFinderGame } from '../../games/WordFinderGame';
+import { MusicListenActivity } from '../../activities/relaxing/MusicListenActivity';
+import { NatureSoundsActivity } from '../../activities/relaxing/NatureSoundsActivity';
+import { GratitudeActivity } from '../../activities/relaxing/GratitudeActivity';
+import { ChairMarchExercise } from '../../activities/workout/ChairMarchExercise';
+import { ArmCirclesExercise } from '../../activities/workout/ArmCirclesExercise';
+import { NeckRollsExercise } from '../../activities/workout/NeckRollsExercise';
+import type { GameProps } from '../../games/gameProps';
 import type { PatientStackParams } from '../../types/navigation.types';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'ActivityPlayScreen'>;
 
-// â”€â”€â”€ HUD (top bar during gameplay) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-function HUD({
-  activity, score, maxScore, timeLeft, totalTime, paused, onPause, onExit,
-}: {
-  activity: Activity; score: number; maxScore: number;
-  timeLeft: number; totalTime: number; paused: boolean;
-  onPause: () => void; onExit: () => void;
-}) {
-  const pct       = totalTime > 0 ? Math.max(0, timeLeft / totalTime) : 1;
-  const timeColor = timeLeft <= 30 ? '#EF4444' : timeLeft <= 60 ? '#F59E0B' : C.primary;
-
-  return (
-    <View style={hud.container}>
-      {/* Top row: exit — title — pause */}
-      <View style={hud.topRow}>
-        <Pressable onPress={onExit} style={hud.iconBtn} hitSlop={10}>
-          <Ionicons name="close" size={16} color={C.textPrimary} />
-        </Pressable>
-        <Text style={hud.title} numberOfLines={1}>{activity.title}</Text>
-        <Pressable onPress={onPause} style={hud.iconBtn} hitSlop={10}>
-          <Text style={hud.iconBtnText}>{paused ? 'play' : 'pause'}</Text>
-        </Pressable>
-      </View>
-
-      {/* Timer progress bar */}
-      <View style={hud.bar}>
-        <View style={[hud.barFill, { width: `${pct * 100}%` as any, backgroundColor: timeColor }]} />
-      </View>
-
-      {/* Score + timer */}
-      <View style={hud.statsRow}>
-        <View style={hud.scoreBox}>
-          <Text style={hud.scoreLabel}>Score</Text>
-          <Text style={hud.scoreVal}>{score}</Text>
-        </View>
-        <View style={[hud.timerBox, { borderColor: timeColor }]}>
-          <Text style={[hud.timerText, { color: timeColor }]}>
-            {Math.floor(timeLeft / 60)}:{String(timeLeft % 60).padStart(2, '0')}
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
-}
-
-const hud = StyleSheet.create({
-  container: {
-    backgroundColor: C.surface,
-    borderBottomWidth: 1, borderBottomColor: C.border,
-    paddingHorizontal: 16, paddingTop: 10, paddingBottom: 10,
-    shadowColor: '#000', shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 3 }, shadowRadius: 8, elevation: 3,
-  },
-  topRow:       { flexDirection: 'row', alignItems: 'center', marginBottom: 10 },
-  iconBtn:      { width: 34, height: 34, borderRadius: 17, backgroundColor: C.bg, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
-  iconBtnText:  { fontSize: 14, color: C.textPrimary },
-  title:        { flex: 1, fontFamily: F.extraBold, fontSize: 16, color: C.textPrimary, textAlign: 'center', marginHorizontal: 8 },
-  bar:          { height: 6, borderRadius: 3, backgroundColor: C.border, overflow: 'hidden', marginBottom: 10 },
-  barFill:      { height: '100%', borderRadius: 3 },
-  statsRow:     { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  scoreBox:     { alignItems: 'center' },
-  scoreLabel:   { fontFamily: F.medium, fontSize: 10, color: C.textMuted },
-  scoreVal:     { fontFamily: F.extraBold, fontSize: 18, color: C.textPrimary },
-  timerBox:     { borderWidth: 2, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 4 },
-  timerText:    { fontFamily: F.extraBold, fontSize: 16 },
-});
-
-// â”€â”€â”€ Result overlay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-function ResultOverlay({
-  score, onRestart, onExit,
-}: {
-  score: number;
-  onRestart: () => void;
-  onExit: () => void;
-}) {
-  const scaleAnim = useRef(new Animated.Value(0.6)).current;
-
-  useEffect(() => {
-    Animated.spring(scaleAnim, {
-      toValue: 1, useNativeDriver: true, tension: 60, friction: 8,
-    }).start();
-  }, [scaleAnim]);
-
-  return (
-    <Modal transparent animationType="fade" visible>
-      <View style={res.overlay}>
-        <Animated.View style={[res.card, { transform: [{ scale: scaleAnim }] }]}>
-          <Ionicons name="trophy-outline" size={60} color="#F59E0B" style={{ marginBottom: 10 }} />
-          <Text style={res.heading}>Amazing Work!</Text>
-          <View style={res.scoreBox}>
-            <Text style={res.scoreNum}>{score}</Text>
-            <Text style={res.scoreLabel}>Your Score</Text>
-          </View>
-          {/* Single restart button */}
-          <Pressable onPress={onRestart} style={res.restartBtn}>
-            <Text style={res.restartText}>Play Again</Text>
-          </Pressable>
-          <Pressable onPress={onExit} style={res.exitBtn}>
-            <Text style={res.exitText}>â† Back to Activities</Text>
-          </Pressable>
-        </Animated.View>
-      </View>
-    </Modal>
-  );
-}
-
-const res = StyleSheet.create({
-  overlay:     { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 28 },
-  card:        { width: '100%', backgroundColor: C.surface, borderRadius: 28, padding: 28, alignItems: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowOffset: { width: 0, height: 8 }, shadowRadius: 24, elevation: 20 },
-  emoji:       { fontSize: 60, marginBottom: 10 },
-  heading:     { fontFamily: F.extraBold, fontSize: 28, color: C.textPrimary, marginBottom: 18 },
-  scoreBox:    { backgroundColor: C.primaryLight, borderRadius: 20, paddingHorizontal: 32, paddingVertical: 16, alignItems: 'center', marginBottom: 24 },
-  scoreNum:    { fontFamily: F.extraBold, fontSize: 44, color: C.primary },
-  scoreLabel:  { fontFamily: F.medium, fontSize: 13, color: C.primary, marginTop: 2 },
-  restartBtn:  { width: '100%', backgroundColor: C.primary, borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginBottom: 12 },
-  restartText: { fontFamily: F.extraBold, color: '#fff', fontSize: 16 },
-  exitBtn:     { paddingVertical: 10 },
-  exitText:    { fontFamily: F.bold, color: C.textSecondary, fontSize: 14 },
-});
-
-// â”€â”€â”€ Pause overlay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-function PauseOverlay({ onResume, onExit }: { onResume: () => void; onExit: () => void }) {
-  return (
-    <Modal transparent animationType="fade" visible>
-      <View style={pause.overlay}>
-        <View style={pause.card}>
-          <Text style={pause.emoji}>â¸</Text>
-          <Text style={pause.title}>Paused</Text>
-          <Text style={pause.hint}>Take a breath — you're doing great!</Text>
-          <Pressable onPress={onResume} style={pause.resumeBtn}>
-            <Text style={pause.resumeText}>Resume</Text>
-          </Pressable>
-          <Pressable onPress={onExit} style={pause.exitBtn}>
-            <Text style={pause.exitText}>Exit Activity</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
-const pause = StyleSheet.create({
-  overlay:    { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center', padding: 32 },
-  card:       { width: '100%', backgroundColor: C.surface, borderRadius: 24, padding: 28, alignItems: 'center' },
-  emoji:      { fontSize: 40, marginBottom: 6 },
-  title:      { fontFamily: F.extraBold, fontSize: 24, color: C.textPrimary, marginBottom: 6 },
-  hint:       { fontFamily: F.medium, fontSize: 14, color: C.textSecondary, marginBottom: 24, textAlign: 'center' },
-  resumeBtn:  { width: '100%', backgroundColor: C.primary, borderRadius: 999, paddingVertical: 16, alignItems: 'center', marginBottom: 12 },
-  resumeText: { fontFamily: F.extraBold, color: '#fff', fontSize: 16 },
-  exitBtn:    { paddingVertical: 10 },
-  exitText:   { fontFamily: F.bold, color: '#EF4444', fontSize: 14 },
-});
-
-// â”€â”€â”€ Main screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const GAMES: Record<string, React.ComponentType<GameProps>> = {
+  'memory-match': MemoryMatchGame,
+  'word-search': WordFinderGame,
+  'jigsaw-puzzle': PicturePuzzleGame,
+  'music-listen': MusicListenActivity,
+  'breathing-exercise': NatureSoundsActivity,
+  'meditation': GratitudeActivity,
+  'sit-and-step': ChairMarchExercise,
+  'spin-and-strengthen': ArmCirclesExercise,
+  'neck-relief': NeckRollsExercise,
+};
 
 export const ActivityPlayScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { activityId } = route.params;
-  const activity = getActivityById(activityId);
+  const p = useActivityPalette();
+  const focused = useIsFocused();
+  const { user, status } = useAuth();
+  const patientId = status === 'authenticated' && user?.id ? user.id : '';
 
-  const TOTAL_TIME = (activity?.durationMin ?? 5) * 60;
-  const MAX_SCORE  = 100;
+  const id = route.params.activityId;
+  const a = getActivityById(id);
+  const Game = GAMES[id];
 
-  const [score,      setScore]      = useState(0);
-  const [timeLeft,   setTimeLeft]   = useState(TOTAL_TIME);
-  const [paused,     setPaused]     = useState(false);
-  const [result,     setResult]     = useState<'none' | 'done'>('none');
-  const [restartKey, setRestartKey] = useState(0);
-  const startRef = useRef(Date.now());
+  const [done, setDone] = useState(false);
+  const [exitOpen, setExitOpen] = useState(false);
+  const [appPaused, setAppPaused] = useState(false);
+  const [run, setRun] = useState(0);
+  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
-  // Countdown timer
+  const finalized = useRef(false);
+  const started = useRef(Date.now());
+  const sessionIdRef = useRef(createClientSessionId());
+  const metaRef = useRef<ActivityCompletionMeta>({});
+  const lastCompletedDurationRef = useRef(0);
+  const lastCompletedMetaRef = useRef<ActivityCompletionMeta | undefined>(undefined);
+  const mountedRef = useRef(true);
+
   useEffect(() => {
-    if (paused || result !== 'none') return;
-    const id = setInterval(() => {
-      setTimeLeft((t) => {
-        if (t <= 1) { clearInterval(id); setResult('done'); return 0; }
-        return t - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [paused, result, restartKey]);
-
-  const handleDone = useCallback((finalScore?: number) => {
-    const s = finalScore ?? score;
-    const elapsed = Math.round((Date.now() - startRef.current) / 1000);
-    recordSession({ activityId, score: s, xpEarned: 0, completed: true, durationSec: elapsed });
-    setScore(s);
-    setResult('done');
-  }, [activityId, score]);
-
-  const handleScoreUpdate = useCallback((pts: number) => {
-    setScore((s) => Math.min(s + pts, MAX_SCORE));
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
   }, []);
 
-  const restart = () => {
-    setScore(0);
-    setTimeLeft(TOTAL_TIME);
-    setPaused(false);
-    setResult('none');
-    startRef.current = Date.now();
-    setRestartKey((k) => k + 1);
-  };
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      setAppPaused(nextState !== 'active');
+    });
+    return () => sub.remove();
+  }, []);
 
-  // "Back to Activities" goes back to patient tabs with ActivitiesTab selected
-  const exitToActivities = () => navigation.navigate('PatientTabs', { screen: 'ActivitiesTab' });
+  useEffect(() => {
+    // Reset attempt state if signed-in account or activity changes
+    finalized.current = false;
+    started.current = Date.now();
+    sessionIdRef.current = createClientSessionId();
+    metaRef.current = {};
+    setDone(false);
+    setExitOpen(false);
+    setSaveStatus('idle');
+    setRun((n) => n + 1);
+  }, [id, patientId]);
 
-  if (!activity) {
-    return (
-      <ScreenContainer edges={['top']} style={{ backgroundColor: C.bg }}>
-        <Text style={{ padding: 24, color: C.textBody }}>Activity not found.</Text>
-      </ScreenContainer>
-    );
-  }
+  const navigateBackToActivities = useCallback(() => {
+    navigation.navigate('PatientTabs', { screen: 'ActivitiesTab' });
+  }, [navigation]);
+
+  const persistAttempt = useCallback(
+    async (
+      completed: boolean,
+      durationSeconds: number,
+      explicitMeta?: ActivityCompletionMeta,
+    ) => {
+      if (!patientId || !a) return;
+
+      const mergedMeta: ActivityCompletionMeta = {
+        ...metaRef.current,
+        ...explicitMeta,
+        metrics: {
+          ...(metaRef.current.metrics ?? {}),
+          ...(explicitMeta?.metrics ?? {}),
+          ...(completed ? {} : { exit_reason: 'voluntary_exit' }),
+        },
+      };
+      const descriptor = resolveActivityDescriptor(id, mergedMeta);
+
+      if (mountedRef.current) {
+        setSaveStatus('saving');
+      }
+
+      try {
+        await recordPatientActivityAttempt(patientId, {
+          activityId: id,
+          activityType: descriptor.activityType,
+          variant: descriptor.variant,
+          clientSessionId: sessionIdRef.current,
+          durationSeconds,
+          completed,
+          metrics: mergedMeta.metrics,
+        });
+        if (mountedRef.current) {
+          setSaveStatus('saved');
+        }
+      } catch {
+        if (mountedRef.current) {
+          setSaveStatus('error');
+        }
+      }
+    },
+    [patientId, a, id],
+  );
+
+  const complete = useCallback(
+    (_score?: number, completionMeta?: ActivityCompletionMeta) => {
+      if (finalized.current) return;
+      finalized.current = true;
+      const duration = Math.max(0, Math.round((Date.now() - started.current) / 1000));
+      lastCompletedDurationRef.current = duration;
+      lastCompletedMetaRef.current = completionMeta;
+      setDone(true);
+      void persistAttempt(true, duration, completionMeta);
+    },
+    [persistAttempt],
+  );
+
+  const retrySaveCompletion = useCallback(() => {
+    if (!done) return;
+    void persistAttempt(true, lastCompletedDurationRef.current, lastCompletedMetaRef.current);
+  }, [done, persistAttempt]);
+
+  const leaveWithOptionalExitRecord = useCallback(() => {
+    setExitOpen(false);
+    if (!finalized.current && a && patientId) {
+      finalized.current = true;
+      const duration = Math.max(0, Math.round((Date.now() - started.current) / 1000));
+      void persistAttempt(false, duration);
+    }
+    navigateBackToActivities();
+  }, [a, patientId, persistAttempt, navigateBackToActivities]);
+
+  const restart = useCallback(() => {
+    finalized.current = false;
+    started.current = Date.now();
+    sessionIdRef.current = createClientSessionId();
+    metaRef.current = {};
+    setDone(false);
+    setSaveStatus('idle');
+    setRun((n) => n + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!focused) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (done || !a || !Game) {
+        navigateBackToActivities();
+        return true;
+      }
+      if (exitOpen) {
+        setExitOpen(false);
+        return true;
+      }
+      setExitOpen(true);
+      return true;
+    });
+    return () => sub.remove();
+  }, [focused, done, a, Game, exitOpen, navigateBackToActivities]);
+
+  const isGamePaused = exitOpen || !focused || appPaused;
 
   return (
-    <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
-      {/* HUD */}
-      <HUD
-        activity={activity}
-        score={score}
-        maxScore={MAX_SCORE}
-        timeLeft={timeLeft}
-        totalTime={TOTAL_TIME}
-        paused={paused}
-        onPause={() => setPaused((p) => !p)}
-        onExit={exitToActivities}
+    <ScreenContainer
+      edges={['top', 'bottom', 'left', 'right']}
+      style={{ backgroundColor: p.bg, paddingHorizontal: 16, paddingVertical: 8 }}
+    >
+      <ActivityHeader
+        title={a ? activityCopy(a).title : 'Activity'}
+        onBack={() => (done || !a || !Game ? navigateBackToActivities() : setExitOpen(true))}
       />
-
-      {/* Game content */}
-      <ScrollView contentContainerStyle={styles.gameContent} showsVerticalScrollIndicator={false}>
-        <GameBody
-          key={restartKey}
-          activity={activity}
-          onDone={handleDone}
-          onScoreUpdate={handleScoreUpdate}
-          paused={paused}
-        />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 16, gap: 18 }}>
+        {!a || !Game ? (
+          <ActivityPanel>
+            <ActivityText>Activity not available.</ActivityText>
+            <ActivityButton label="Back to activities" onPress={navigateBackToActivities} />
+          </ActivityPanel>
+        ) : done ? (
+          <ActivityPanel style={{ alignItems: 'center', padding: 24 }}>
+            <ActivitySymbol activity={a} large />
+            <ActivityText kind="title" center>
+              Well done!
+            </ActivityText>
+            <ActivityText center>Thank you for taking some time for yourself.</ActivityText>
+            {saveStatus === 'saving' && (
+              <ActivityText kind="small" center>
+                Recording activity...
+              </ActivityText>
+            )}
+            {saveStatus === 'error' && (
+              <View className="w-full gap-2">
+                <ActivityText kind="small" center>
+                  Could not save this activity to your history yet.
+                </ActivityText>
+                <ActivityButton label="Try saving again" secondary onPress={retrySaveCompletion} />
+              </View>
+            )}
+            <View className="w-full gap-3">
+              <ActivityButton label="Back to activities" onPress={navigateBackToActivities} />
+              <ActivityButton label="Play again" secondary onPress={restart} />
+            </View>
+          </ActivityPanel>
+        ) : (
+          <>
+            <ActivityText kind="small" center>
+              Take your time. There is no time limit.
+            </ActivityText>
+            <Game
+              key={run}
+              paused={isGamePaused}
+              onDone={complete}
+              onScoreUpdate={() => undefined}
+              onProgressMeta={(meta) => {
+                metaRef.current = {
+                  ...metaRef.current,
+                  ...meta,
+                  metrics: { ...(metaRef.current.metrics ?? {}), ...(meta.metrics ?? {}) },
+                };
+              }}
+            />
+            <ActivityButton label="Finish for now" secondary onPress={() => setExitOpen(true)} />
+          </>
+        )}
       </ScrollView>
 
-      {/* Pause overlay */}
-      {paused && result === 'none' && (
-        <PauseOverlay onResume={() => setPaused(false)} onExit={exitToActivities} />
-      )}
-
-      {/* Result overlay */}
-      {result !== 'none' && (
-        <ResultOverlay
-          score={score}
-          onRestart={restart}
-          onExit={exitToActivities}
-        />
-      )}
+      <Modal visible={exitOpen} transparent animationType="fade" onRequestClose={() => setExitOpen(false)}>
+        <View className="flex-1 justify-center p-5" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
+          <ActivityPanel>
+            <ActivityText kind="title">Finish for now?</ActivityText>
+            <ActivityText>You can return to this activity whenever you like.</ActivityText>
+            <ActivityButton label="Continue activity" onPress={() => setExitOpen(false)} />
+            <ActivityButton
+              label="Back to activities"
+              secondary
+              onPress={leaveWithOptionalExitRecord}
+            />
+          </ActivityPanel>
+        </View>
+      </Modal>
     </ScreenContainer>
   );
 };
-
-// â”€â”€â”€ Game body router — maps new activity IDs to components â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-
-function GameBody({
-  activity, onDone, onScoreUpdate, paused,
-}: {
-  activity: Activity;
-  onDone: (score?: number) => void;
-  onScoreUpdate: (pts: number) => void;
-  paused: boolean;
-}) {
-  const props = { onDone, onScoreUpdate, paused };
-
-  switch (activity.id) {
-    // Games
-    case 'memory-match':       return <MemoryMatchGame    {...props} />;
-    case 'word-search':        return <WordFinderGame      {...props} />;
-    case 'jigsaw-puzzle':      return <PicturePuzzleGame   {...props} />;
-    // Workout
-    case 'sit-and-step':       return <ChairMarchExercise  {...props} />;
-    case 'spin-and-strengthen':return <ArmCirclesExercise  {...props} />;
-    case 'neck-relief':        return <NeckRollsExercise   {...props} />;
-    // Relaxing
-    case 'music-listen':       return <MusicListenActivity {...props} />;
-    case 'meditation':         return <GratitudeActivity   {...props} />;
-    case 'breathing-exercise': return <NatureSoundsActivity {...props} />;
-    default: return (
-      <View style={{ padding: 32, alignItems: 'center' }}>
-        <Ionicons name="sparkles-outline" size={48} color={C.textMuted} style={{ marginBottom: 12 }} />
-        <Text style={{ fontFamily: F.bold, fontSize: 16, color: C.textSecondary, textAlign: 'center' }}>
-          Activity coming soon!
-        </Text>
-      </View>
-    );
-  }
-}
-
-const styles = StyleSheet.create({
-  screen:      { backgroundColor: C.bg, paddingHorizontal: 0, paddingVertical: 0 },
-  gameContent: { padding: 20, paddingBottom: 40 },
-});

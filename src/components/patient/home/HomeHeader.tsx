@@ -1,14 +1,8 @@
-
 import React, { useState } from 'react';
-import {
-  Alert,
-  Pressable,
-  Text,
-  View,
-  ActivityIndicator,
-} from 'react-native';
+import { Alert, Linking, Pressable, Text, View, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { triggerSOS } from '../../../services/geofenceService';
+import { getPatientProfile } from '../../../services/userService';
 import { useTheme } from '../../../theme/ThemeContext';
 
 interface HomeHeaderProps {
@@ -61,11 +55,36 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
                 'SOS Sent',
                 'Your emergency alert has been sent.'
               );
-            } catch (err) {
-              console.warn(
-                '[HomeHeader] SOS trigger failed:',
-                err
-              );
+            } catch (err: any) {
+              console.warn('[HomeHeader] SOS trigger failed:', err);
+              const errCode = err?.response?.data?.error?.code;
+              if (errCode === 'NO_ACTIVE_CIRCLE' && patientId) {
+                try {
+                  const profRes = await getPatientProfile(patientId);
+                  const prof = profRes?.data?.data?.profile ?? profRes?.data?.profile ?? profRes?.data?.data;
+                  const emergPhone = String(prof?.emergency_contact_phone || '').trim();
+                  const emergName = String(prof?.emergency_contact_name || '').trim() || 'emergency contact';
+                  const cleanTel = emergPhone.replace(/[^+\d]/g, '');
+                  if (cleanTel.length >= 7) {
+                    Alert.alert(
+                      'No Active Care Circle',
+                      `Automatic circle alerts require joining a Care Circle. Would you like to call ${emergName} directly?`,
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        { text: `Call ${emergName}`, onPress: () => { void Linking.openURL(`tel:${cleanTel}`).catch(() => {}); } },
+                      ],
+                    );
+                    return;
+                  }
+                } catch {
+                  // Fall through to generic direct-dial notice
+                }
+                Alert.alert(
+                  'No Active Care Circle',
+                  'You are not in an active Care Circle and no server alert was dispatched. Please call your emergency contact or local emergency services directly.',
+                );
+                return;
+              }
 
               Alert.alert(
                 'SOS Notice',
@@ -81,96 +100,16 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
   };
 
   return (
-    <View className="flex-row items-center justify-between px-1 pb-3 pt-2">
-
-      {/* SureStep branding */}
-      <View className="mr-3 flex-1 flex-row items-center">
-
-        {/* Brand icon */}
-        <View
-          className={`mr-3 h-12 w-12 items-center justify-center rounded-2xl ${
-            isDark
-              ? 'bg-[#234B3C]'
-              : 'bg-[#0E7A67]'
-          }`}
-        >
-          <Ionicons
-            name="pulse-outline"
-            size={28}
-            color={isDark ? '#6EE7B7' : '#FFFFFF'}
-          />
+    <View className="flex-row items-center justify-between gap-3 pb-4 pt-2">
+      <View className="flex-1 flex-row items-center gap-3">
+        <View className="h-11 w-11 rounded-[14px] items-center justify-center" style={{backgroundColor: isDark ? '#203E32' : '#0E7A67'}}>
+          <Ionicons name="pulse-outline" size={27} color={isDark ? '#6EE7B7' : '#FFFFFF'}/>
         </View>
-
-        {/* Brand name and tagline */}
-        <View className="flex-1">
-
-          <Text
-            className={`text-[28px] font-extrabold leading-8 tracking-tight ${
-              isDark
-                ? 'text-[#F0FDF4]'
-                : 'text-[#124C3C]'
-            }`}
-            numberOfLines={1}
-          >
-            SureStep
-          </Text>
-
-          <Text
-            className={`mt-0.5 text-[9px] font-semibold uppercase tracking-[1.5px] ${
-              isDark
-                ? 'text-[#A6BDB2]'
-                : 'text-slate-500'
-            }`}
-          >
-            A calmer tomorrow
-          </Text>
-
-        </View>
+        <Text className="flex-1 font-inter-bold text-[23px] leading-[30px]" style={{color:isDark ? '#F0FDF4' : '#124C3C'}}>SureStep</Text>
       </View>
-
-      {/* Emergency SOS */}
-      <Pressable
-        onPress={handleSosPress}
-        disabled={triggering}
-        accessibilityRole="button"
-        accessibilityLabel="Emergency SOS"
-        accessibilityHint="Opens emergency alert confirmation"
-        accessibilityState={{
-          disabled: triggering,
-          busy: triggering,
-        }}
-        className={`min-h-[48px] min-w-[92px] flex-row items-center justify-center rounded-2xl border px-4 py-3 active:opacity-70 ${
-          isDark
-            ? 'border-[#642C30] bg-[#381D20]'
-            : 'border-red-200 bg-red-50'
-        } ${triggering ? 'opacity-60' : ''}`}
-      >
-        {triggering ? (
-          <ActivityIndicator
-            size="small"
-            color={sosColor}
-          />
-        ) : (
-          <>
-            <Ionicons
-              name="call-outline"
-              size={19}
-              color={sosColor}
-            />
-
-            <Text
-              className={`ml-2 text-sm font-extrabold tracking-wider ${
-                isDark
-                  ? 'text-red-300'
-                  : 'text-red-600'
-              }`}
-            >
-              SOS
-            </Text>
-          </>
-        )}
+      <Pressable onPress={handleSosPress} disabled={triggering} accessibilityRole="button" accessibilityLabel="Emergency SOS" accessibilityHint="Opens emergency alert confirmation" accessibilityState={{disabled:triggering,busy:triggering}} className="min-h-[48px] min-w-[88px] flex-row gap-2 items-center justify-center rounded-full border px-4 py-2" style={({pressed}) => ({backgroundColor:isDark ? '#381D20' : '#FEF2F2',borderColor:isDark ? '#642C30' : '#FECACA',opacity:triggering ? 0.6 : pressed ? 0.75 : 1})}>
+        {triggering ? <ActivityIndicator color={sosColor}/> : <><Ionicons name="call-outline" size={20} color={sosColor}/><Text className="font-inter-bold text-base" style={{color:sosColor}}>SOS</Text></>}
       </Pressable>
-
     </View>
   );
 };

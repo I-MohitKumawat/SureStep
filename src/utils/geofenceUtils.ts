@@ -139,6 +139,50 @@ export async function fetchPatientGeofences(patientId: string): Promise<Geofence
 // ─── Location ping ─────────────────────────────────────────────────────────────
 
 const OFFLINE_QUEUE_KEY = '@surestep:offline_pings';
+const ACTIVE_CONSENT_USER_KEY = '@surestep:active_location_user_id';
+const LOCATION_SHARING_CONSENT_PREFIX = '@surestep:location_sharing_enabled:';
+const LEGACY_LOCATION_SHARING_CONSENT_KEY = '@surestep:location_sharing_enabled';
+
+function consentStorageKey(userId: string): string {
+  return `${LOCATION_SHARING_CONSENT_PREFIX}${userId}`;
+}
+
+export async function getPersistedLocationSharingConsent(userId?: string | null): Promise<boolean> {
+  try {
+    const activeUid = await AsyncStorage.getItem(ACTIVE_CONSENT_USER_KEY);
+    if (!activeUid) return false;
+    if (userId && activeUid !== userId) return false;
+    const val = await AsyncStorage.getItem(consentStorageKey(activeUid));
+    return val === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export async function setPersistedLocationSharingConsent(
+  enabled: boolean,
+  userId?: string | null,
+): Promise<void> {
+  await AsyncStorage.removeItem(LEGACY_LOCATION_SHARING_CONSENT_KEY).catch(() => undefined);
+  const uid = userId || (await AsyncStorage.getItem(ACTIVE_CONSENT_USER_KEY));
+  if (userId) {
+    await AsyncStorage.setItem(ACTIVE_CONSENT_USER_KEY, userId);
+  }
+  if (uid) {
+    await AsyncStorage.setItem(consentStorageKey(uid), enabled ? 'true' : 'false');
+  }
+  if (!enabled) {
+    await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY).catch(() => undefined);
+  }
+}
+
+export async function clearPersistedLocationSharingContext(): Promise<void> {
+  await AsyncStorage.multiRemove([
+    ACTIVE_CONSENT_USER_KEY,
+    LEGACY_LOCATION_SHARING_CONSENT_KEY,
+    OFFLINE_QUEUE_KEY,
+  ]).catch(() => undefined);
+}
 
 /** Write a location ping to the backend. Queues offline if unavailable. */
 export async function writeLocationPing(params: {
@@ -151,6 +195,17 @@ export async function writeLocationPing(params: {
   networkStatus?: string;
   source: 'foreground' | 'background';
 }): Promise<void> {
+  if (
+    !Number.isFinite(params.coords.latitude) ||
+    !Number.isFinite(params.coords.longitude) ||
+    Math.abs(params.coords.latitude) > 90 ||
+    Math.abs(params.coords.longitude) > 180
+  ) {
+    return;
+  }
+  if (!(await getPersistedLocationSharingConsent(params.patientId))) {
+    return;
+  }
   const ping = {
     lat: params.coords.latitude,
     lng: params.coords.longitude,

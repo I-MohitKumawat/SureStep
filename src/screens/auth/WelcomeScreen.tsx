@@ -1,5 +1,5 @@
 import React from 'react';
-import { StatusBar, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StatusBar, Text, TouchableOpacity, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -10,10 +10,21 @@ import { useAuth } from '../../context/AuthContext';
 type Props = NativeStackScreenProps<AuthStackParams, 'WelcomeScreen'>;
 
 export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { status, firebaseUser, logout } = useAuth();
+  const { status, firebaseUser, user, logout } = useAuth();
 
   // Mid-onboarding: Firebase session exists but DB profile not yet created
   const isOnboarding = status === 'no_role' || status === 'no_profile';
+
+  // Resume the actual role without altering the original welcome presentation.
+  const handleContinue = () => {
+    if (status === 'no_role') { navigation.navigate('RoleSelectionScreen'); return; }
+    switch (user?.role) {
+      case 'PATIENT': navigation.navigate('PatientOnboardingScreen', { intent: 'RECEIVING_CARE' }); return;
+      case 'FAMILY': navigation.navigate('FamilyOnboardingScreen', { intent: 'SUPPORTING_AS_FAMILY' }); return;
+      case 'CAREGIVER': navigation.navigate('CaregiverOnboardingScreen', { intent: 'PROFESSIONAL_CAREGIVER' }); return;
+      default: Alert.alert('Account setup unavailable', 'Please sign out and sign in again to recover your account.');
+    }
+  };
 
   return (
     <ScreenContainer
@@ -70,10 +81,7 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
                 <View className="w-[100%] items-center z-[10]">
                   <TouchableOpacity
                     activeOpacity={0.88}
-                    onPress={() => status === 'no_role'
-                      ? navigation.navigate('RoleSelectionScreen')
-                      : navigation.navigate('ProfileSetupScreen', { role: 'PATIENT' })
-                    }
+                    onPress={handleContinue}
                     className="w-[100%] h-[58px] rounded-[29px] bg-brand items-center justify-center mb-[16px]" style={{"shadowColor":"#0A5D50","shadowOpacity":0.28,"shadowOffset":{"width":0,"height":6},"shadowRadius":12,"elevation":6}}
                   >
                     <Text className="font-inter-bold text-[18px] tracking-[1.2px] text-white">

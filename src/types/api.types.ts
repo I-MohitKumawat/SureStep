@@ -47,6 +47,11 @@ export type CareContext = {
     hasCaregiverProfile: boolean;
     hasFamilyProfile: boolean;
     patientOnboardingSource?: 'SELF' | 'FAMILY' | string | null;
+    patientCareMode?: 'SELF' | 'ASSISTED' | null;
+    canManageOwnRoutines?: boolean | null;
+    canFindCaregivers?: boolean | null;
+    locationSharingEnabled?: boolean | null;
+    hasActiveCareCircle?: boolean;
   };
 };
 

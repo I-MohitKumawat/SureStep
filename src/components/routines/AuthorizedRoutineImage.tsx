@@ -3,9 +3,10 @@
  *
  * Displays routine instruction images securely across native (Firebase Bearer
  * header on <Image>) and web (authorized blob fetch via apiClient), with
- * loading and missing/expired error fallbacks.
+ * strict origin + path validation, clean token/blob resets on account or URI
+ * changes, and loading/retry fallbacks.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -18,11 +19,14 @@ import {
   type ImageStyle,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { AuthContext } from '../../context/AuthContext';
 import apiClient, {
+  API_BASE_URL,
+  API_ORIGIN,
   getFirebaseToken,
-  resolveApiResourceUrl,
 } from '../../services/apiClient';
 import { useTheme } from '../../theme/ThemeContext';
+import { classifyRoutineImageUri } from '../../utils/routineMediaUri';
 
 export interface AuthorizedRoutineImageProps {
   uri?: string | null;
@@ -32,16 +36,6 @@ export interface AuthorizedRoutineImageProps {
   accessibilityLabel?: string;
   hideOnError?: boolean;
   onImageError?: () => void;
-}
-
-function isLocalDraftUri(uri: string): boolean {
-  return (
-    uri.startsWith('file://') ||
-    uri.startsWith('content://') ||
-    uri.startsWith('ph://') ||
-    uri.startsWith('assets-library://') ||
-    uri.startsWith('blob:')
-  );
 }
 
 export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
@@ -55,6 +49,8 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
 }) => {
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
+  const authCtx = useContext(AuthContext);
+  const authUserId = authCtx?.status === 'authenticated' ? authCtx.user?.id ?? null : null;
 
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
@@ -63,41 +59,78 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
   const [hasError, setHasError] = useState(false);
   const [retrySeed, setRetrySeed] = useState(0);
 
-  const rawUri = (uri ?? '').trim();
-  const isLocal = Boolean(rawUri) && isLocalDraftUri(rawUri);
-  const resolvedUrl = rawUri ? resolveApiResourceUrl(rawUri) : '';
-  const requiresAuthHeader =
-    Boolean(rawUri) &&
-    !isLocal &&
-    (rawUri.startsWith('/') || resolvedUrl.includes('/routines/media/'));
-
+  const onImageErrorRef = useRef(onImageError);
   useEffect(() => {
-    setHasError(false);
-    setLoading(true);
-  }, [rawUri, retrySeed]);
+    onImageErrorRef.current = onImageError;
+  }, [onImageError]);
+
+  const rawUri = (uri ?? '').trim();
+  const classification = useMemo(
+    () => classifyRoutineImageUri(rawUri, API_BASE_URL),
+    [rawUri],
+  );
+  const { kind, resolvedUrl, apiRelativePath, requiresAuth: requiresAuthHeader } = classification;
 
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
 
-    if (!rawUri) {
+    // Immediately clear stale credentials and blob URLs when URI or account changes
+    setAuthToken(null);
+    setWebBlobUrl((prev) => {
+      if (prev && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+        URL.revokeObjectURL(prev);
+      }
+      return null;
+    });
+    setHasError(false);
+
+    if (kind === 'empty') {
       setTokenReady(true);
       setLoading(false);
       return;
     }
 
-    if (isLocal || !requiresAuthHeader) {
-      setAuthToken(null);
+    if (kind === 'blocked' || !resolvedUrl) {
       setTokenReady(true);
+      setLoading(false);
+      setHasError(true);
+      onImageErrorRef.current?.();
       return;
     }
 
+    if (!requiresAuthHeader) {
+      setTokenReady(true);
+      setLoading(kind === 'local' ? false : true);
+      return;
+    }
+
+    setTokenReady(false);
+    setLoading(true);
+
     if (Platform.OS === 'web') {
-      setTokenReady(false);
+      const targetUrl = apiRelativePath ?? resolvedUrl;
       void apiClient
-        .get(resolvedUrl, { responseType: 'blob' })
+        .get(targetUrl, {
+          responseType: 'blob',
+          maxRedirects: 0,
+        })
         .then((res) => {
           if (!active) return;
+          const responseUrl = (res?.request as any)?.responseURL;
+          if (typeof responseUrl === 'string' && responseUrl && API_ORIGIN) {
+            try {
+              if (new URL(responseUrl).origin !== API_ORIGIN) {
+                throw new Error('Cross-origin image redirect blocked');
+              }
+            } catch {
+              setHasError(true);
+              setTokenReady(true);
+              setLoading(false);
+              onImageErrorRef.current?.();
+              return;
+            }
+          }
           objectUrl = URL.createObjectURL(res.data);
           setWebBlobUrl(objectUrl);
           setTokenReady(true);
@@ -108,24 +141,40 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
           setHasError(true);
           setTokenReady(true);
           setLoading(false);
-          onImageError?.();
+          onImageErrorRef.current?.();
         });
     } else {
-      setTokenReady(false);
-      void getFirebaseToken().then((token) => {
-        if (!active) return;
-        setAuthToken(token);
-        setTokenReady(true);
-      });
+      void getFirebaseToken()
+        .then((token) => {
+          if (!active) return;
+          if (!token) {
+            setAuthToken(null);
+            setHasError(true);
+            setTokenReady(true);
+            setLoading(false);
+            onImageErrorRef.current?.();
+            return;
+          }
+          setAuthToken(token);
+          setTokenReady(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          setAuthToken(null);
+          setHasError(true);
+          setTokenReady(true);
+          setLoading(false);
+          onImageErrorRef.current?.();
+        });
     }
 
     return () => {
       active = false;
-      if (objectUrl) {
+      if (objectUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [isLocal, onImageError, rawUri, requiresAuthHeader, resolvedUrl, retrySeed]);
+  }, [apiRelativePath, authUserId, kind, requiresAuthHeader, resolvedUrl, retrySeed]);
 
   if (!rawUri) return null;
 
@@ -153,13 +202,17 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
           onPress={() => setRetrySeed((s) => s + 1)}
           accessibilityRole="button"
           accessibilityLabel="Retry loading image"
-          className="mt-2 px-3 py-1 rounded-lg border active:opacity-75"
-          style={{
+          className="mt-2 min-h-[44px] px-4 justify-center rounded-xl border"
+          style={({ pressed }) => ({
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.borderSubtle,
-          }}
+            opacity: pressed ? 0.75 : 1,
+          })}
         >
-          <Text className="font-inter-semibold text-xs" style={{ color: '#0E7A67' }}>
+          <Text
+            className="font-inter-semibold text-[13px]"
+            style={{ color: isDark ? '#6EE7B7' : '#0E7A67' }}
+          >
             Retry
           </Text>
         </Pressable>
@@ -171,11 +224,13 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
     Platform.OS === 'web' && requiresAuthHeader ? webBlobUrl : resolvedUrl;
 
   const source =
-    requiresAuthHeader && Platform.OS !== 'web' && authToken
-      ? {
-          uri: resolvedUrl,
-          headers: { Authorization: `Bearer ${authToken}` },
-        }
+    requiresAuthHeader && Platform.OS !== 'web'
+      ? authToken && resolvedUrl
+        ? {
+            uri: resolvedUrl,
+            headers: { Authorization: `Bearer ${authToken}` },
+          }
+        : undefined
       : effectiveUri
         ? { uri: effectiveUri }
         : undefined;
@@ -195,7 +250,7 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
           onError={() => {
             setLoading(false);
             setHasError(true);
-            onImageError?.();
+            onImageErrorRef.current?.();
           }}
         />
       ) : null}
@@ -205,7 +260,7 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
           className="absolute inset-0 items-center justify-center"
           style={{ backgroundColor: isDark ? '#16201E' : '#F5F8F6' }}
         >
-          <ActivityIndicator size="small" color="#0E7A67" />
+          <ActivityIndicator size="small" color={isDark ? '#6EE7B7' : '#0E7A67'} />
         </View>
       ) : null}
     </View>

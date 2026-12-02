@@ -77,8 +77,11 @@ export interface SafeZoneItem {
  * V1 exposes one active Circle per user via GET /care-circles/my; the response
  * includes the associated Patients for membership and Patient callers.
  */
-export async function resolveCircleIdForPatient(patientId: string): Promise<string | null> {
-  const circles = await listMyCareCircles();
+export async function resolveCircleIdForPatient(
+  patientId: string,
+  options?: { throwOnError?: boolean },
+): Promise<string | null> {
+  const circles = await listMyCareCircles(options);
   for (const circle of circles) {
     const patients = (circle as any).patients;
     if (
@@ -123,13 +126,19 @@ export interface CareCirclePerson {
 
 // ─── Care Circles CRUD ────────────────────────────────────────────────────────
 
-export async function listMyCareCircles(): Promise<CareCircle[]> {
+export async function listMyCareCircles(
+  options?: { throwOnError?: boolean },
+): Promise<CareCircle[]> {
   try {
     let res;
     try {
       res = await apiClient.get('/care-circles/my');
-    } catch {
-      res = await apiClient.get('/care-circles');
+    } catch (firstErr: any) {
+      if (firstErr?.response?.status === 404) {
+        res = await apiClient.get('/care-circles');
+      } else {
+        throw firstErr;
+      }
     }
     const payload = res.data;
     if (!payload) return [];
@@ -156,6 +165,7 @@ export async function listMyCareCircles(): Promise<CareCircle[]> {
     }));
   } catch (err) {
     console.warn('[careCircleService] listMyCareCircles error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
@@ -175,12 +185,20 @@ export async function createCareCircle(name: string): Promise<CareCircle> {
   return circle;
 }
 
-export async function getCareCircleDetails(circleId: string): Promise<CareCircle | null> {
+export async function getCareCircleDetails(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CareCircle | null> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}`);
-    return res.data?.circle ?? res.data?.data?.circle ?? res.data?.data ?? null;
+    const circle = res.data?.circle ?? res.data?.data?.circle ?? res.data?.data ?? null;
+    if (!circle || typeof circle !== 'object' || !circle.id) {
+      throw new Error('Invalid Care Circle response');
+    }
+    return circle;
   } catch (err) {
     console.warn('[careCircleService] getCareCircleDetails error:', err);
+    if (options?.throwOnError) throw err;
     return null;
   }
 }
@@ -199,11 +217,17 @@ export async function transferCircleOwnership(circleId: string, newOwnerId: stri
 
 // ─── Members & Permissions ───────────────────────────────────────────────────
 
-export async function listCircleMembers(circleId: string): Promise<CircleMember[]> {
+export async function listCircleMembers(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CircleMember[]> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}/members`);
     const d = res.data?.data ?? res.data?.members;
-    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.members) ? res.data.data.members : []);
+    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.members) ? res.data.data.members : null);
+    if (!Array.isArray(rawList)) {
+      throw new Error('Invalid circle members response');
+    }
     return rawList.map((m: any) => ({
       id: m.id || m.member_id,
       user_id: m.user_id,
@@ -222,6 +246,7 @@ export async function listCircleMembers(circleId: string): Promise<CircleMember[
     }));
   } catch (err) {
     console.warn('[careCircleService] listCircleMembers error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
@@ -252,13 +277,18 @@ export interface CaregiverRelationship {
   assignments: CaregiverAssignment[];
 }
 
-export async function listCircleCaregivers(circleId: string): Promise<CaregiverRelationship[]> {
+export async function listCircleCaregivers(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CaregiverRelationship[]> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}/caregivers`);
     const data = res.data?.data ?? res.data;
-    return Array.isArray(data) ? data : [];
+    if (!Array.isArray(data)) throw new Error('Invalid caregivers response');
+    return data;
   } catch (err) {
     console.warn('[careCircleService] listCircleCaregivers error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
@@ -331,8 +361,13 @@ export async function updateMemberPermissions(
   };
   try {
     await apiClient.put(`/care-circles/${circleId}/members/${memberId}/permissions`, payload);
-  } catch (err) {
-    await apiClient.patch(`/care-circles/${circleId}/members/${memberId}/permissions`, payload);
+  } catch (err: any) {
+    const status = err?.response?.status;
+    if (status === 404 || status === 405) {
+      await apiClient.patch(`/care-circles/${circleId}/members/${memberId}/permissions`, payload);
+      return;
+    }
+    throw err;
   }
 }
 
@@ -389,17 +424,47 @@ export async function lookupCircleInvite(code: string): Promise<{
   };
 }
 
-export async function redeemCircleInvite(code: string): Promise<any> {
+export async function redeemCircleInvite(
+  code: string,
+  capabilities?: { manageOwnRoutines?: boolean; findCaregivers?: boolean },
+): Promise<any> {
   const clean = (code || '').trim();
-  const res = await apiClient.post(`/care-circles/invitations/${encodeURIComponent(clean)}/join`);
+  const res = await apiClient.post(
+    `/care-circles/invitations/${encodeURIComponent(clean)}/join`,
+    capabilities ?? {},
+  );
   return res.data?.data ?? res.data;
 }
 
-export async function listJoinRequests(circleId: string): Promise<JoinRequest[]> {
+export interface PendingCircleJoinRequest {
+  id: string;
+  circle_id: string;
+  circle_name: string;
+  owner_name: string;
+  status: 'PENDING' | string;
+  requested_manage_own_routines: boolean | null;
+  requested_find_caregivers: boolean | null;
+  created_at: string;
+}
+
+export async function listMyPendingJoinRequests(): Promise<PendingCircleJoinRequest[]> {
+  const res = await apiClient.get('/care-circles/join-requests/my-pending');
+  const data = res.data?.data ?? res.data;
+  if (!Array.isArray(data)) throw new Error('Invalid pending join requests response');
+  return data;
+}
+
+export async function listJoinRequests(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<JoinRequest[]> {
   try {
     const res = await apiClient.get(`/care-circles/${circleId}/join-requests`);
     const d = res.data?.data ?? res.data?.requests;
-    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.requests) ? res.data.data.requests : []);
+    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.requests) ? res.data.data.requests : null);
+    if (!Array.isArray(rawList)) {
+      throw new Error('Invalid join requests response');
+    }
     return rawList.map((row: any) => ({
       id: row.id,
       circle_id: row.circle_id,
@@ -413,6 +478,7 @@ export async function listJoinRequests(circleId: string): Promise<JoinRequest[]>
     }));
   } catch (err) {
     console.warn('[careCircleService] listJoinRequests error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }
@@ -427,10 +493,17 @@ export async function reviewJoinRequest(
 
 // ─── Associated Patients ──────────────────────────────────────────────────────
 
-export async function listCirclePatients(circleId: string): Promise<CirclePatient[]> {  try {
+export async function listCirclePatients(
+  circleId: string,
+  options?: { throwOnError?: boolean },
+): Promise<CirclePatient[]> {
+  try {
     const res = await apiClient.get(`/care-circles/${circleId}/patients`);
     const d = res.data?.data ?? res.data?.patients;
-    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.patients) ? res.data.data.patients : []);
+    const rawList = Array.isArray(d) ? d : (Array.isArray(res.data?.data?.patients) ? res.data.data.patients : null);
+    if (!Array.isArray(rawList)) {
+      throw new Error('Invalid circle patients response');
+    }
     return rawList.map((p: any) => ({
       id: p.id || p.patient_id || p.association_id,
       name: p.name || 'Patient',
@@ -449,6 +522,7 @@ export async function listCirclePatients(circleId: string): Promise<CirclePatien
     }));
   } catch (err) {
     console.warn('[careCircleService] listCirclePatients error:', err);
+    if (options?.throwOnError) throw err;
     return [];
   }
 }

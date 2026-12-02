@@ -50,7 +50,7 @@ export interface PatientOnboardingState {
   dementiaType: string;
   stage: string;
   otherConditions: string[];
-  takesMedication: boolean;
+  takesMedication: boolean | null;
   medications: PatientMedicationItem[];
   careNeeds: string[];
   safetyConcerns: string[];
@@ -68,7 +68,7 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
     returnToStep,
   } = route.params || {};
 
-  const { firebaseUser, login, refreshUser } = useAuth();
+  const { firebaseUser, user, status, login, refreshUser } = useAuth();
 
   const [currentStep, setCurrentStep] = useState<number>(
     returnToStep || 1
@@ -90,19 +90,19 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
     photoUri: undefined,
     primaryLanguage: DEFAULT_LANGUAGE_CODE,
     additionalLanguages: [],
-    communicationPreferences: ['simple_text'],
+    communicationPreferences: [],
     city: '',
     livingArrangement: '',
     diagnosisStatus: '',
     dementiaType: '',
     stage: '',
     otherConditions: [],
-    takesMedication: false,
+    takesMedication: null,
     medications: [],
-    careNeeds: ['medications', 'safety_navigation'],
-    safetyConcerns: ['none'],
+    careNeeds: [],
+    safetyConcerns: [],
     emergencyContactName: '',
-    emergencyContactRelation: 'Spouse',
+    emergencyContactRelation: '',
     emergencyContactPhone: '',
   });
 
@@ -216,6 +216,10 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
 
   const handleFinalSubmit = async () => {
     if (submitting) return;
+    if (status === 'no_profile' && user?.role && user.role !== 'PATIENT') {
+      setSubmitError('Account role mismatch. Please sign out and sign in again.');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError(null);

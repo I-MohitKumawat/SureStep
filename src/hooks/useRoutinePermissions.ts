@@ -73,19 +73,29 @@ export function useRoutinePermissions(patientId: string): RoutinePermissions {
           }
           return;
         }
-        const contextSource = careContext?.profiles?.patientOnboardingSource ?? null;
-        let onboardingSource: string | null = null;
+        const profiles = careContext?.profiles;
+        const contextCapability =
+          typeof profiles?.canManageOwnRoutines === 'boolean'
+            ? profiles.canManageOwnRoutines
+            : profiles?.patientOnboardingSource === 'SELF'
+              ? true
+              : profiles?.patientOnboardingSource === 'FAMILY'
+                ? false
+                : null;
+        let canMutate: boolean = Boolean(contextCapability);
         try {
           const profileRes = await getPatientProfile(patientId);
-          onboardingSource =
-            profileRes?.data?.data?.onboarding_source ??
-            profileRes?.data?.onboarding_source ??
-            contextSource;
+          const pData = profileRes?.data?.data?.profile ?? profileRes?.data?.data ?? profileRes?.data;
+          if (typeof pData?.can_manage_own_routines === 'boolean') {
+            canMutate = pData.can_manage_own_routines;
+          } else if (pData?.onboarding_source === 'SELF' || pData?.onboarding_source === 'FAMILY') {
+            canMutate = pData.onboarding_source === 'SELF';
+          }
         } catch {
-          onboardingSource = contextSource;
+          // Fall back to authenticated context capability if transient fetch fails
+          canMutate = Boolean(contextCapability);
         }
         if (seq !== resolveSeqRef.current) return;
-        const canMutate = onboardingSource === 'SELF';
         setPermissions({
           canViewRoutines: true,
           canCreateRoutine: canMutate,
@@ -194,7 +204,14 @@ export function useRoutinePermissions(patientId: string): RoutinePermissions {
         setPermissions({ ...DENIED_PERMISSIONS, permissionsLoading: false });
       }
     }
-  }, [status, user?.id, user?.role, patientId, careContext?.profiles?.patientOnboardingSource]);
+  }, [
+    status,
+    user?.id,
+    user?.role,
+    patientId,
+    careContext?.profiles?.patientOnboardingSource,
+    careContext?.profiles?.canManageOwnRoutines,
+  ]);
 
   useEffect(() => {
     void evaluatePermissions();
@@ -218,6 +235,7 @@ export function useRoutinePermissions(patientId: string): RoutinePermissions {
     };
 
     const events = [
+      'patient:capabilities_updated',
       'circle:permissions_changed',
       'relationship:change',
       'circle:member_removed',

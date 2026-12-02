@@ -15,10 +15,10 @@ import type { OnboardingIntent } from '../../../types/navigation.types';
 
 interface Step5Props {
   intent: OnboardingIntent;
-  takesMedication: boolean;
+  takesMedication: boolean | null;
   medications: PatientMedicationItem[];
   onUpdate: (fields: {
-    takesMedication?: boolean;
+    takesMedication?: boolean | null;
     medications?: PatientMedicationItem[];
   }) => void;
   onNext: () => void;
@@ -191,23 +191,23 @@ export const Step5Medications: React.FC<Step5Props> = ({
               }
               accessibilityRole="radio"
               accessibilityState={{
-                checked: takesMedication,
+                checked: takesMedication === true,
               }}
               className={`min-h-[48px] flex-1 flex-row items-center justify-center gap-[8px] rounded-[12px] border px-[12px] py-[10px] active:opacity-70 ${
-                takesMedication
+                takesMedication === true
                   ? 'border-brand bg-care-selected'
                   : 'border-care-border bg-white'
               }`}
             >
               <Ionicons
                 name={
-                  takesMedication
+                  takesMedication === true
                     ? 'checkmark-circle'
                     : 'ellipse-outline'
                 }
                 size={19}
                 color={
-                  takesMedication
+                  takesMedication === true
                     ? '#0E7A67'
                     : '#52605D'
                 }
@@ -215,7 +215,7 @@ export const Step5Medications: React.FC<Step5Props> = ({
 
               <Text
                 className={`font-inter-medium text-[14px] ${
-                  takesMedication
+                  takesMedication === true
                     ? 'text-brand-dark'
                     : 'text-care-ink'
                 }`}
@@ -230,23 +230,23 @@ export const Step5Medications: React.FC<Step5Props> = ({
               onPress={selectNoMedication}
               accessibilityRole="radio"
               accessibilityState={{
-                checked: !takesMedication,
+                checked: takesMedication === false,
               }}
               className={`min-h-[48px] flex-1 flex-row items-center justify-center gap-[8px] rounded-[12px] border px-[12px] py-[10px] active:opacity-70 ${
-                !takesMedication
+                takesMedication === false
                   ? 'border-brand bg-care-selected'
                   : 'border-care-border bg-white'
               }`}
             >
               <Ionicons
                 name={
-                  !takesMedication
+                  takesMedication === false
                     ? 'checkmark-circle'
                     : 'ellipse-outline'
                 }
                 size={19}
                 color={
-                  !takesMedication
+                  takesMedication === false
                     ? '#0E7A67'
                     : '#52605D'
                 }
@@ -254,7 +254,7 @@ export const Step5Medications: React.FC<Step5Props> = ({
 
               <Text
                 className={`font-inter-medium text-[14px] ${
-                  !takesMedication
+                  takesMedication === false
                     ? 'text-brand-dark'
                     : 'text-care-ink'
                 }`}
@@ -267,7 +267,7 @@ export const Step5Medications: React.FC<Step5Props> = ({
 
           {/* Conditional medication setup */}
 
-          {takesMedication && (
+          {takesMedication === true && (
             <>
               <View className="my-[16px] h-px bg-care-border" />
 

@@ -28,7 +28,7 @@ interface Step9Props {
     dementiaType: string;
     stage: string;
     otherConditions: string[];
-    takesMedication: boolean;
+    takesMedication: boolean | null;
     medications: PatientMedicationItem[];
     careNeeds: string[];
     safetyConcerns: string[];
@@ -338,13 +338,15 @@ export const Step9Review: React.FC<Step9Props> = ({
     data.diagnosisStatus === 'DIAGNOSED' ||
     data.diagnosisStatus === 'SUSPECTED';
 
-  const medicationSummary = !data.takesMedication
-    ? 'No regular medications'
-    : data.medications.length === 0
-      ? 'Add medications later'
-      : `${data.medications.length} medication${
-          data.medications.length === 1 ? '' : 's'
-        } added`;
+  const medicationSummary = data.takesMedication === null
+    ? 'Not answered'
+    : !data.takesMedication
+      ? 'No regular medications'
+      : data.medications.length === 0
+        ? 'Add medications later'
+        : `${data.medications.length} medication${
+            data.medications.length === 1 ? '' : 's'
+          } added`;
 
   const safetySummary = data.safetyConcerns.includes('none')
     ? 'No safety concerns'

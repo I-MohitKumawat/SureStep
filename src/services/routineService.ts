@@ -69,6 +69,7 @@ export interface RoutineOccurrence {
   description: string | null;
   instructions?: RoutineInstruction[] | null;
   notes?: string | null;
+  photo_url?: string | null;
   scheduled_date: string;
   scheduled_time: string;
   status: RoutineStatus;
@@ -214,7 +215,11 @@ export async function fetchOccurrences(
   const res = await apiClient.get(`/patients/${patientId}/routines/occurrences`, {
     params: date ? { date } : undefined,
   });
-  return res.data?.data?.occurrences ?? res.data?.occurrences ?? [];
+  const payload = res?.data?.data ?? res?.data;
+  if (!payload || !Array.isArray(payload.occurrences)) {
+    throw new Error('Malformed routine occurrences response');
+  }
+  return payload.occurrences;
 }
 
 /** @deprecated Use fetchOccurrences(patientId, date); kept as a named convenience. */

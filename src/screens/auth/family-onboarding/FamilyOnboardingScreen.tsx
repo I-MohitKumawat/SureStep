@@ -71,6 +71,8 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
 
   const {
     firebaseUser,
+    user,
+    status,
     login,
     refreshUser,
   } = useAuth();
@@ -219,6 +221,10 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
 
   const handleFinalSubmit = async () => {
     if (submitting) return;
+    if (status === 'no_profile' && user?.role && user.role !== 'FAMILY') {
+      setSubmitError('Account role mismatch. Please sign out and sign in again.');
+      return;
+    }
 
     setSubmitting(true);
     setSubmitError(null);
@@ -312,7 +318,32 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
         '[FAMILY_ONBOARDING] Family profile successfully saved'
       );
 
-      /* 5. Authenticate family session */
+      /* 5. Redeem care circle invitation BEFORE transitioning navigator so user gets clear retry state on failure */
+
+      if (
+        state.hasInvite &&
+        state.inviteCode.trim()
+      ) {
+        try {
+          await redeemInviteCode(
+            state.inviteCode.trim()
+          );
+
+          console.log(
+            '[FAMILY_ONBOARDING] Care Circle join request submitted successfully'
+          );
+        } catch (inviteErr: any) {
+          const inviteMsg =
+            inviteErr?.response?.data?.error?.message ||
+            inviteErr?.response?.data?.message ||
+            inviteErr?.message ||
+            'Your Family profile was saved, but the Care Circle invitation code could not be redeemed. You can retry submitting or turn off the invite code on Step 4.';
+          setSubmitError(inviteMsg);
+          return;
+        }
+      }
+
+      /* 6. Authenticate family session */
 
       await login(
         {
@@ -334,29 +365,6 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
         undefined,
         'FAMILY'
       );
-
-      /* 6. Redeem care circle invitation */
-
-      if (
-        state.hasInvite &&
-        state.inviteCode.trim()
-      ) {
-        try {
-          await redeemInviteCode(
-            state.inviteCode.trim()
-          );
-
-          console.log(
-            '[FAMILY_ONBOARDING] Care Circle join request submitted successfully'
-          );
-        } catch (inviteErr: any) {
-          console.warn(
-            '[FAMILY_ONBOARDING] Care Circle redemption non-fatal notice:',
-            inviteErr?.response?.data?.message ||
-              inviteErr?.message
-          );
-        }
-      }
 
       /* 7. Refresh authentication context */
 

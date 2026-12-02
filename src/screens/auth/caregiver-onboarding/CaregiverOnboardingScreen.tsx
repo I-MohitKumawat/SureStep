@@ -68,7 +68,7 @@ export interface CaregiverOnboardingState {
 
   yearsExperience: number | null;
   dementiaExperienceYears: number | null;
-  hasDementiaTraining: boolean;
+  hasDementiaTraining: boolean | null;
 
   careCapabilities: string[];
   specializations: string[];
@@ -101,6 +101,8 @@ export const CaregiverOnboardingScreen: React.FC<
 
   const {
     firebaseUser,
+    user,
+    status,
     login,
     refreshUser,
   } = useAuth();
@@ -138,7 +140,7 @@ export const CaregiverOnboardingScreen: React.FC<
 
       yearsExperience: null,
       dementiaExperienceYears: null,
-      hasDementiaTraining: false,
+      hasDementiaTraining: null,
 
       // Caregiver must select their own skills.
       careCapabilities: [],
@@ -282,6 +284,10 @@ export const CaregiverOnboardingScreen: React.FC<
 
   const handleFinalSubmit = async () => {
     if (submitting) return;
+    if (status === 'no_profile' && user?.role && user.role !== 'CAREGIVER') {
+      setSubmitError('Account role mismatch. Please sign out and sign in again.');
+      return;
+    }
 
     // Prevent saving an unspecified professional role.
     if (!state.professionalRole.trim()) {
@@ -378,7 +384,7 @@ export const CaregiverOnboardingScreen: React.FC<
           state.dementiaExperienceYears ?? 0,
 
         has_dementia_training:
-          state.hasDementiaTraining,
+          state.hasDementiaTraining === true,
 
         care_capabilities:
           state.careCapabilities,

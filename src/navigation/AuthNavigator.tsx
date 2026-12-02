@@ -7,7 +7,6 @@ import { useAuth } from '../context/AuthContext';
 import { WelcomeScreen } from '../screens/auth/WelcomeScreen';
 import { PhoneAuthScreen } from '../screens/auth/PhoneAuthScreen';
 import { RoleSelectionScreen } from '../screens/auth/RoleSelectionScreen';
-import ProfileSetupScreen from '../screens/auth/ProfileSetupScreen';
 
 import { PatientOnboardingScreen } from '../screens/auth/patient-onboarding/PatientOnboardingScreen';
 import { FamilyOnboardingScreen } from '../screens/auth/family-onboarding/FamilyOnboardingScreen';
@@ -52,7 +51,7 @@ export const AuthNavigator: React.FC<Props> = ({
         break;
 
       default:
-        initialRouteName = 'ProfileSetupScreen';
+        initialRouteName = 'RoleSelectionScreen';
         break;
     }
   }
@@ -129,11 +128,6 @@ export const AuthNavigator: React.FC<Props> = ({
             initialParams={{
               intent: 'PROFESSIONAL_CAREGIVER',
             }}
-          />
-
-          <Stack.Screen
-            name="ProfileSetupScreen"
-            component={ProfileSetupScreen}
           />
 
           <Stack.Screen

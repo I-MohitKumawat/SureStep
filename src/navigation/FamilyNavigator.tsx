@@ -13,7 +13,7 @@ import { ActivityIndicator, View } from 'react-native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import type { FamilyStackParams, FamilyTabParams } from '../types/navigation.types';
-import { C } from '../theme/colors';
+import { useFamilyPalette } from '../components/family/FamilyUI';
 
 import { PatientStateProvider } from '../context/PatientStateContext';
 import { FamilyProvider, useFamilyContext } from '../context/FamilyContext';
@@ -48,7 +48,7 @@ import { AlertDetailScreen } from '../screens/family/AlertDetailScreen';
 
 // Settings & Profile
 import { FamilySettingsScreen } from '../screens/family/FamilySettingsScreen';
-import { PatientProfileScreen } from '../screens/shared/PatientProfileScreen';
+import { FamilyPatientProfileScreen } from '../screens/family/FamilyPatientProfileScreen';
 
 // Caregiver Sub-Flow
 import { CareDiscoveryScreen } from '../screens/patient/CareDiscoveryScreen';
@@ -82,11 +82,12 @@ const FamilyTabs: React.FC = () => (
 /** Inner stack — rendered after FamilyProvider is mounted so we can read context. */
 const FamilyStack: React.FC = () => {
   const { isLoading } = useFamilyContext();
+  const palette = useFamilyPalette();
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FAF8F5' }}>
-        <ActivityIndicator size="large" color="#0E7A67" />
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.bg }}>
+        <ActivityIndicator size="large" color={palette.accent} />
       </View>
     );
   }
@@ -104,7 +105,7 @@ const FamilyStack: React.FC = () => {
 
       {/* Settings & Profile */}
       <Stack.Screen name="FamilySettingsScreen" component={FamilySettingsScreen} />
-      <Stack.Screen name="PatientProfileScreen" component={PatientProfileScreen} />
+      <Stack.Screen name="PatientProfileScreen" component={FamilyPatientProfileScreen} />
 
       {/* Patient Sub-Flow */}
       <Stack.Screen name="PatientOverviewScreen" component={PatientOverviewScreen} />

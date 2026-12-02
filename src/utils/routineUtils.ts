@@ -518,6 +518,74 @@ export function serializeRoutineForm(
   };
 }
 
+import { formatLocalHHMM } from './dateUtils';
+
+/**
+ * Selects the current focused occurrence for Patient Home.
+ *
+ * - Sorts occurrences chronologically by 24h `scheduled_time`.
+ * - Never falls back to a `CANCELLED` occurrence.
+ * - Allows explicit user selection (`selectedOccurrenceId`) of any non-cancelled occurrence.
+ * - Uses local device time (`now`) alongside canonical backend status:
+ *   1. Earliest `ONGOING` occurrence (preferring slots <= local HH:MM)
+ *   2. Earliest `SCHEDULED` occurrence whose local time has arrived (`<= nowHHMM`)
+ *   3. Next upcoming `SCHEDULED` occurrence (`> nowHHMM`)
+ *   4. Most recent `OVERDUE` occurrence (read-only informational state; not completable)
+ *   5. Most recently completed occurrence
+ */
+export function selectCurrentRoutineOccurrence<
+  T extends Pick<RoutineOccurrence, 'id' | 'scheduled_time' | 'status'>,
+>(
+  occurrences: readonly T[],
+  now: Date = new Date(),
+  selectedOccurrenceId?: string | null,
+): T | null {
+  if (!Array.isArray(occurrences) || occurrences.length === 0) return null;
+
+  const sortKey = (timeStr?: string | null) =>
+    parseStrictHHMM(timeStr) ?? String(timeStr ?? '');
+
+  const sorted = [...occurrences].sort((a, b) => {
+    const cmp = sortKey(a.scheduled_time).localeCompare(sortKey(b.scheduled_time));
+    return cmp !== 0 ? cmp : String(a.id).localeCompare(String(b.id));
+  });
+
+  const nonCancelled = sorted.filter((occ) => occ.status !== 'CANCELLED');
+  if (nonCancelled.length === 0) return null;
+
+  if (selectedOccurrenceId) {
+    const chosen = nonCancelled.find((occ) => occ.id === selectedOccurrenceId);
+    if (chosen) return chosen;
+  }
+
+  const nowHHMM = formatLocalHHMM(now);
+  const ongoing = nonCancelled.filter((occ) => occ.status === 'ONGOING');
+  if (ongoing.length > 0) {
+    const arrivedOngoing = ongoing.find(
+      (occ) => sortKey(occ.scheduled_time) <= nowHHMM,
+    );
+    return arrivedOngoing ?? ongoing[0];
+  }
+
+  const scheduled = nonCancelled.filter((occ) => occ.status === 'SCHEDULED');
+  if (scheduled.length > 0) {
+    const arrivedScheduled = scheduled.find(
+      (occ) => sortKey(occ.scheduled_time) <= nowHHMM,
+    );
+    return arrivedScheduled ?? scheduled[0];
+  }
+
+  const overdue = [...nonCancelled]
+    .reverse()
+    .find((occ) => occ.status === 'OVERDUE');
+  if (overdue) return overdue;
+
+  const completed = [...nonCancelled]
+    .reverse()
+    .find((occ) => occ.status === 'COMPLETED');
+  return completed ?? null;
+}
+
 /**
  * Adapts a TaskContext projection (`Task`) into a `RoutineOccurrence`-shaped
  * view model so shared `RoutineOccurrenceCard` renders identically in
@@ -550,6 +618,7 @@ export function taskToOccurrenceView(task: any): RoutineOccurrence {
       null,
     instructions: Array.isArray(task.instructions) ? task.instructions : null,
     notes: typeof task.notes === 'string' ? task.notes : null,
+    photo_url: typeof task.photo_url === 'string' ? task.photo_url : null,
     scheduled_time: task.scheduled_time ?? task.time ?? '',
     scheduled_date: task.scheduledDate ?? task.scheduled_date ?? '',
     status: canonicalStatus,
