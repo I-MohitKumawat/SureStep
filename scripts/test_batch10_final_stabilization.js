@@ -12,7 +12,13 @@ console.log('=== BATCH 10 FRONTEND STABILIZATION & SECURITY CHECKS ===');
 
 // 1. Original Welcome & PhoneAuth design preserved (no simplified card layout regression)
 const welcome = read('screens/auth/WelcomeScreen.tsx');
-assert(welcome.includes('CurvedBackground') || welcome.includes('MascotBlob'), 'Original Welcome visual identity preserved');
+assert(
+  welcome.includes('SURESTEP') &&
+    welcome.includes('Your daily care companion') &&
+    welcome.includes('LinearGradient') &&
+    welcome.includes('bg-care-plum'),
+  'Original Welcome visual identity preserved'
+);
 const phoneAuth = read('screens/auth/PhoneAuthScreen.tsx');
 assert(phoneAuth.includes('normalizeSupportedPhone') && phoneAuth.includes('RESEND_COOLDOWN_SEC'), 'PhoneAuth E.164 & cooldown hardening preserved');
 console.log('  ✓ [PASS] 1. Welcome & PhoneAuth original design + E.164 hardening preserved');

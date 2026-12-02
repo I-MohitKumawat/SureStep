@@ -5,7 +5,6 @@
  * TDD Section 10.4.
  */
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import type { UserRoleType } from './enums';
 
 // ─── Onboarding Intent ────────────────────────────────────────────────────────
 export type OnboardingIntent =
@@ -19,7 +18,6 @@ export type AuthStackParams = {
   WelcomeScreen:            undefined;
   PhoneAuthScreen:          undefined;
   RoleSelectionScreen:      undefined;
-  ProfileSetupScreen:       { role?: UserRoleType; intent?: OnboardingIntent } | undefined;
   PatientOnboardingScreen:  { intent: OnboardingIntent; returnToStep?: number };
   FamilyOnboardingScreen:   { intent?: OnboardingIntent; returnToStep?: number } | undefined;
   CaregiverOnboardingScreen: { intent?: OnboardingIntent; returnToStep?: number } | undefined;
@@ -53,13 +51,8 @@ export type PatientStackParams = {
   CareRequestDetailScreen: { requestId: string; onUpdated?: () => void };
   CareRequestsListScreen:  { initialTab?: 'PENDING' | 'ALL' | 'ACTIVE' | 'PAST'; targetPatientId?: string; targetPatientName?: string } | undefined;
   PatientCareTeamScreen:   undefined;
-  PatientGamesScreen:      undefined;
-  PatientStoriesScreen:    undefined;
   PatientActivitiesScreen: undefined;
-  PatientWorkoutScreen:    undefined;
-  PatientRelaxingScreen:   undefined;
   PatientSettingsScreen:   undefined;
-  PatientAiScreen:         undefined;
   ActivityDetailScreen:    { activityId: string };
   ActivityPlayScreen:      { activityId: string };
   ActivityReportsScreen:   undefined;
@@ -85,7 +78,6 @@ export type CaregiverStackParams = {
   CaregiverPatientLocationEditScreen: { patientId: string; patientName?: string };
   CaregiverPatientRoutinesScreen: { patientId: string; patientName: string };
   CaregiverRoutineEditorScreen:   { patientId: string; patientName?: string; mode: 'create' | 'edit'; routine?: any };
-  CaregiverPatientAlertsScreen:   { patientId: string; patientName: string };
   CaregiverAlertFeedScreen:       undefined;
   CaregiverProfileEditScreen:     undefined;
   CaregiverSettingsScreen:        undefined;
@@ -146,7 +138,6 @@ export type FamilyStackParams = {
 
   // Caregiver Sub-Flow
   CareDiscoveryScreen:         { targetPatientId?: string; targetPatientName?: string } | undefined;
-  CaregiverSearchScreen?:      { targetPatientId?: string; targetPatientName?: string } | undefined;
   CaregiverProfileScreen:      { caregiver?: CaregiverListing; caregiverId?: string; targetPatientId?: string; targetPatientName?: string };
   CareRequestScreen:           { caregiver: CaregiverListing; targetPatientId?: string; targetPatientName?: string };
   CareRequestDetailScreen:     { requestId: string; onUpdated?: () => void };

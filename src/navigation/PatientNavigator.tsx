@@ -9,9 +9,6 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import type { PatientStackParams, PatientTabParams } from '../types/navigation.types';
 
 import { TaskProvider }         from '../context/TaskContext';
-import { VoiceProvider }        from '../context/VoiceContext';
-import { CognitionProvider }    from '../context/CognitionContext';
-import { FamiliarityProvider }  from '../context/FamiliarityContext';
 
 
 import { PatientHomeScreen }       from '../screens/patient/PatientHomeScreen';
@@ -33,12 +30,7 @@ import { PatientConnectFamilyScreen } from '../screens/patient/PatientConnectFam
 import { PatientLocationScreen }      from '../screens/patient/PatientLocationScreen';
 import { PatientPersonalDetailsScreen } from '../screens/patient/PatientPersonalDetailsScreen';
 
-import { PatientGamesScreen }      from '../screens/patient/PatientGamesScreen';
-import { PatientStoriesScreen }    from '../screens/patient/PatientStoriesScreen';
-import { PatientWorkoutScreen }    from '../screens/patient/PatientWorkoutScreen';
-import { PatientRelaxingScreen }   from '../screens/patient/PatientRelaxingScreen';
 import { PatientSettingsScreen }   from '../screens/patient/PatientSettingsScreen';
-import { PatientAiScreen }         from '../screens/patient/PatientAiScreen';
 import { ActivityDetailScreen }    from '../screens/patient/ActivityDetailScreen';
 import { ActivityPlayScreen }      from '../screens/patient/ActivityPlayScreen';
 import { ActivityReportsScreen }   from '../screens/patient/ActivityReportsScreen';
@@ -100,13 +92,8 @@ const PatientStack: React.FC = () => {
       <Stack.Screen name="PatientCareTeamScreen"         component={PatientCareTeamScreen} />
 
       {/* Common Patient Screens available to both Self-managed and Assisted Patients */}
-      <Stack.Screen name="PatientGamesScreen"      component={PatientGamesScreen} />
-      <Stack.Screen name="PatientStoriesScreen"    component={PatientStoriesScreen} />
       <Stack.Screen name="PatientActivitiesScreen" component={PatientActivitiesScreen} />
-      <Stack.Screen name="PatientWorkoutScreen"    component={PatientWorkoutScreen} />
-      <Stack.Screen name="PatientRelaxingScreen"   component={PatientRelaxingScreen} />
       <Stack.Screen name="PatientSettingsScreen"   component={PatientSettingsScreen} />
-    <Stack.Screen name="PatientAiScreen"         component={PatientAiScreen} options={{ animation: 'slide_from_bottom' }} />
     <Stack.Screen name="ActivityDetailScreen"    component={ActivityDetailScreen} options={{ animation: 'slide_from_right' }} />
     <Stack.Screen name="ActivityPlayScreen"      component={ActivityPlayScreen}   options={{ animation: 'slide_from_bottom' }} />
     <Stack.Screen name="ActivityReportsScreen"   component={ActivityReportsScreen} options={{ animation: 'slide_from_right' }} />
@@ -126,13 +113,7 @@ const PatientStack: React.FC = () => {
 };
 
 export const PatientNavigator: React.FC = () => (
-  <FamiliarityProvider>
-    <CognitionProvider>
-      <VoiceProvider>
-        <TaskProvider>
-          <PatientStack />
-        </TaskProvider>
-      </VoiceProvider>
-    </CognitionProvider>
-  </FamiliarityProvider>
+  <TaskProvider>
+    <PatientStack />
+  </TaskProvider>
 );

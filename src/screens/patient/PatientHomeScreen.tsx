@@ -21,7 +21,6 @@ import { usePatientTracking } from '../../context/PatientTrackingContext';
 import { useTasks } from '../../context/TaskContext';
 import { writeLocationPing } from '../../utils/geofenceUtils';
 import { getSocket } from '../../services/socketClient';
-import apiClient from '../../services/apiClient';
 import type { PatientStackParams } from '../../types/navigation.types';
 import { startBackgroundTracking, stopBackgroundTracking, updateBackgroundTrackingMode } from '../../utils/locationTask';
 import { getBatteryPercentage, getNetworkStatus } from '../../utils/deviceTelemetry';

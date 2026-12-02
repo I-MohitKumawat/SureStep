@@ -12,7 +12,7 @@ import type {
   AlertType, AlertSeverity, AlertStatus,
   GameType, MetricType, CognitiveTrend,
   StoryMediaType, MoodContext,
-  AvailabilityType, ShiftStatus, PaymentStatus,
+  ShiftStatus,
   DeviceType, MessageMediaType,
 } from './enums';
 

@@ -129,7 +129,6 @@ const FamilyStack: React.FC = () => {
 
       {/* Caregiver Discovery & Requests */}
       <Stack.Screen name="CareDiscoveryScreen" component={CareDiscoveryScreen} />
-      <Stack.Screen name="CaregiverSearchScreen" component={CareDiscoveryScreen as any} />
       <Stack.Screen name="CaregiverProfileScreen" component={CaregiverProfileScreen} />
       <Stack.Screen name="CareRequestScreen" component={CareRequestScreen} />
       <Stack.Screen name="CareRequestDetailScreen" component={CareRequestDetailScreen} />
