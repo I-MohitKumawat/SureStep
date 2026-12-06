@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import type { CaregiverStackParams } from '../../types/navigation.types';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import {
   resolveCircleIdForPatient,
@@ -31,6 +31,9 @@ import { getSocket } from '../../services/socketClient';
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverCareCircleScreen'>;
 
 export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }) => {
+  const C = useScreenColors('CAREGIVER');
+  const styles = makeStyles(C);
+
   const { patientId, patientName } = route.params;
   const { user } = useAuth();
 
@@ -203,7 +206,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
 
       {loading ? (
         <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color={C.primary} />
+          <ActivityIndicator size="large" color={C.accent} />
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -366,19 +369,19 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.surfaceAlt,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingVertical: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: C.border,
   },
   backButton: {
     padding: 4,
@@ -390,21 +393,21 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#111827',
+    color: C.textPrimary,
     fontFamily: F.bold,
   },
   headerSubtitle: {
     fontSize: 13,
-    color: '#6B7280',
+    color: C.textSecondary,
     fontFamily: F.regular,
     marginTop: 2,
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     paddingHorizontal: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: C.border,
   },
   tabItem: {
     flex: 1,
@@ -421,11 +424,11 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#6B7280',
+    color: C.textSecondary,
     fontFamily: F.semiBold,
   },
   tabLabelActive: {
-    color: C.primary,
+    color: C.accent,
   },
   scrollContent: {
     padding: 16,
@@ -437,7 +440,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     textAlign: 'center',
-    color: '#9CA3AF',
+    color: C.textMuted,
     fontFamily: F.regular,
     marginTop: 32,
     fontSize: 15,
@@ -445,7 +448,7 @@ const styles = StyleSheet.create({
   memberCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     padding: 16,
     borderRadius: 16,
     marginBottom: 12,
@@ -465,7 +468,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   memberAvatarText: {
-    color: C.primary,
+    color: C.accent,
     fontSize: 16,
     fontWeight: '700',
     fontFamily: F.bold,
@@ -476,12 +479,12 @@ const styles = StyleSheet.create({
   memberName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#111827',
+    color: C.textPrimary,
     fontFamily: F.semiBold,
   },
   memberRole: {
     fontSize: 13,
-    color: '#6B7280',
+    color: C.textSecondary,
     fontFamily: F.regular,
     marginTop: 2,
   },
@@ -491,7 +494,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   statusBadgeActive: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: C.safe,
   },
   statusBadgePending: {
     backgroundColor: '#FEF3C7',
@@ -502,7 +505,7 @@ const styles = StyleSheet.create({
     fontFamily: F.semiBold,
   },
   statusBadgeTextActive: {
-    color: '#065F46',
+    color: C.safeText,
   },
   statusBadgeTextPending: {
     color: '#D97706',
@@ -523,7 +526,7 @@ const styles = StyleSheet.create({
     fontFamily: F.semiBold,
   },
   codeCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
@@ -538,7 +541,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: C.surfaceAlt,
     paddingBottom: 10,
     marginBottom: 10,
   },
@@ -546,7 +549,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     letterSpacing: 2,
-    color: C.primary,
+    color: C.accent,
     fontFamily: F.bold,
   },
   codeBadge: {
@@ -566,28 +569,28 @@ const styles = StyleSheet.create({
     color: '#0369A1',
   },
   codeUsed: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: C.safe,
   },
   codeTextUsed: {
-    color: '#065F46',
+    color: C.safeText,
   },
   codeExpired: {
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.surfaceAlt,
   },
   codeTextExpired: {
-    color: '#6B7280',
+    color: C.textSecondary,
   },
   codeDetails: {
     marginBottom: 12,
   },
   detailText: {
     fontSize: 13,
-    color: '#6B7280',
+    color: C.textSecondary,
     fontFamily: F.regular,
     marginBottom: 4,
   },
   detailVal: {
-    color: '#374151',
+    color: C.textBody,
     fontWeight: '500',
     fontFamily: F.medium,
   },
@@ -595,7 +598,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: C.surfaceAlt,
     paddingTop: 10,
   },
   iconButton: {
@@ -606,7 +609,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     marginLeft: 8,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: C.border,
   },
   iconButtonText: {
     fontSize: 12,
@@ -619,7 +622,7 @@ const styles = StyleSheet.create({
     borderColor: '#FCA5A5',
   },
   revokeText: {
-    color: '#DC2626',
+    color: C.error,
   },
   modalOverlay: {
     flex: 1,
@@ -627,7 +630,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -648,7 +651,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#111827',
+    color: C.textPrimary,
     fontFamily: F.bold,
   },
   inviteFormContainer: {
@@ -657,17 +660,17 @@ const styles = StyleSheet.create({
   formLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#374151',
+    color: C.textBody,
     fontFamily: F.semiBold,
     marginBottom: 12,
   },
   roleSelectCard: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 12,
     padding: 14,
     marginBottom: 10,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: C.border,
   },
   roleSelectCardActive: {
     borderColor: C.primary,
@@ -700,15 +703,15 @@ const styles = StyleSheet.create({
   roleLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#374151',
+    color: C.textBody,
     fontFamily: F.semiBold,
   },
   roleLabelActive: {
-    color: C.primary,
+    color: C.accent,
   },
   roleDesc: {
     fontSize: 12,
-    color: '#6B7280',
+    color: C.textSecondary,
     fontFamily: F.regular,
     marginLeft: 26,
   },
@@ -741,14 +744,14 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: '800',
     letterSpacing: 6,
-    color: C.primary,
+    color: C.accent,
     fontFamily: F.bold,
     textAlign: 'center',
     marginBottom: 16,
   },
   qrContainer: {
     padding: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -759,7 +762,7 @@ const styles = StyleSheet.create({
   },
   inviteExpiryNote: {
     fontSize: 12,
-    color: '#6B7280',
+    color: C.textSecondary,
     fontFamily: F.regular,
     textAlign: 'center',
     marginTop: 8,

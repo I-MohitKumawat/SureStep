@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/patient-onboarding/Step3LivingSituation.tsx
@@ -77,6 +78,8 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('PATIENT');
+
   const isSelf = intent === 'RECEIVING_CARE';
 
   const [detecting, setDetecting] = useState(false);
@@ -154,7 +157,7 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
       isNextDisabled={!isComplete}
     >
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#244A42',
           shadowOpacity: 0.08,
@@ -165,29 +168,29 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
       >
         {/* City / Area */}
 
-        <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           City or area *
         </Text>
 
         <View className="flex-row items-center gap-[8px]">
           <View
-            className={`min-h-[48px] flex-1 flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[12px] ${
+            className={`min-h-[48px] flex-1 flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
               cityFocused
-                ? 'border-brand'
-                : 'border-care-border'
+                ? 'border-brand dark:border-[#6EE7B7]'
+                : 'border-care-border dark:border-[#384B43]'
             }`}
           >
             <Ionicons
               name="location-outline"
               size={18}
-              color={cityFocused ? '#0E7A67' : '#52605D'}
+              color={cityFocused ? (stepPalette.dark ? stepPalette.accent : '#0E7A67') : stepPalette.muted}
             />
 
             <TextInput
-              className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink"
+              className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
               accessibilityLabel="City or area"
               placeholder="Enter city or area"
-              placeholderTextColor="#68766F"
+              placeholderTextColor={stepPalette.muted}
               value={city}
               onChangeText={(text) => onUpdate({ city: text })}
               onFocus={() => setCityFocused(true)}
@@ -207,26 +210,26 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
               disabled: detecting,
               busy: detecting,
             }}
-            className={`h-[50px] w-[50px] items-center justify-center rounded-[12px] border border-care-border bg-brand-tint active:opacity-70 ${
+            className={`h-[50px] w-[50px] items-center justify-center rounded-[12px] border border-care-border dark:border-[#384B43] bg-brand-tint dark:bg-[#203E32] active:opacity-70 ${
               detecting ? 'opacity-60' : ''
             }`}
           >
             {detecting ? (
               <ActivityIndicator
                 size="small"
-                color="#0E7A67"
+                color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
               />
             ) : (
               <Ionicons
                 name="locate-outline"
                 size={21}
-                color="#0E7A67"
+                color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
               />
             )}
           </Pressable>
         </View>
 
-        <Text className="mt-[6px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+        <Text className="mt-[6px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
           {isSelf
             ? 'Enter your city or use your current location.'
             : 'Enter their city or use your current location if you are with them.'}
@@ -234,15 +237,15 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
 
         {/* Divider */}
 
-        <View className="my-[16px] h-px bg-care-border" />
+        <View className="my-[16px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* Living Arrangement */}
 
-        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Living arrangement *
         </Text>
 
-        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
           {isSelf
             ? 'Who do you currently live with?'
             : 'Who lives at home with them?'}
@@ -269,8 +272,8 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
                 accessibilityState={{ checked: selected }}
                 className={`min-h-[64px] flex-row items-center gap-[10px] rounded-[12px] border px-[10px] py-[10px] active:opacity-70 ${
                   selected
-                    ? 'border-brand bg-care-selected'
-                    : 'border-care-border bg-white'
+                    ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                    : 'border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]'
                 }`}
               >
                 {/* Arrangement Icon */}
@@ -278,8 +281,8 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
                 <View
                   className={`h-[36px] w-[36px] items-center justify-center rounded-[10px] ${
                     selected
-                      ? 'bg-brand-tint'
-                      : 'bg-care-canvas'
+                      ? 'bg-brand-tint dark:bg-[#203E32]'
+                      : 'bg-care-canvas dark:bg-[#121816]'
                   }`}
                 >
                   <Ionicons
@@ -297,14 +300,14 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
                   <Text
                     className={`font-inter-medium text-[13px] ${
                       selected
-                        ? 'text-brand-dark'
-                        : 'text-care-ink'
+                        ? 'text-brand-dark dark:text-[#9CE2D0]'
+                        : 'text-care-ink dark:text-[#F5F7F6]'
                     }`}
                   >
                     {arrangement.title}
                   </Text>
 
-                  <Text className="mt-[3px] font-inter-regular text-[11px] leading-[16px] text-care-muted">
+                  <Text className="mt-[3px] font-inter-regular text-[11px] leading-[16px] text-care-muted dark:text-[#B5C4BD]">
                     {arrangement.desc}
                   </Text>
                 </View>
@@ -314,8 +317,8 @@ export const Step3LivingSituation: React.FC<Step3Props> = ({
                 <View
                   className={`h-[20px] w-[20px] items-center justify-center rounded-full border ${
                     selected
-                      ? 'border-brand bg-brand'
-                      : 'border-care-border bg-white'
+                      ? 'border-brand dark:border-[#6EE7B7] bg-brand'
+                      : 'border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]'
                   }`}
                 >
                   {selected && (

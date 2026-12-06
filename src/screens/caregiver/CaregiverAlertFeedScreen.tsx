@@ -19,7 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { CaregiverStackParams } from '../../types/navigation.types';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import {
   listMySafetyAlerts,
@@ -55,6 +55,9 @@ function timeAgo(dateStr: string): string {
 }
 
 export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
+  const C = useScreenColors('CAREGIVER');
+  const styles = makeStyles(C);
+
   const { user, status } = useAuth();
 
   const [alerts, setAlerts] = useState<SafetyAlert[]>([]);
@@ -177,7 +180,7 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
 
         <View style={styles.content}>
           <View style={styles.rowBetween}>
-            <Text style={[styles.patientName, isSOS && { color: '#DC2626' }]}>
+            <Text style={[styles.patientName, isSOS && { color: C.error }]}>
               {item.patient_name ?? 'Patient'}
             </Text>
             <Text style={styles.timeText}>{timeAgo(item.created_at)}</Text>
@@ -290,23 +293,23 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
 };
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F9FAFB' },
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.surfaceAlt },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: C.surfaceAlt,
     gap: 8,
   },
   backBtn:   { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   refreshBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   headerCenter: { flex: 1, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 8 },
-  headerTitle: { fontFamily: F.bold, fontSize: 17, color: '#111827' },
+  headerTitle: { fontFamily: F.bold, fontSize: 17, color: C.textPrimary },
   unreadBadge: { backgroundColor: '#EF4444', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
   unreadText:  { fontFamily: F.bold, fontSize: 11, color: '#FFFFFF' },
 
@@ -315,7 +318,7 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 20,
     padding: 14,
     gap: 10,
@@ -325,7 +328,7 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     elevation: 1,
     borderWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: C.surfaceAlt,
     overflow: 'hidden',
   },
   cardSOS:   { borderColor: '#FCA5A5', backgroundColor: '#FFF5F5' },
@@ -345,10 +348,10 @@ const styles = StyleSheet.create({
 
   content: { flex: 1 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
-  patientName: { fontFamily: F.bold, fontSize: 14, color: '#111827' },
-  timeText:    { fontFamily: F.regular, fontSize: 11, color: '#9CA3AF' },
-  alertType:   { fontFamily: F.medium, fontSize: 12, color: '#374151', marginBottom: 4 },
-  meta:        { fontFamily: F.regular, fontSize: 11, color: '#9CA3AF', marginBottom: 6 },
+  patientName: { fontFamily: F.bold, fontSize: 14, color: C.textPrimary },
+  timeText:    { fontFamily: F.regular, fontSize: 11, color: C.textMuted },
+  alertType:   { fontFamily: F.medium, fontSize: 12, color: C.textBody, marginBottom: 4 },
+  meta:        { fontFamily: F.regular, fontSize: 11, color: C.textMuted, marginBottom: 6 },
 
   ackBtn: {
     alignSelf: 'flex-start',
@@ -363,8 +366,8 @@ const styles = StyleSheet.create({
   ackedText: { fontFamily: F.medium, fontSize: 11, color: '#10B981' },
 
   center:      { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  loadingText: { fontFamily: F.medium, fontSize: 14, color: '#6B7280', marginTop: 12 },
+  loadingText: { fontFamily: F.medium, fontSize: 14, color: C.textSecondary, marginTop: 12 },
   emptyEmoji:  { fontSize: 40, marginBottom: 12 },
-  emptyTitle:  { fontFamily: F.bold, fontSize: 18, color: '#111827', marginBottom: 8 },
-  emptySub:    { fontFamily: F.regular, fontSize: 14, color: '#6B7280', textAlign: 'center' },
+  emptyTitle:  { fontFamily: F.bold, fontSize: 18, color: C.textPrimary, marginBottom: 8 },
+  emptySub:    { fontFamily: F.regular, fontSize: 14, color: C.textSecondary, textAlign: 'center' },
 });

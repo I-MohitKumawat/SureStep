@@ -1,5 +1,7 @@
+import {AccountPhoto,AppearanceControl} from '../../components/ui/AccountControls';
+import {useRolePalette} from '../../theme/rolePalette';
 import React, { useCallback, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Location from 'expo-location';
@@ -15,7 +17,6 @@ import {
   SettingsText,
   SettingsRow,
   SettingsDivider,
-  SettingsAvatar,
   SettingsButton,
   SettingsNotice,
   useSettingsPalette,
@@ -25,6 +26,7 @@ type Props = NativeStackScreenProps<PatientStackParams, 'PatientSettingsScreen'>
 
 export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
   const p = useSettingsPalette();
+  const rolePalette=useRolePalette('PATIENT');
   const { user, logout, refreshUser } = useAuth();
   const {
     careMode,
@@ -40,8 +42,6 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
   const [error, setError] = useState<string | null>(null);
 
   const patientId = user?.id || null;
-  const name = user?.name || 'Your profile';
-  const photo = (user as any)?.profile_photo_url || (user as any)?.photo_url || null;
 
   useFocusEffect(
     useCallback(() => {
@@ -113,23 +113,9 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <>
       <SettingsPage title="Settings" patientId={patientId} onBack={() => navigation.goBack()}>
-        <SettingsCard>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => navigation.navigate('PatientPersonalDetailsScreen')}
-            className="flex-row items-center gap-3 min-h-[64px]"
-            style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
-          >
-            <SettingsAvatar name={name} uri={photo} size={64} />
-            <View className="flex-1 gap-1">
-              <SettingsHeading>{name}</SettingsHeading>
-              <SettingsText muted>Personal details</SettingsText>
-            </View>
-            <Text className="font-inter-medium text-[14px]" style={{ color: p.accent }}>
-              View
-            </Text>
-          </Pressable>
-        </SettingsCard>
+        <AccountPhoto p={rolePalette}/>
+        <SettingsCard><SettingsRow title="Edit personal details" icon="person-outline" onPress={()=>navigation.navigate('PatientPersonalDetailsScreen')}/><SettingsDivider/><SettingsRow title="Sign out" icon="log-out-outline" onPress={()=>{setError(null);setConfirm('logout');}}/></SettingsCard>
+        <AppearanceControl p={rolePalette}/>
 
         <SettingsHeading>My care</SettingsHeading>
         <SettingsCard>
@@ -180,15 +166,6 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
 
         <SettingsHeading>Account</SettingsHeading>
         <SettingsCard>
-          <SettingsRow
-            title="Sign out"
-            icon="log-out-outline"
-            onPress={() => {
-              setError(null);
-              setConfirm('logout');
-            }}
-          />
-          <SettingsDivider />
           <SettingsRow
             title="Delete account"
             danger

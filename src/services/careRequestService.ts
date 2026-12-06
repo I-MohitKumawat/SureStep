@@ -31,12 +31,16 @@ export interface CareRequestError {
 export function parseCareRequestError(error: any): CareRequestError {
   const data = error?.response?.data;
   const status = error?.response?.status;
-  const message = data?.message || data?.error || error?.message || 'An unexpected error occurred';
-  const code = data?.code || (status === 409 ? 'CONFLICT' : status === 403 ? 'FORBIDDEN' : status === 404 ? 'NOT_FOUND' : 'UNKNOWN_ERROR');
+  const nestedErrorMessage = typeof data?.error === 'object' ? data?.error?.message : data?.error;
+  const message = data?.message || nestedErrorMessage || error?.message || 'An unexpected error occurred';
+  const code =
+    data?.code ||
+    (typeof data?.error === 'object' ? data?.error?.code : undefined) ||
+    (status === 409 ? 'CONFLICT' : status === 403 ? 'FORBIDDEN' : status === 404 ? 'NOT_FOUND' : 'UNKNOWN_ERROR');
 
   return {
     code,
-    message,
+    message: typeof message === 'string' ? message : 'An unexpected error occurred',
     statusCode: status,
   };
 }

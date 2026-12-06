@@ -1,3 +1,9 @@
+import { CaregiverServicesScreen } from '../screens/marketplace/CaregiverServicesScreen';
+import { CaregiverServiceEditorScreen } from '../screens/marketplace/CaregiverServiceEditorScreen';
+import { CaregiverAvailabilityScreen } from '../screens/marketplace/CaregiverAvailabilityScreen';
+import { CareOpportunitiesScreen } from '../screens/marketplace/CareOpportunitiesScreen';
+import { CareOpportunityDetailScreen } from '../screens/marketplace/CareOpportunityDetailScreen';
+import { CareActivityScreen } from '../screens/shared/CareActivityScreen';
 /**
  * SureStep — src/navigation/CaregiverNavigator.tsx
  * Stack navigator for CAREGIVER role.
@@ -12,12 +18,10 @@ import { TaskProvider }         from '../context/TaskContext';
 
 import { CaregiverDashboardScreen }       from '../screens/caregiver/CaregiverDashboardScreen';
 import { CaregiverPatientDetailScreen }   from '../screens/caregiver/CaregiverPatientDetailScreen';
-import { CaregiverAssessmentScreen }      from '../screens/caregiver/CaregiverAssessmentScreen';
 import { CaregiverPatientMapScreen }      from '../screens/caregiver/CaregiverPatientMapScreen';
 import { CaregiverPatientLocationEditScreen } from '../screens/caregiver/CaregiverPatientLocationEditScreen';
 import { SharedPatientRoutinesScreen }    from '../screens/shared/SharedPatientRoutinesScreen';
 import { CaregiverRoutineEditorScreen }   from '../screens/caregiver/CaregiverRoutineEditorScreen';
-import { CaregiverAssessmentViewScreen }  from '../screens/caregiver/CaregiverAssessmentViewScreen';
 import { CaregiverAlertFeedScreen }       from '../screens/caregiver/CaregiverAlertFeedScreen';
 import { CaregiverProfileEditScreen }     from '../screens/caregiver/CaregiverProfileEditScreen';
 import { CaregiverSettingsScreen }        from '../screens/caregiver/CaregiverSettingsScreen';
@@ -38,8 +42,6 @@ const CaregiverStack: React.FC = () => (
     <Stack.Screen name="CareRequestDetailScreen"        component={CareRequestDetailScreen} />
     <Stack.Screen name="CareRequestsListScreen"         component={CareRequestsListScreen} />
     <Stack.Screen name="CaregiverPatientDetailScreen"   component={CaregiverPatientDetailScreen} />
-    <Stack.Screen name="CaregiverAssessmentScreen"      component={CaregiverAssessmentScreen} />
-    <Stack.Screen name="CaregiverAssessmentViewScreen"  component={CaregiverAssessmentViewScreen} />
     <Stack.Screen name="CaregiverPatientMapScreen"      component={CaregiverPatientMapScreen} />
     <Stack.Screen name="CaregiverPatientLocationEditScreen" component={CaregiverPatientLocationEditScreen} />
     <Stack.Screen name="CaregiverPatientRoutinesScreen" component={SharedPatientRoutinesScreen} />
@@ -49,6 +51,12 @@ const CaregiverStack: React.FC = () => (
     <Stack.Screen name="CaregiverSettingsScreen"        component={CaregiverSettingsScreen} />
     <Stack.Screen name="CaregiverCareCircleScreen"      component={CaregiverCareCircleScreen} />
     <Stack.Screen name="JoinCareCircleScreen"           component={JoinCareCircleScreen} />
+    <Stack.Screen name="CaregiverServicesScreen" component={CaregiverServicesScreen} />
+    <Stack.Screen name="CaregiverServiceEditorScreen" component={CaregiverServiceEditorScreen} />
+    <Stack.Screen name="CaregiverAvailabilityScreen" component={CaregiverAvailabilityScreen} />
+    <Stack.Screen name="CareOpportunitiesScreen" component={CareOpportunitiesScreen} />
+    <Stack.Screen name="CareOpportunityDetailScreen" component={CareOpportunityDetailScreen} />
+    <Stack.Screen name="CareActivityScreen" component={CareActivityScreen} />
     <Stack.Screen name="NotificationHistoryScreen"      component={NotificationHistoryScreen} />
     <Stack.Screen name="NotificationSettingsScreen"     component={NotificationSettingsScreen} />
     <Stack.Screen name="NotificationTestScreen"         component={NotificationTestScreen} />

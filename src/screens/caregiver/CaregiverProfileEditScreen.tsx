@@ -2,37 +2,58 @@
  * CaregiverProfileEditScreen.tsx
  * Allows a caregiver to edit their professional profile post-setup.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, Image, Pressable,
   ScrollView, StyleSheet, Switch, Text, TextInput, View,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 // Navigation types migrated to src/types/navigation.types.ts
 import type { CaregiverStackParams } from '../../types/navigation.types';
 // useUserProfile removed — use useAuth() from src/context/AuthContext instead
 import { useAuth } from '../../context/AuthContext';
-import { getCaregiverProfile, updateCaregiverProfile, updateMe, uploadProfilePhoto } from '../../services/userService';
-// supabase removed — all data now via src/services/ + Express API
-import { C } from '../../theme/colors';
+import { updateCaregiverProfile, updateMe, uploadProfilePhoto } from '../../services/userService';
+import { SHIFT_OPTIONS } from '../../types/care.types';
+import {
+  SPECIALIZATION_OPTIONS,
+  normalizeShiftIds,
+  normalizeSpecializationIds,
+  type TaxonomyOption,
+} from '../../constants/careTaxonomy';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
+import { marketplace, marketplaceError } from '../../services/marketplaceService';
+import type { CaregiverSelfProfileDTO } from '../../types/marketplace.types';
+import { TRANSPORTATION_MODE_OPTIONS, PROFESSIONAL_ROLE_OPTIONS } from '../../constants/careTaxonomy';
+import { CAPABILITY_OPTIONS } from '../../types/care.types';
 
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverProfileEditScreen'>;
 
-const SPECIALIZATIONS = ["Alzheimer's",'Dementia','Bedridden Care','Night Care','Emergency Assistance'];
-const AVAILABILITY    = ['Day Shift','Night Shift','Full Time','Emergency Calls'];
 const LANGUAGES       = ['English','Hindi','Kannada','Tamil','Telugu','Malayalam','Bengali'];
-const TRANSPORT       = ['Own Vehicle','Public Transport','None'];
+const TRANSPORT = ['Not specified',...TRANSPORTATION_MODE_OPTIONS.map(o=>o.label)];
 
-function Chips({ options, selected, onToggle }: { options:string[]; selected:string[]; onToggle:(v:string)=>void }) {
+function Chips({
+  options,
+  selected,
+  onToggle,
+}: {
+  options: Array<string | TaxonomyOption>;
+  selected: string[];
+  onToggle: (v: string) => void;
+}) {
+  const C = useScreenColors('CAREGIVER');
+  const s = makeStyles(C);
   return (
     <View style={s.chips}>
       {options.map(opt => {
-        const on = selected.includes(opt);
+        const id = typeof opt === 'string' ? opt : opt.id;
+        const label = typeof opt === 'string' ? opt : opt.label;
+        const on = selected.includes(id);
         return (
-          <Pressable key={opt} onPress={() => onToggle(opt)} style={[s.chip, on && s.chipOn]}>
-            <Text style={[s.chipTxt, on && s.chipTxtOn]}>{opt}</Text>
+          <Pressable key={id} onPress={() => onToggle(id)} style={[s.chip, on && s.chipOn]}>
+            <Text style={[s.chipTxt, on && s.chipTxtOn]}>{label}</Text>
           </Pressable>
         );
       })}
@@ -41,12 +62,14 @@ function Chips({ options, selected, onToggle }: { options:string[]; selected:str
 }
 
 function Stepper({ label, value, onChange }: { label:string; value:number; onChange:(v:number)=>void }) {
+  const C = useScreenColors('CAREGIVER');
+  const s = makeStyles(C);
   return (
     <View style={s.stepperRow}>
       <Text style={s.stepperLbl}>{label}</Text>
       <View style={s.stepperCtrl}>
         <Pressable style={s.stepperBtn} onPress={() => onChange(Math.max(0, value-1))}>
-          <Text style={s.stepperBtnT}>âˆ’</Text>
+          <Text style={s.stepperBtnT}>−</Text>
         </Pressable>
         <Text style={s.stepperVal}>{value}</Text>
         <Pressable style={s.stepperBtn} onPress={() => onChange(value+1)}>
@@ -58,6 +81,8 @@ function Stepper({ label, value, onChange }: { label:string; value:number; onCha
 }
 
 function ToggleRow({ label, sub, value, onChange }: { label:string; sub?:string; value:boolean; onChange:(v:boolean)=>void }) {
+  const C = useScreenColors('CAREGIVER');
+  const s = makeStyles(C);
   return (
     <View style={s.toggleRow}>
       <View style={{ flex:1 }}>
@@ -70,6 +95,8 @@ function ToggleRow({ label, sub, value, onChange }: { label:string; sub?:string;
 }
 
 function Dropdown({ label, value, options, onSelect }: { label:string; value:string; options:string[]; onSelect:(v:string)=>void }) {
+  const C = useScreenColors('CAREGIVER');
+  const s = makeStyles(C);
   const [open, setOpen] = useState(false);
   return (
     <View style={{ marginBottom:14 }}>
@@ -77,7 +104,7 @@ function Dropdown({ label, value, options, onSelect }: { label:string; value:str
         {value ? <Text style={s.fLbl}>{label}</Text> : null}
         <View style={s.fRow}>
           <Text style={[s.fInput, !value && { color: C.textMuted }]}>{value || label}</Text>
-          <Text style={s.chevron}>{open ? 'â–´' : 'â–¾'}</Text>
+          <Text style={s.chevron}>{open ? '▴' : '▾'}</Text>
         </View>
       </Pressable>
       {open && (
@@ -95,50 +122,61 @@ function Dropdown({ label, value, options, onSelect }: { label:string; value:str
 }
 
 export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
+  const C = useScreenColors('CAREGIVER');
+  const s = makeStyles(C);
+
   const { user, updateUser } = useAuth();
-  const [profile, setProfile] = useState<any>(null);
+  const activeUidRef = useRef(user?.id ?? null);
+  useEffect(() => {
+    activeUidRef.current = user?.id ?? null;
+  }, [user?.id]);
+  const [profile, setProfile] = useState<CaregiverSelfProfileDTO|null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const saveLock=useRef(false);
+  const [loadFailed,setLoadFailed]=useState(false);
   const [photoUri, setPhotoUri] = useState<string|null>(null);
 
   const [yearsExp,        setYearsExp]        = useState(0);
   const [dementiaExp,     setDementiaExp]     = useState(false);
-  const [patientsHandled, setPatientsHandled] = useState(0);
   const [specs,           setSpecs]           = useState<string[]>([]);
   const [langsSpoken,     setLangsSpoken]     = useState<string[]>([]);
   const [availTypes,      setAvailTypes]      = useState<string[]>([]);
   const [radiusKm,        setRadiusKm]        = useState(10);
   const [transport,       setTransport]       = useState('');
-  const [hourlyRate,      setHourlyRate]      = useState('');
-  const [dailyRate,       setDailyRate]       = useState('');
+  const [headline,setHeadline]=useState('');
+  const [serviceCity,setServiceCity]=useState('');
+  const [role,setRole]=useState<string[]>([]);
+  const [capabilities,setCapabilities]=useState<string[]>([]);
+  const [dementiaYears,setDementiaYears]=useState(0);
   const [aboutMe,         setAboutMe]         = useState('');
-  const [emergencyResp,   setEmergencyResp]   = useState(false);
-  const [canAssist,       setCanAssist]       = useState(false);
 
   const fetchProfile = useCallback(async () => {
     if (!user?.id) return;
-    setLoading(true);
+    setLoading(true);setLoadFailed(false);setProfile(null);
     try {
-      const res = await getCaregiverProfile(user.id);
-      if (res.data) {
-        const p = res.data?.data ?? res.data;
-        setProfile(p);
-        setYearsExp(p.yearsExperience ?? 0);
-        setDementiaExp(p.dementiaExperience ?? false);
-        setPatientsHandled(p.patientsHandled ?? 0);
-        setSpecs(p.specializations ?? []);
-        setLangsSpoken(p.languagesSpoken ?? []);
-        setAvailTypes(p.availabilityTypes ?? []);
-        setRadiusKm(p.serviceRadiusKm ?? 10);
-        setTransport(p.transportationMode ?? '');
-        setHourlyRate(p.hourlyRate ?? '');
-        setDailyRate(p.dailyRate ?? '');
-        setAboutMe(p.aboutMe ?? '');
-        setEmergencyResp(p.emergencyResponse ?? false);
-        setCanAssist(p.canAssistNearby ?? false);
-      }
+      const uid=user.id;
+      const result=await marketplace.profile();
+      if(activeUidRef.current!==uid)return;
+      const p=result.profile;
+      setProfile(p);
+      setPhotoUri(null);
+      setYearsExp(p.yearsOfExperience);
+      setDementiaYears(p.dementiaExperienceYears);
+      setDementiaExp(p.hasDementiaTraining);
+      setSpecs(normalizeSpecializationIds(p.specializations ?? []));
+      setLangsSpoken(p.languagesSpoken ?? []);
+      setAvailTypes(normalizeShiftIds(p.availabilityTypes ?? []));
+      setRadiusKm(p.serviceRadiusKm);
+      setTransport(TRANSPORTATION_MODE_OPTIONS.find(o=>o.id===p.transportationMode)?.label??'Not specified');
+      setAboutMe(p.bio??'');
+      setHeadline(p.headline??'');
+      setServiceCity(p.serviceCity??'');
+      setRole(p.professionalRole?[p.professionalRole]:[]);
+      setCapabilities(p.careCapabilities??[]);
+
     } catch (e) {
-      console.error('[CaregiverProfileEdit] failed to fetch profile:', e);
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -160,45 +198,65 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const handleSave = async () => {
+    if(saveLock.current||saving||loadFailed||!profile||profile.userId!==user?.id)return;
+    saveLock.current=true;
+    const saveUid = user?.id;
     setSaving(true);
     try {
-      let remotePhotoUrl = profile?.photo_url;
-      if (photoUri && photoUri !== profile?.photo_url) {
+      if(dementiaYears>yearsExp)throw new Error('Dementia experience cannot exceed total experience.');
+      if(radiusKm<1||radiusKm>200)throw new Error('Service radius must be between 1 and 200 km.');
+
+      let remotePhotoUrl = profile?.photoUrl;
+      if (photoUri && photoUri !== profile?.photoUrl) {
         remotePhotoUrl = await uploadProfilePhoto(photoUri);
+        if (!saveUid || activeUidRef.current !== saveUid) return;
         await updateMe({ photo_url: remotePhotoUrl });
+        if (activeUidRef.current !== saveUid) return;
         updateUser({ photo_url: remotePhotoUrl });
       }
+      if (!saveUid || activeUidRef.current !== saveUid) return;
 
       await updateCaregiverProfile({
-        ...profile,
-        role: 'caregiver',
-        yearsExperience: yearsExp, dementiaExperience: dementiaExp, patientsHandled,
-        specializations: specs, languagesSpoken: langsSpoken, availabilityTypes: availTypes,
-        serviceRadiusKm: radiusKm, transportationMode: transport,
-        hourlyRate, dailyRate, aboutMe,
-        emergencyResponse: emergencyResp, canAssistNearby: canAssist,
+        professional_role: role[0]||null,
+        headline: headline.trim()||null,
+        years_of_experience: yearsExp,
+        has_dementia_training: dementiaExp,
+        dementia_experience_years: dementiaYears,
+        specializations: specs,
+        languages_spoken: langsSpoken,
+        availability_types: availTypes,
+        service_radius_km: radiusKm,
+        max_patients: profile.maxPatients,
+        bio: aboutMe.trim() || null,
+        care_capabilities: capabilities,
+        qualifications: profile.qualifications.map(q=>({title:q.title,issuer:q.issuer,year:q.year})),
+        service_city: serviceCity.trim()||null,
+        transportation_mode: TRANSPORTATION_MODE_OPTIONS.find(o=>o.label===transport)?.id??null,
+        availability_status: profile.availabilityStatus,
+        schedule_timezone: profile.scheduleTimezone,
       });
-      navigation.goBack();
+      if(activeUidRef.current===saveUid)navigation.goBack();
     } catch (e) {
-      Alert.alert('Save failed', e instanceof Error ? e.message : 'Please try again.');
-    } finally { setSaving(false); }
+      Alert.alert('Save failed', marketplaceError(e));
+    } finally { saveLock.current=false;setSaving(false); }
   };
 
-  const photoSrc = photoUri ?? profile?.photo_url;
+  const photoSrc = photoUri ?? profile?.photoUrl;
 
   if (loading) {
     return (
-      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F1F4F4' }}>
-        <ActivityIndicator color={C.primary} size="large" />
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: C.bg }}>
+        <ActivityIndicator color={C.accent} size="large" />
       </View>
     );
   }
 
+  if(loadFailed||!profile)return <SafeAreaView style={s.root}><View style={s.topBar}><Pressable onPress={()=>navigation.goBack()}><Text style={s.backTxt}>Back</Text></Pressable></View><View style={{padding:20,gap:16}}><Text style={s.topTitle}>Profile unavailable</Text><Pressable onPress={()=>void fetchProfile()} style={s.saveBtn}><Text style={s.saveTxt}>Try again</Text></Pressable></View></SafeAreaView>;
   return (
-    <View style={s.root}>
+    <SafeAreaView edges={['top','bottom','left','right']} style={s.root}>
       <View style={s.topBar}>
         <Pressable onPress={() => navigation.goBack()} style={s.backBtn}>
-          <Text style={s.backTxt}>â€¹ Back</Text>
+          <Text style={s.backTxt}>‹ Back</Text>
         </Pressable>
         <Text style={s.topTitle}>Professional Profile</Text>
         <Pressable onPress={() => void handleSave()} disabled={saving} style={s.saveBtn}>
@@ -208,74 +266,67 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
 
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         {/* Photo */}
-        <Pressable onPress={() => void pickPhoto()} style={s.photoWrap}>
+        <Pressable onPress={() => void pickPhoto()} style={s.photoWrap} accessibilityRole="button" accessibilityLabel="Change profile photo">
           {photoSrc
             ? <Image source={{ uri: photoSrc }} style={s.photo} />
             : <View style={s.photoFallback}><Text style={{ fontSize:38 }}>👤</Text></View>}
           <View style={s.photoPlus}><Text style={{ color:'#fff', fontSize:16, fontFamily: F.bold }}>+</Text></View>
         </Pressable>
 
-        <Text style={s.secTitle}>Experience</Text>
+        <Text style={[s.fLbl,{textAlign:'center',marginBottom:12}]}>Tap photo to change</Text>
+        <View style={s.sectionCard}><Text style={s.secTitle}>Experience</Text>
+        <Chips options={PROFESSIONAL_ROLE_OPTIONS} selected={role} onToggle={v=>setRole(old=>old.includes(v)?[]:[v])} />
         <Stepper label="Years of Experience" value={yearsExp} onChange={setYearsExp} />
-        <Stepper label="Patients Handled" value={patientsHandled} onChange={setPatientsHandled} />
-        <ToggleRow label="Dementia Care Experience" value={dementiaExp} onChange={setDementiaExp} />
+        <Stepper label="Years of dementia care" value={dementiaYears} onChange={setDementiaYears}/>
+        <ToggleRow label="Dementia care training" value={dementiaExp} onChange={setDementiaExp} />
 
-        <Text style={s.secTitle}>Specializations</Text>
-        <Chips options={SPECIALIZATIONS} selected={specs} onToggle={v => setSpecs(toggle(specs,v))} />
+        </View><View style={s.sectionCard}><Text style={s.secTitle}>Specializations</Text>
+        <Chips options={SPECIALIZATION_OPTIONS} selected={specs} onToggle={v => setSpecs(toggle(specs,v))} />
 
+        <Text style={s.secTitle}>Care capabilities</Text><Chips options={CAPABILITY_OPTIONS} selected={capabilities} onToggle={v=>setCapabilities(toggle(capabilities,v))}/>
         <Text style={s.secTitle}>Languages Spoken</Text>
         <Chips options={LANGUAGES} selected={langsSpoken} onToggle={v => setLangsSpoken(toggle(langsSpoken,v))} />
 
-        <Text style={s.secTitle}>Available For</Text>
-        <Chips options={AVAILABILITY} selected={availTypes} onToggle={v => setAvailTypes(toggle(availTypes,v))} />
+        </View><View style={s.sectionCard}><Text style={s.secTitle}>Available For</Text>
+        <Chips options={SHIFT_OPTIONS.map((o) => ({ id: o.id, label: o.label }))} selected={availTypes} onToggle={v => setAvailTypes(toggle(availTypes,v))} />
 
         <Text style={s.secTitle}>Location & Transport</Text>
+        <View style={s.fWrap}><Text style={s.fLbl}>Service city</Text><TextInput style={s.fInput} value={serviceCity} onChangeText={setServiceCity} placeholder="City" placeholderTextColor={C.textMuted}/></View>
         <Stepper label="Service Radius (km)" value={radiusKm} onChange={setRadiusKm} />
         <Dropdown label="Transportation Mode" value={transport} options={TRANSPORT} onSelect={setTransport} />
 
-        <Text style={s.secTitle}>Charges</Text>
-        <View style={s.fWrap}>
-          {hourlyRate ? <Text style={s.fLbl}>Hourly Rate</Text> : null}
-          <TextInput style={s.fInput} value={hourlyRate} onChangeText={setHourlyRate} placeholder="Hourly Rate (e.g. â‚¹300/hr)" placeholderTextColor={C.textMuted} />
-        </View>
-        <View style={s.fWrap}>
-          {dailyRate ? <Text style={s.fLbl}>Daily Rate</Text> : null}
-          <TextInput style={s.fInput} value={dailyRate} onChangeText={setDailyRate} placeholder="Daily Rate (e.g. â‚¹2000/day)" placeholderTextColor={C.textMuted} />
-        </View>
-
+        </View><View style={s.sectionCard}><Text style={s.secTitle}>Professional headline</Text>
+        <View style={s.fWrap}><TextInput style={s.fInput} value={headline} onChangeText={setHeadline} placeholder="Short professional headline" placeholderTextColor={C.textMuted}/></View>
         <Text style={s.secTitle}>About Me</Text>
         <View style={[s.fWrap, { minHeight: 90 }]}>
           <TextInput style={[s.fInput, { textAlignVertical:'top', minHeight:70 }]}
             value={aboutMe} onChangeText={setAboutMe} multiline
-            placeholder="Introduce yourself to patientsâ€¦" placeholderTextColor={C.textMuted} />
+            placeholder="Introduce yourself to patients…" placeholderTextColor={C.textMuted} />
         </View>
 
-        <Text style={s.secTitle}>Emergency Settings</Text>
-        <ToggleRow label="Emergency Response Availability" sub="Available for patient emergencies" value={emergencyResp} onChange={setEmergencyResp} />
-        <ToggleRow label="Can Assist Nearby Patients" sub="Help patients near you in emergencies" value={canAssist} onChange={setCanAssist} />
-
-        <View style={{ height: 40 }} />
+        </View><View style={s.sectionCard}><Text style={s.secTitle}>Services and visibility</Text><Text style={s.toggleSub}>Set your prices and publish services separately. Editing this profile does not grant visibility consent.</Text><Pressable style={s.saveBtn} onPress={()=>navigation.navigate('CaregiverServicesScreen')}><Text style={s.saveTxt}>My services</Text></Pressable></View><View style={{ height: 24 }} />
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 };
 
-const s = StyleSheet.create({
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
   root:  { flex:1, backgroundColor: C.bg },
-  topBar:{ flexDirection:'row', alignItems:'center', paddingHorizontal:16, paddingTop:56, paddingBottom:12, backgroundColor: C.surface, borderBottomWidth:1, borderBottomColor: C.border },
+  topBar:{ flexDirection:'row', alignItems:'center', paddingHorizontal:16, paddingTop:12, paddingBottom:12, backgroundColor: C.surface, borderBottomWidth:1, borderBottomColor: C.border },
   backBtn:{ paddingRight:12, paddingVertical:4 },
-  backTxt:{ fontFamily: F.regular, fontSize:16, color: C.primary },
+  backTxt:{ fontFamily: F.regular, fontSize:16, color: C.accent },
   topTitle:{ flex:1, fontFamily: F.bold, fontSize:17, color: C.textPrimary, textAlign:'center' },
-  saveBtn: { paddingLeft:12, paddingVertical:4, paddingHorizontal:14, backgroundColor: C.primary, borderRadius:10 },
+  saveBtn: { paddingLeft:12, paddingVertical:12, paddingHorizontal:16, backgroundColor: C.primary, borderRadius:10 },
   saveTxt: { fontFamily: F.bold, fontSize:14, color:'#fff' },
   scroll: { paddingHorizontal:20, paddingTop:20, paddingBottom:60 },
   photoWrap:   { alignSelf:'center', marginBottom:24, position:'relative' },
   photo:       { width:88, height:88, borderRadius:44 },
-  photoFallback:{ width:88, height:88, borderRadius:44, backgroundColor:'#E5E7EB', alignItems:'center', justifyContent:'center' },
-  photoPlus:   { position:'absolute', bottom:0, right:0, width:26, height:26, borderRadius:13, backgroundColor: C.primary, alignItems:'center', justifyContent:'center', borderWidth:2, borderColor:'#fff' },
-  secTitle:{ fontFamily: F.bold, fontSize:12, color: C.textSecondary, letterSpacing:0.8, textTransform:'uppercase', marginTop:22, marginBottom:10 },
+  photoFallback:{ width:88, height:88, borderRadius:44, backgroundColor: C.border, alignItems:'center', justifyContent:'center' },
+  photoPlus:   { position:'absolute', bottom:0, right:0, width:26, height:26, borderRadius:13, backgroundColor: C.primary, alignItems:'center', justifyContent:'center', borderWidth:2, borderColor: C.surface },
+  sectionCard:{backgroundColor:C.surface,borderColor:C.border,borderWidth:1,borderRadius:20,padding:16,marginBottom:14},
+  secTitle:{ fontFamily: F.bold, fontSize:17, color: C.textPrimary, marginTop:6, marginBottom:12 },
   fWrap:  { borderWidth:1.5, borderColor: C.border, borderRadius:14, paddingHorizontal:14, paddingTop:8, paddingBottom:8, marginBottom:12, minHeight:52, justifyContent:'center' },
-  fLbl:   { fontFamily: F.regular, fontSize:11, color: C.primary, marginBottom:2 },
+  fLbl:   { fontFamily: F.regular, fontSize:11, color: C.accent, marginBottom:2 },
   fInput: { fontFamily: F.regular, fontSize:15, color: C.textPrimary, padding:0, minHeight:28 },
   fRow:   { flexDirection:'row', alignItems:'center' },
   chevron:{ fontSize:13, color: C.textSecondary, marginLeft:6 },
@@ -283,7 +334,7 @@ const s = StyleSheet.create({
   ddItem: { paddingVertical:11, paddingHorizontal:16 },
   ddItemOn:{ backgroundColor: C.primaryLight },
   ddTxt:  { fontFamily: F.regular, fontSize:15, color: C.textPrimary },
-  ddTxtOn:{ fontFamily: F.bold, color: C.primary },
+  ddTxtOn:{ fontFamily: F.bold, color: C.accent },
   chips:  { flexDirection:'row', flexWrap:'wrap', gap:8, marginBottom:4 },
   chip:   { paddingHorizontal:14, paddingVertical:8, borderRadius:20, borderWidth:1.5, borderColor: C.border, backgroundColor: C.surface },
   chipOn: { backgroundColor: C.primary, borderColor: C.primary },
@@ -295,7 +346,7 @@ const s = StyleSheet.create({
   stepperRow:{ flexDirection:'row', alignItems:'center', paddingVertical:10, borderBottomWidth:1, borderBottomColor: C.border + '40', marginBottom:2 },
   stepperLbl:{ flex:1, fontFamily: F.regular, fontSize:14, color: C.textPrimary },
   stepperCtrl:{ flexDirection:'row', alignItems:'center', gap:12 },
-  stepperBtn: { width:32, height:32, borderRadius:16, backgroundColor: C.primaryLight ?? '#D1FAE5', alignItems:'center', justifyContent:'center' },
-  stepperBtnT:{ fontFamily: F.bold, fontSize:18, color: C.primary, lineHeight:22 },
+  stepperBtn: { width:44, height:44, borderRadius:14, backgroundColor: C.primaryLight ?? '#D1FAE5', alignItems:'center', justifyContent:'center' },
+  stepperBtnT:{ fontFamily: F.bold, fontSize:18, color: C.accent, lineHeight:22 },
   stepperVal: { fontFamily: F.bold, fontSize:16, color: C.textPrimary, minWidth:28, textAlign:'center' },
 });

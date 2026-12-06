@@ -143,7 +143,7 @@ useFocusEffect(
       headerRight={
         phoneDisplay ? (
           <Text
-            className="font-inter-regular text-[12px] text-care-muted"
+            className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]"
           >
             {phoneDisplay}
           </Text>

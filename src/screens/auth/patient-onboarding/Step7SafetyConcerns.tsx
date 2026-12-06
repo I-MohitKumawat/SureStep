@@ -108,7 +108,7 @@ export const Step7SafetyConcerns: React.FC<Step7Props> = ({
       isNextDisabled={safetyConcerns.length === 0}
     >
       <View className="gap-[12px]">
-        <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted">
+        <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted dark:text-[#B5C4BD]">
           {isSelf
             ? 'Select any concerns that apply to you.'
             : 'Select any concerns that apply to them.'}
@@ -117,7 +117,7 @@ export const Step7SafetyConcerns: React.FC<Step7Props> = ({
         {/* Main white container */}
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[12px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
           style={{
             shadowColor: '#244A42',
             shadowOpacity: 0.08,
@@ -153,8 +153,8 @@ export const Step7SafetyConcerns: React.FC<Step7Props> = ({
                           : 'min-h-[112px] items-center justify-center gap-[8px] pt-[24px]'
                       } ${
                         selected
-                          ? 'border-brand bg-care-selected'
-                          : 'border-care-border bg-care-canvas'
+                          ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                          : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                       }`}
                     >
                       {/* Selection indicator */}
@@ -196,8 +196,8 @@ export const Step7SafetyConcerns: React.FC<Step7Props> = ({
                             : 'text-center'
                         } ${
                           selected
-                            ? 'text-brand-dark'
-                            : 'text-care-ink'
+                            ? 'text-brand-dark dark:text-[#9CE2D0]'
+                            : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
                         {item.title}
@@ -211,7 +211,7 @@ export const Step7SafetyConcerns: React.FC<Step7Props> = ({
 
           {/* Divider */}
 
-          <View className="my-[14px] h-px bg-care-border" />
+          <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
           {/* No safety concerns */}
 
@@ -222,8 +222,8 @@ export const Step7SafetyConcerns: React.FC<Step7Props> = ({
             accessibilityState={{ checked: noConcerns }}
             className={`min-h-[56px] flex-row items-center gap-[12px] rounded-[12px] border px-[12px] py-[10px] active:opacity-70 ${
               noConcerns
-                ? 'border-brand bg-care-selected'
-                : 'border-care-border bg-care-canvas'
+                ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
             }`}
           >
             <Ionicons
@@ -237,8 +237,8 @@ export const Step7SafetyConcerns: React.FC<Step7Props> = ({
             <Text
               className={`flex-1 font-inter-medium text-[13px] leading-[18px] ${
                 noConcerns
-                  ? 'text-brand-dark'
-                  : 'text-care-ink'
+                  ? 'text-brand-dark dark:text-[#9CE2D0]'
+                  : 'text-care-ink dark:text-[#F5F7F6]'
               }`}
             >
               No safety concerns

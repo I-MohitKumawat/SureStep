@@ -6,7 +6,7 @@
 import React, { useState, useMemo } from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { C } from '../../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../../theme/useScreenColors';
 import { F } from '../../../theme/fonts';
 import { useAlerts } from '../../../context/AlertContext';
 import { AlertCard } from '../../alerts/AlertCard';
@@ -20,6 +20,9 @@ type Props = {
 };
 
 export const DashboardAlertsTab: React.FC<Props> = ({ patientId, patientName }) => {
+  const C = useScreenColors('CAREGIVER');
+  const styles=makeLocalStyles(C);
+
   const {
     getAlertsForPatient,
     getUnackedCountForPatient,
@@ -141,7 +144,7 @@ export const DashboardAlertsTab: React.FC<Props> = ({ patientId, patientName }) 
   );
 };
 
-const styles = StyleSheet.create({
+const makeLocalStyles = (C:ScreenColors) => StyleSheet.create({
   container: {
     backgroundColor: '#FAFAFA',
     borderRadius: 20,
@@ -170,18 +173,18 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontFamily: F.bold,
     fontSize: 20,
-    color: '#111827',
+    color: C.textPrimary,
   },
   headerSub: {
     fontFamily: F.regular,
     fontSize: 11,
-    color: '#6B7280',
+    color: C.textSecondary,
     marginTop: 2,
   },
   countBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEE2E2',
+    backgroundColor: C.dangerBg,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
@@ -200,7 +203,7 @@ const styles = StyleSheet.create({
   },
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 10,
     padding: 2,
     marginBottom: 14,
@@ -214,7 +217,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   tabButtonActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     shadowColor: '#000',
     shadowOpacity: 0.05,
     shadowOffset: { width: 0, height: 1 },
@@ -231,11 +234,11 @@ const styles = StyleSheet.create({
   tabLabel: {
     fontFamily: F.medium,
     fontSize: 12,
-    color: '#6B7280',
+    color: C.textSecondary,
   },
   tabLabelActive: {
     fontFamily: F.bold,
-    color: '#111827',
+    color: C.textPrimary,
   },
   tabIndicator: {
     position: 'absolute',
@@ -255,12 +258,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: F.bold,
     fontSize: 14,
-    color: '#374151',
+    color: C.textBody,
   },
   sectionCount: {
     fontFamily: F.medium,
     fontSize: 12,
-    color: '#9CA3AF',
+    color: C.textMuted,
   },
   listContainer: {
     gap: 12,
@@ -269,17 +272,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 32,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: C.border,
     borderStyle: 'dashed',
   },
   emptyIconWrap: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 10,
@@ -293,7 +296,7 @@ const styles = StyleSheet.create({
   emptyText: {
     fontFamily: F.regular,
     fontSize: 12,
-    color: '#9CA3AF',
+    color: C.textMuted,
     textAlign: 'center',
     paddingHorizontal: 16,
   },

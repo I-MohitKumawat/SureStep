@@ -7,7 +7,7 @@ import type { Ionicons } from '@expo/vector-icons';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 
-export type CaregiverTab = 'Home' | 'Alerts' | 'Settings';
+export type CaregiverTab = 'Home' | 'Work' | 'Alerts' | 'Settings';
 
 export type CaregiverDashboardTabItem = {
   id: CaregiverTab;

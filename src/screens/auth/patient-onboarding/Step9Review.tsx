@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/patient-onboarding/Step9Review.tsx
@@ -145,11 +146,11 @@ const DetailRow: React.FC<DetailRowProps> = ({
   value,
 }) => (
   <View className="flex-row items-start justify-between gap-[12px] py-[5px]">
-    <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+    <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
       {label}
     </Text>
 
-    <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink">
+    <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
       {value || 'Not provided'}
     </Text>
   </View>
@@ -165,10 +166,12 @@ interface DetailListProps {
 const DetailList: React.FC<DetailListProps> = ({
   items,
   emptyText = 'None selected',
-}) => (
+}) => {
+  const palette = useRolePalette('PATIENT');
+  return (
   <View className="gap-[8px]">
     {items.length === 0 ? (
-      <Text className="font-inter-regular text-[13px] text-care-muted">
+      <Text className="font-inter-regular text-[13px] text-care-muted dark:text-[#B5C4BD]">
         {emptyText}
       </Text>
     ) : (
@@ -180,17 +183,18 @@ const DetailList: React.FC<DetailListProps> = ({
           <Ionicons
             name="checkmark-circle-outline"
             size={17}
-            color="#0E7A67"
+            color={palette.dark ? palette.accent : '#0E7A67'}
           />
 
-          <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-ink">
+          <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
             {item}
           </Text>
         </View>
       ))
     )}
   </View>
-);
+  );
+};
 
 /* Expandable review section */
 
@@ -216,7 +220,10 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
   onToggle,
   onEdit,
   children,
-}) => (
+}) => {
+  const palette = useRolePalette('PATIENT');
+  const accentColor = palette.dark ? palette.accent : '#0E7A67';
+  return (
   <View>
     {/* Summary */}
 
@@ -231,20 +238,20 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
       }}
       className="min-h-[70px] flex-row items-center gap-[10px] px-[4px] py-[12px] active:opacity-70"
     >
-      <View className="h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-brand-tint">
+      <View className="h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-brand-tint dark:bg-[#203E32]">
         <Ionicons
           name={icon}
           size={20}
-          color="#0E7A67"
+          color={accentColor}
         />
       </View>
 
       <View className="flex-1">
-        <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink">
+        <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
           {title}
         </Text>
 
-        <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted">
+        <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted dark:text-[#B5C4BD]">
           {summary}
         </Text>
       </View>
@@ -252,17 +259,17 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
       <Ionicons
         name={expanded ? 'chevron-up' : 'chevron-down'}
         size={17}
-        color="#52605D"
+        color={palette.muted}
       />
     </Pressable>
 
     {/* Expanded details */}
 
     {expanded && (
-      <View className="mb-[12px] rounded-[12px] border border-care-border bg-care-canvas p-[12px]">
+      <View className="mb-[12px] rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] p-[12px]">
         {children}
 
-        <View className="mt-[10px] border-t border-care-border pt-[6px]">
+        <View className="mt-[10px] border-t border-care-border dark:border-[#384B43] pt-[6px]">
           <Pressable
             onPress={onEdit}
             disabled={disabled}
@@ -274,10 +281,10 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
             <Ionicons
               name="pencil-outline"
               size={15}
-              color="#0E7A67"
+              color={accentColor}
             />
 
-            <Text className="font-inter-semibold text-[13px] text-brand-dark">
+            <Text className="font-inter-semibold text-[13px] text-brand-dark dark:text-[#9CE2D0]">
               Edit details
             </Text>
           </Pressable>
@@ -286,10 +293,11 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
     )}
 
     {showDivider && (
-      <View className="h-px bg-care-border" />
+      <View className="h-px bg-care-border dark:bg-[#30453B]" />
     )}
   </View>
-);
+  );
+};
 
 /* Main screen */
 
@@ -302,6 +310,8 @@ export const Step9Review: React.FC<Step9Props> = ({
   submitting,
   submitError,
 }) => {
+  const stepPalette=useRolePalette('PATIENT');
+
   const isSelf = intent === 'RECEIVING_CARE';
 
   // All sections are collapsed initially.
@@ -383,7 +393,7 @@ export const Step9Review: React.FC<Step9Props> = ({
     >
       <View className="gap-[12px]">
 
-        <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted">
+        <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted dark:text-[#B5C4BD]">
           Review your details before finishing.
         </Text>
 
@@ -392,20 +402,20 @@ export const Step9Review: React.FC<Step9Props> = ({
         {!!submitError && (
           <View
             accessibilityRole="alert"
-            className="flex-row items-start gap-[10px] rounded-[12px] border border-red-200 bg-red-50 p-[12px]"
+            className="flex-row items-start gap-[10px] rounded-[12px] border border-red-200 dark:border-[#642C30] bg-red-50 dark:bg-[#382222] p-[12px]"
           >
             <Ionicons
               name="alert-circle-outline"
               size={21}
-              color="#DC2626"
+              color={stepPalette.danger}
             />
 
             <View className="flex-1">
-              <Text className="font-inter-semibold text-[13px] text-red-700">
+              <Text className="font-inter-semibold text-[13px] text-red-700 dark:text-[#FCA5A5]">
                 Unable to complete setup
               </Text>
 
-              <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700">
+              <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
                 {submitError}
               </Text>
             </View>
@@ -415,7 +425,7 @@ export const Step9Review: React.FC<Step9Props> = ({
         {/* Main review container */}
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[12px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
           style={{
             shadowColor: '#244A42',
             shadowOpacity: 0.08,
@@ -481,8 +491,8 @@ export const Step9Review: React.FC<Step9Props> = ({
             />
 
             {data.communicationPreferences.length > 0 && (
-              <View className="mt-[8px] border-t border-care-border pt-[10px]">
-                <Text className="mb-[8px] font-inter-semibold text-[12px] text-care-ink">
+              <View className="mt-[8px] border-t border-care-border dark:border-[#384B43] pt-[10px]">
+                <Text className="mb-[8px] font-inter-semibold text-[12px] text-care-ink dark:text-[#F5F7F6]">
                   Communication preferences
                 </Text>
 
@@ -575,8 +585,8 @@ export const Step9Review: React.FC<Step9Props> = ({
               </>
             )}
 
-            <View className="mt-[8px] border-t border-care-border pt-[10px]">
-              <Text className="mb-[8px] font-inter-semibold text-[12px] text-care-ink">
+            <View className="mt-[8px] border-t border-care-border dark:border-[#384B43] pt-[10px]">
+              <Text className="mb-[8px] font-inter-semibold text-[12px] text-care-ink dark:text-[#F5F7F6]">
                 Other health factors
               </Text>
 
@@ -605,14 +615,14 @@ export const Step9Review: React.FC<Step9Props> = ({
 
             {data.takesMedication &&
               data.medications.length === 0 && (
-                <View className="mt-[8px] flex-row items-center gap-[8px] rounded-[10px] bg-brand-tint p-[10px]">
+                <View className="mt-[8px] flex-row items-center gap-[8px] rounded-[10px] bg-brand-tint dark:bg-[#203E32] p-[10px]">
                   <Ionicons
                     name="time-outline"
                     size={19}
-                    color="#0E7A67"
+                    color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                   />
 
-                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-brand-dark">
+                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-brand-dark dark:text-[#9CE2D0]">
                     Medication schedule not added yet.
                   </Text>
                 </View>
@@ -624,14 +634,14 @@ export const Step9Review: React.FC<Step9Props> = ({
                   {data.medications.map((medication) => (
                     <View
                       key={medication.id}
-                      className="rounded-[10px] border border-care-border bg-white p-[10px]"
+                      className="rounded-[10px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[10px]"
                     >
-                      <Text className="font-inter-semibold text-[13px] text-care-ink">
+                      <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
                         {medication.name}
                       </Text>
 
                       {!!medication.dosage && (
-                        <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted">
+                        <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
                           {medication.dosage}
                         </Text>
                       )}
@@ -642,15 +652,15 @@ export const Step9Review: React.FC<Step9Props> = ({
                             (time, index) => (
                               <View
                                 key={`${time}-${index}`}
-                                className="flex-row items-center gap-[4px] rounded-[8px] bg-brand-tint px-[8px] py-[4px]"
+                                className="flex-row items-center gap-[4px] rounded-[8px] bg-brand-tint dark:bg-[#203E32] px-[8px] py-[4px]"
                               >
                                 <Ionicons
                                   name="time-outline"
                                   size={12}
-                                  color="#0E7A67"
+                                  color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                                 />
 
-                                <Text className="font-inter-medium text-[11px] text-brand-dark">
+                                <Text className="font-inter-medium text-[11px] text-brand-dark dark:text-[#9CE2D0]">
                                   {time}
                                 </Text>
                               </View>
@@ -660,7 +670,7 @@ export const Step9Review: React.FC<Step9Props> = ({
                       )}
 
                       {!!medication.instructions && (
-                        <Text className="mt-[8px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                        <Text className="mt-[8px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                           {medication.instructions}
                         </Text>
                       )}
@@ -735,10 +745,10 @@ export const Step9Review: React.FC<Step9Props> = ({
                 <Ionicons
                   name="information-circle-outline"
                   size={19}
-                  color="#0E7A67"
+                  color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                 />
 
-                <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                   No emergency contact configured.
                 </Text>
               </View>

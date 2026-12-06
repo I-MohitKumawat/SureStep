@@ -6,6 +6,7 @@ import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { C } from '../../theme/colors';
+import {useTheme} from '../../theme/ThemeContext';
 import { F } from '../../theme/fonts';
 
 export interface ChipOption {
@@ -28,6 +29,7 @@ export const MultiSelectChips: React.FC<MultiSelectChipsProps> = ({
   onToggle,
   allowMultiple = true,
 }) => {
+  const {colors,mode}=useTheme();
   return (
     <View style={s.container}>
       {options.map((opt) => {
@@ -38,7 +40,7 @@ export const MultiSelectChips: React.FC<MultiSelectChipsProps> = ({
             onPress={() => onToggle(opt.id)}
             activeOpacity={0.8}
             style={[
-              s.chip,
+              s.chip, {backgroundColor:colors.surface,borderColor:colors.borderSubtle},
               isSelected && s.chipSelected,
             ]}
           >
@@ -46,11 +48,11 @@ export const MultiSelectChips: React.FC<MultiSelectChipsProps> = ({
               <Ionicons
                 name={opt.icon}
                 size={16}
-                color={isSelected ? '#FFFFFF' : C.primary}
+                color={isSelected ? '#FFFFFF' : mode==='dark'?'#6EE7B7':C.primary}
                 style={{ marginRight: 6 }}
               />
             ) : null}
-            <Text style={[s.chipText, isSelected && s.chipTextSelected]}>
+            <Text style={[s.chipText, {color:colors.textPrimary}, isSelected && s.chipTextSelected]}>
               {opt.label}
             </Text>
             {isSelected ? (

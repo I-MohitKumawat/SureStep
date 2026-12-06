@@ -8,9 +8,15 @@ import {
   View,
 } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
-import type { CaregiverListing } from './CaregiverSearchView';
+import {
+  formatCapabilityLabel,
+  formatRoleLabel,
+  formatShiftLabel,
+  formatSpecializationLabel,
+} from '../../constants/careTaxonomy';
+import type { CaregiverListing } from '../../types/caregiverListing.types';
 
 interface Props {
   caregiver: CaregiverListing;
@@ -19,6 +25,8 @@ interface Props {
   targetPatientName?: string;
   onBack: () => void;
   onConfirm: (c: CaregiverListing) => void;
+  reportControl?: React.ReactNode;
+  canRequest?: boolean;
 }
 
 export const CaregiverDetailView: React.FC<Props> = ({
@@ -27,7 +35,11 @@ export const CaregiverDetailView: React.FC<Props> = ({
   targetPatientName,
   onBack,
   onConfirm,
+  reportControl,
+  canRequest=true,
 }) => {
+  const C=useScreenColors();
+  const styles=makeStyles(C);
   const yearsExp =
     caregiver.yearsOfExperience ??
     caregiver.years_experience ??
@@ -42,16 +54,13 @@ export const CaregiverDetailView: React.FC<Props> = ({
     caregiver.hasDementiaTraining ?? caregiver.has_dementia_training,
   );
 
-  const rating = caregiver.rating;
-  const ratingCount = caregiver.ratingCount ?? caregiver.rating_count ?? 0;
-  const isUnrated = rating == null || ratingCount === 0;
 
   const photoUrl = caregiver.photoUrl || caregiver.profile_photo_url;
-  const roleTitle =
+  const roleTitle = formatRoleLabel(
     caregiver.professionalRole ||
-    caregiver.professional_role ||
-    caregiver.specialty ||
-    'Caregiver';
+      caregiver.professional_role ||
+      caregiver.specialty,
+  );
 
   const bio = caregiver.fullBio || caregiver.bio || caregiver.about_me || '';
 
@@ -66,7 +75,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
   const availability = caregiver.availabilityTypes || caregiver.availability_types || [];
   const qualifications = caregiver.qualifications || [];
   const city = caregiver.serviceCity || caregiver.service_city || caregiver.location;
-  const radius = caregiver.serviceRadiusKm ?? caregiver.service_radius_km ?? 10;
+  const radius = caregiver.serviceRadiusKm ?? caregiver.service_radius_km;
 
   const isLinked =
     linkStatus === 'ACTIVE' ||
@@ -87,10 +96,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <Text style={styles.headerTitle}>Caregiver</Text>
-        <View style={styles.sosPill}>
-          <Ionicons name="call" size={14} color="#DC2626" style={{ marginRight: 4 }} />
-          <Text style={styles.sosText}>SOS</Text>
-        </View>
+<View style={{width:52}}/>
       </View>
 
       <ScrollView
@@ -152,7 +158,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <View style={styles.pricingCard}>
             <Text style={styles.pricingLabel}>HOURLY RATE</Text>
             <Text style={styles.pricingValue}>
-              {hourlyRate != null && hourlyRate > 0 ? `₹${Math.round(hourlyRate)}` : 'Flexible'}
+              {hourlyRate != null && hourlyRate > 0 ? `₹${Math.round(hourlyRate)}` : 'Not listed'}
             </Text>
             <Text style={styles.pricingSub}>per hour</Text>
           </View>
@@ -162,9 +168,9 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <View style={styles.pricingCard}>
             <Text style={styles.pricingLabel}>DAILY RATE</Text>
             <Text style={styles.pricingValue}>
-              {dailyRate != null && dailyRate > 0 ? `₹${Math.round(dailyRate)}` : 'Flexible'}
+              {dailyRate != null && dailyRate > 0 ? `₹${Math.round(dailyRate)}` : 'Not listed'}
             </Text>
-            <Text style={styles.pricingSub}>per 8-12 hr shift</Text>
+            <Text style={styles.pricingSub}>per day</Text>
           </View>
 
           <View style={styles.pricingDivider} />
@@ -172,9 +178,9 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <View style={styles.pricingCard}>
             <Text style={styles.pricingLabel}>SERVICE AREA</Text>
             <Text style={styles.pricingValue} numberOfLines={1}>
-              {city || 'Local Area'}
+              {city || 'Not listed'}
             </Text>
-            <Text style={styles.pricingSub}>{radius} km radius</Text>
+            <Text style={styles.pricingSub}>{radius!=null?`${radius} km radius`:'Radius not listed'}</Text>
           </View>
         </View>
 
@@ -189,7 +195,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
               {capabilities.map((cap, idx) => (
                 <View key={`cap-${idx}`} style={styles.capabilityItem}>
                   <View style={styles.capabilityDot} />
-                  <Text style={styles.capabilityText}>{cap}</Text>
+                  <Text style={styles.capabilityText}>{formatCapabilityLabel(cap)}</Text>
                 </View>
               ))}
             </View>
@@ -206,7 +212,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
             <View style={styles.tagsWrap}>
               {specializations.map((spec, idx) => (
                 <View key={`spec-${idx}`} style={styles.specChip}>
-                  <Text style={styles.specChipText}>{spec}</Text>
+                  <Text style={styles.specChipText}>{formatSpecializationLabel(spec)}</Text>
                 </View>
               ))}
             </View>
@@ -228,7 +234,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
             <Feather name="book-open" size={18} color={C.primary} style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>Qualifications & Training</Text>
+            <Text style={styles.sectionTitle}>Qualifications & Training (Self-reported)</Text>
           </View>
 
           {hasTraining && (
@@ -283,7 +289,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
               {availability.map((shift, idx) => (
                 <View key={`shift-${idx}`} style={styles.shiftBadge}>
                   <Feather name="clock" size={13} color="#0E7A67" style={{ marginRight: 6 }} />
-                  <Text style={styles.shiftBadgeText}>{shift}</Text>
+                  <Text style={styles.shiftBadgeText}>{formatShiftLabel(shift)}</Text>
                 </View>
               ))}
             </View>
@@ -299,42 +305,12 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <Text style={styles.areaText}>
             Serving patients across{' '}
             <Text style={{ fontFamily: F.bold, color: C.textPrimary }}>
-              {city || 'designated operational sectors'}
-            </Text>{' '}
-            within a{' '}
-            <Text style={{ fontFamily: F.bold, color: C.textPrimary }}>{radius} km</Text> travel
-            radius.
+              {city || 'an unspecified service area'}
+            </Text>{radius!=null?` within a ${radius} km travel radius.`:'. Travel radius not specified.'}
           </Text>
         </View>
 
-        {/* Reviews Section */}
-        <View style={styles.sectionCard}>
-          <View style={styles.sectionHeaderRow}>
-            <Feather name="message-square" size={18} color={C.primary} style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>Patient & Family Reviews</Text>
-          </View>
-          {isUnrated ? (
-            <View style={styles.reviewsEmpty}>
-              <Ionicons name="chatbox-ellipses-outline" size={32} color={C.textMuted} />
-              <Text style={styles.reviewsEmptyTitle}>No reviews yet</Text>
-              <Text style={styles.reviewsEmptySub}>
-                Reviews will appear here after completed care arrangements.
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.reviewsSummary}>
-              <Text style={styles.reviewsBigScore}>{rating.toFixed(1)}</Text>
-              <View style={{ marginLeft: 12 }}>
-                <Text style={styles.reviewsCountText}>
-                  Based on {ratingCount} {ratingCount === 1 ? 'review' : 'reviews'}
-                </Text>
-                <Text style={styles.reviewsHonestSub}>
-                  Feedback from care circle members
-                </Text>
-              </View>
-            </View>
-          )}
-        </View>
+        {reportControl}
 
         {/* Spacer for bottom floating bar */}
         <View style={{ height: 120 }} />
@@ -345,7 +321,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
         <View style={styles.privacyReassurance}>
           <Feather name="lock" size={12} color="#059669" style={{ marginRight: 4 }} />
           <Text style={styles.privacyText}>
-            Contact details revealed upon mutual care confirmation
+            Care requests do not grant access to patient records
           </Text>
         </View>
 
@@ -359,23 +335,23 @@ export const CaregiverDetailView: React.FC<Props> = ({
             <Ionicons name="time-outline" size={18} color="#92400E" style={{ marginRight: 6 }} />
             <Text style={styles.pendingText}>Care Request Pending Confirmation</Text>
           </View>
-        ) : (
+        ) : canRequest ? (
           <Pressable
             style={({ pressed }) => [styles.ctaBtn, pressed && styles.ctaBtnPressed]}
             onPress={() => onConfirm(caregiver)}
           >
             <Text style={styles.ctaBtnText}>{ctaLabel}</Text>
           </Pressable>
-        )}
+        ) : null}
       </View>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.bg,
   },
   headerNav: {
     flexDirection: 'row',
@@ -383,9 +359,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: C.border,
   },
   backBtn: {
     flexDirection: 'row',
@@ -431,12 +407,12 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   heroCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 20,
     padding: 20,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
@@ -453,17 +429,17 @@ const styles = StyleSheet.create({
     height: 88,
     borderRadius: 44,
     borderWidth: 3,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
   },
   heroAvatarFallback: {
     width: 88,
     height: 88,
     borderRadius: 44,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
   },
   heroName: {
     fontFamily: F.bold,
@@ -503,7 +479,7 @@ const styles = StyleSheet.create({
   heroNewBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
@@ -511,7 +487,7 @@ const styles = StyleSheet.create({
   heroNewBadgeText: {
     fontFamily: F.semiBold,
     fontSize: 12,
-    color: '#475569',
+    color: C.textSecondary,
   },
   heroStatsRow: {
     flexDirection: 'row',
@@ -524,7 +500,7 @@ const styles = StyleSheet.create({
   heroStatItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
@@ -532,7 +508,7 @@ const styles = StyleSheet.create({
   heroStatText: {
     fontFamily: F.medium,
     fontSize: 12,
-    color: '#334155',
+    color: C.textPrimary,
   },
   heroLangRow: {
     flexDirection: 'row',
@@ -546,12 +522,12 @@ const styles = StyleSheet.create({
   },
   pricingRibbon: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     paddingVertical: 14,
     paddingHorizontal: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     marginBottom: 14,
     alignItems: 'center',
   },
@@ -583,11 +559,11 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   sectionCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     marginBottom: 14,
   },
   sectionHeaderRow: {
@@ -606,12 +582,12 @@ const styles = StyleSheet.create({
   capabilityItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.bg,
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: C.border,
   },
   capabilityDot: {
     width: 6,
@@ -623,7 +599,7 @@ const styles = StyleSheet.create({
   capabilityText: {
     fontFamily: F.medium,
     fontSize: 13,
-    color: '#334155',
+    color: C.textPrimary,
     flex: 1,
   },
   tagsWrap: {
@@ -647,24 +623,24 @@ const styles = StyleSheet.create({
   bioText: {
     fontFamily: F.regular,
     fontSize: 14,
-    color: '#334155',
+    color: C.textPrimary,
     lineHeight: 22,
   },
   qualificationItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.bg,
     padding: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: C.border,
     marginBottom: 8,
   },
   qualIconWrap: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#E6F4F1',
+    backgroundColor: C.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
@@ -689,7 +665,7 @@ const styles = StyleSheet.create({
   shiftBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E6F4F1',
+    backgroundColor: C.primaryLight,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 8,
@@ -697,12 +673,12 @@ const styles = StyleSheet.create({
   shiftBadgeText: {
     fontFamily: F.medium,
     fontSize: 12,
-    color: '#0E7A67',
+    color: C.accent,
   },
   areaText: {
     fontFamily: F.regular,
     fontSize: 13,
-    color: '#475569',
+    color: C.textSecondary,
     lineHeight: 20,
   },
   reviewsEmpty: {
@@ -752,9 +728,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: C.border,
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 24,

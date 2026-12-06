@@ -22,7 +22,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { CaregiverStackParams } from '../../types/navigation.types';
 import { useAuth } from '../../context/AuthContext';
 import { usePatientTracking } from '../../context/PatientTrackingContext';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import {
   haversineMeters,
@@ -46,6 +46,9 @@ import { normalizeCallablePhone } from '../../utils/caregiverDashboardUtils';
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverPatientMapScreen'>;
 
 export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }) => {
+  const C = useScreenColors('CAREGIVER');
+  const styles = makeStyles(C);
+
   const { patientId, patientName } = route.params;
   const { firebaseUser } = useAuth();
   const [patientPhone, setPatientPhone] = useState<string>('');
@@ -458,7 +461,7 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
       {/* ─── Map or Loader ────────────────────────────────────────────────────────── */}
       {!ready ? (
         <View style={styles.loadingWrap}>
-          <ActivityIndicator size="large" color={C.primary} />
+          <ActivityIndicator size="large" color={C.accent} />
           <Text style={styles.loadingText}>Loading patient location...</Text>
         </View>
       ) : (
@@ -810,6 +813,9 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
 
 
 const ZoneLabelContent = React.memo(({ label, radiusM }: { label: string; radiusM: number }) => {
+  const C = useScreenColors('CAREGIVER');
+  const styles = makeStyles(C);
+
   return (
     <View style={styles.zoneLabelWrapper}>
       <View style={styles.zoneLabelBubble}>
@@ -823,8 +829,8 @@ const ZoneLabelContent = React.memo(({ label, radiusM }: { label: string; radius
 });
 
 // ─── Styling conforming exactly to reference design ──────────────────────────────
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FFFFFF' },
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.surface },
   mapContainer: { ...StyleSheet.absoluteFillObject },
   map: { ...StyleSheet.absoluteFillObject },
 
@@ -846,7 +852,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -860,7 +866,7 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     marginHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -873,13 +879,13 @@ const styles = StyleSheet.create({
   centerPillText: {
     fontFamily: F.bold,
     fontSize: 16,
-    color: '#1A1C1E',
+    color: C.textPrimary,
   },
   gpsPill: {
     height: 48,
     paddingHorizontal: 16,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -914,7 +920,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -933,7 +939,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -953,7 +959,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -980,7 +986,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderWidth: 1,
-    borderColor: '#FFFFFF',
+    borderColor: C.surface,
     shadowColor: '#000000',
     shadowOpacity: 0.15,
     shadowOffset: { width: 0, height: 2 },
@@ -1012,7 +1018,7 @@ const styles = StyleSheet.create({
     overflow: 'visible',
     borderWidth: 3,
     borderColor: '#3B82F6',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000000',
@@ -1053,7 +1059,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingHorizontal: 20,
@@ -1070,7 +1076,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: C.border,
     alignSelf: 'center',
     marginBottom: 20,
   },
@@ -1097,7 +1103,7 @@ const styles = StyleSheet.create({
   patientProfileName: {
     fontFamily: F.bold,
     fontSize: 19,
-    color: '#1A1C1E',
+    color: C.textPrimary,
   },
   patientProfileStatusRow: {
     flexDirection: 'row',
@@ -1135,7 +1141,7 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 16,
     paddingVertical: 14,
     alignItems: 'center',
@@ -1144,13 +1150,13 @@ const styles = StyleSheet.create({
   metricValue: {
     fontFamily: F.bold,
     fontSize: 15,
-    color: '#1A1C1E',
+    color: C.textPrimary,
     marginTop: 8,
   },
   metricLabel: {
     fontFamily: F.regular,
     fontSize: 11,
-    color: '#9CA3AF',
+    color: C.textMuted,
     marginTop: 2,
   },
 
@@ -1242,7 +1248,7 @@ const styles = StyleSheet.create({
     height: 40,
     paddingHorizontal: 16,
     borderRadius: 20,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: C.dangerBg,
     borderWidth: 1.5,
     borderColor: '#FCA5A5',
     flexDirection: 'row',
@@ -1258,7 +1264,7 @@ const styles = StyleSheet.create({
   directionPillText: {
     fontFamily: F.bold,
     fontSize: 13,
-    color: '#991B1B',
+    color: C.error,
   },
   emergencyBottomSheet: {
     position: 'absolute',
@@ -1346,7 +1352,7 @@ const styles = StyleSheet.create({
   caregiverWidgetSub: {
     fontFamily: F.regular,
     fontSize: 12,
-    color: '#9CA3AF',
+    color: C.textMuted,
     marginTop: 1,
   },
   caregiverWidgetRight: {
@@ -1382,7 +1388,7 @@ const styles = StyleSheet.create({
   emergencyMetricLbl: {
     fontFamily: F.regular,
     fontSize: 10,
-    color: '#9CA3AF',
+    color: C.textMuted,
     marginTop: 1,
   },
   emergencyGrid: {
@@ -1438,7 +1444,7 @@ const styles = StyleSheet.create({
     flex: 1.5,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1475,7 +1481,7 @@ const styles = StyleSheet.create({
   calloutRole: {
     fontFamily: F.bold,
     fontSize: 12,
-    color: C.primary,
+    color: C.accent,
     marginBottom: 4,
   },
   calloutTime: {

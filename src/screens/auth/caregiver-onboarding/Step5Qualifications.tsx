@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/caregiver-onboarding/Step5Qualifications.tsx
@@ -61,6 +62,8 @@ export const Step5Qualifications: React.FC<
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const [modalVisible, setModalVisible] =
     useState(false);
@@ -234,12 +237,12 @@ export const Step5Qualifications: React.FC<
   const inputClass = (
     field: keyof QualificationForm
   ) =>
-    `min-h-[48px] rounded-[12px] border bg-care-canvas px-[12px] py-[10px] font-inter-regular text-[14px] text-care-ink ${
+    `min-h-[48px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] py-[10px] font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6] ${
       field === 'year' && !isYearValid
         ? 'border-red-400'
         : focusedField === field
-          ? 'border-brand'
-          : 'border-care-border'
+          ? 'border-brand dark:border-[#6EE7B7]'
+          : 'border-care-border dark:border-[#384B43]'
     }`;
 
   return (
@@ -264,7 +267,7 @@ export const Step5Qualifications: React.FC<
       {/* Main white container */}
 
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#254D51',
           shadowOpacity: 0.08,
@@ -281,11 +284,11 @@ export const Step5Qualifications: React.FC<
 
         <View className="mb-[14px] flex-row items-center justify-between gap-[8px]">
 
-          <Text className="flex-1 font-inter-semibold text-[14px] text-care-ink">
+          <Text className="flex-1 font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
             Your credentials
           </Text>
 
-          <Text className="font-inter-regular text-[12px] text-care-muted">
+          <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
             {qualifications.length > 0
               ? `${qualifications.length} added`
               : 'Optional'}
@@ -299,21 +302,21 @@ export const Step5Qualifications: React.FC<
 
           <View className="items-center px-[12px] py-[20px]">
 
-            <View className="mb-[12px] h-[64px] w-[64px] items-center justify-center rounded-full bg-[#E1F2F4]">
+            <View className="mb-[12px] h-[64px] w-[64px] items-center justify-center rounded-full bg-[#E1F2F4] dark:bg-[#203D43]">
 
               <Ionicons
                 name="ribbon-outline"
                 size={32}
-                color="#256C78"
+                color={stepPalette.dark?stepPalette.accent:'#256C78'}
               />
 
             </View>
 
-            <Text className="text-center font-inter-semibold text-[14px] text-care-ink">
+            <Text className="text-center font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
               No qualifications added
             </Text>
 
-            <Text className="mt-[5px] text-center font-inter-regular text-[12px] leading-[18px] text-care-muted">
+            <Text className="mt-[5px] text-center font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
               Add a certificate or qualification.
             </Text>
 
@@ -329,19 +332,19 @@ export const Step5Qualifications: React.FC<
 
               <View
                 key={item.id}
-                className="rounded-[12px] border border-care-border bg-care-canvas p-[12px]"
+                className="rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] p-[12px]"
               >
 
                 <View className="flex-row items-start gap-[10px]">
 
                   {/* Qualification icon */}
 
-                  <View className="h-[40px] w-[40px] items-center justify-center rounded-[10px] bg-[#E1F2F4]">
+                  <View className="h-[40px] w-[40px] items-center justify-center rounded-[10px] bg-[#E1F2F4] dark:bg-[#203D43]">
 
                     <Ionicons
                       name="medal-outline"
                       size={22}
-                      color="#256C78"
+                      color={stepPalette.dark?stepPalette.accent:'#256C78'}
                     />
 
                   </View>
@@ -350,18 +353,18 @@ export const Step5Qualifications: React.FC<
 
                   <View className="flex-1">
 
-                    <Text className="font-inter-semibold text-[14px] leading-[20px] text-care-ink">
+                    <Text className="font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
                       {item.name}
                     </Text>
 
-                    <Text className="mt-[3px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                    <Text className="mt-[3px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                       {item.issuer}
                       {item.year
                         ? ` · ${item.year}`
                         : ''}
                     </Text>
 
-                    <Text className="mt-[6px] font-inter-medium text-[11px] text-[#256C78]">
+                    <Text className="mt-[6px] font-inter-medium text-[11px] text-[#256C78] dark:text-[#9BE2E4]">
                       Self-reported
                     </Text>
 
@@ -370,14 +373,14 @@ export const Step5Qualifications: React.FC<
                 </View>
 
                 {!!item.description && (
-                  <Text className="mt-[10px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                  <Text className="mt-[10px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                     {item.description}
                   </Text>
                 )}
 
                 {/* Edit / remove actions */}
 
-                <View className="mt-[10px] flex-row items-center justify-end gap-[8px] border-t border-care-border pt-[4px]">
+                <View className="mt-[10px] flex-row items-center justify-end gap-[8px] border-t border-care-border dark:border-[#384B43] pt-[4px]">
 
                   <Pressable
                     onPress={() =>
@@ -391,10 +394,10 @@ export const Step5Qualifications: React.FC<
                     <Ionicons
                       name="pencil-outline"
                       size={15}
-                      color="#0E7A67"
+                      color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                     />
 
-                    <Text className="font-inter-medium text-[12px] text-brand-dark">
+                    <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
                       Edit
                     </Text>
 
@@ -412,10 +415,10 @@ export const Step5Qualifications: React.FC<
                     <Ionicons
                       name="trash-outline"
                       size={16}
-                      color="#DC2626"
+                      color={stepPalette.danger}
                     />
 
-                    <Text className="font-inter-medium text-[12px] text-red-600">
+                    <Text className="font-inter-medium text-[12px] text-red-600 dark:text-[#FCA5A5]">
                       Remove
                     </Text>
 
@@ -436,16 +439,16 @@ export const Step5Qualifications: React.FC<
           onPress={handleAdd}
           accessibilityRole="button"
           accessibilityLabel="Add qualification"
-          className="min-h-[48px] flex-row items-center justify-center gap-[8px] rounded-[12px] border border-dashed border-brand bg-care-selected px-[12px] py-[12px] active:opacity-70"
+          className="min-h-[48px] flex-row items-center justify-center gap-[8px] rounded-[12px] border border-dashed border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32] px-[12px] py-[12px] active:opacity-70"
         >
 
           <Ionicons
             name="add-circle-outline"
             size={22}
-            color="#0E7A67"
+            color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
           />
 
-          <Text className="font-inter-semibold text-[13px] text-brand-dark">
+          <Text className="font-inter-semibold text-[13px] text-brand-dark dark:text-[#9CE2D0]">
             Add qualification
           </Text>
 
@@ -458,10 +461,10 @@ export const Step5Qualifications: React.FC<
           <Ionicons
             name="information-circle-outline"
             size={18}
-            color="#256C78"
+            color={stepPalette.dark?stepPalette.accent:'#256C78'}
           />
 
-          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
             Qualifications are self-reported,
             not verified.
           </Text>
@@ -503,7 +506,7 @@ export const Step5Qualifications: React.FC<
 
             <View
               accessibilityViewIsModal
-              className="max-h-[92%] w-full max-w-[520px] self-center rounded-t-[28px] border border-care-border bg-white"
+              className="max-h-[92%] w-full max-w-[520px] self-center rounded-t-[28px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]"
               style={{
                 shadowColor: '#254D51',
                 shadowOpacity: 0.18,
@@ -520,7 +523,7 @@ export const Step5Qualifications: React.FC<
 
               <View className="items-center pt-[10px]">
 
-                <View className="h-[4px] w-[36px] rounded-full bg-[#CDD8D5]" />
+                <View className="h-[4px] w-[36px] rounded-full bg-[#CDD8D5] dark:bg-[#30453B]" />
 
               </View>
 
@@ -528,25 +531,25 @@ export const Step5Qualifications: React.FC<
 
               <View className="flex-row items-center gap-[12px] px-[20px] pb-[14px] pt-[16px]">
 
-                <View className="h-[46px] w-[46px] items-center justify-center rounded-[14px] bg-[#E1F2F4]">
+                <View className="h-[46px] w-[46px] items-center justify-center rounded-[14px] bg-[#E1F2F4] dark:bg-[#203D43]">
 
                   <Ionicons
                     name="school-outline"
                     size={25}
-                    color="#256C78"
+                    color={stepPalette.dark?stepPalette.accent:'#256C78'}
                   />
 
                 </View>
 
                 <View className="flex-1">
 
-                  <Text className="font-inter-bold text-[19px] leading-[25px] text-care-ink">
+                  <Text className="font-inter-bold text-[19px] leading-[25px] text-care-ink dark:text-[#F5F7F6]">
                     {editingId
                       ? 'Edit qualification'
                       : 'Add qualification'}
                   </Text>
 
-                  <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted">
+                  <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
                     Self-reported credential
                   </Text>
 
@@ -556,20 +559,20 @@ export const Step5Qualifications: React.FC<
                   onPress={closeModal}
                   accessibilityRole="button"
                   accessibilityLabel="Close"
-                  className="h-[44px] w-[44px] items-center justify-center rounded-full bg-care-canvas active:opacity-70"
+                  className="h-[44px] w-[44px] items-center justify-center rounded-full bg-care-canvas dark:bg-[#121816] active:opacity-70"
                 >
 
                   <Ionicons
                     name="close"
                     size={22}
-                    color="#52605D"
+                    color={stepPalette.muted}
                   />
 
                 </Pressable>
 
               </View>
 
-              <View className="h-px bg-care-border" />
+              <View className="h-px bg-care-border dark:bg-[#30453B]" />
 
               {/* Scrollable form */}
 
@@ -581,7 +584,7 @@ export const Step5Qualifications: React.FC<
 
                 {/* Qualification name */}
 
-                <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink">
+                <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
                   Qualification name *
                 </Text>
 
@@ -589,7 +592,7 @@ export const Step5Qualifications: React.FC<
                   className={inputClass('name')}
                   accessibilityLabel="Qualification name"
                   placeholder="e.g. GNM, BLS, Dementia Care"
-                  placeholderTextColor="#68766F"
+                  placeholderTextColor={stepPalette.muted}
                   value={form.name}
                   onChangeText={(value) =>
                     updateForm('name', value)
@@ -605,7 +608,7 @@ export const Step5Qualifications: React.FC<
 
                 {/* Issuing organization */}
 
-                <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink">
+                <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
                   Issuing organization *
                 </Text>
 
@@ -613,7 +616,7 @@ export const Step5Qualifications: React.FC<
                   className={inputClass('issuer')}
                   accessibilityLabel="Issuing organization"
                   placeholder="Institute or organization"
-                  placeholderTextColor="#68766F"
+                  placeholderTextColor={stepPalette.muted}
                   value={form.issuer}
                   onChangeText={(value) =>
                     updateForm('issuer', value)
@@ -631,11 +634,11 @@ export const Step5Qualifications: React.FC<
 
                 <View className="mb-[6px] mt-[16px] flex-row items-center justify-between gap-[8px]">
 
-                  <Text className="font-inter-semibold text-[13px] text-care-ink">
+                  <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
                     Year completed
                   </Text>
 
-                  <Text className="font-inter-regular text-[12px] text-care-muted">
+                  <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
                     Optional
                   </Text>
 
@@ -645,7 +648,7 @@ export const Step5Qualifications: React.FC<
                   className={inputClass('year')}
                   accessibilityLabel="Year completed"
                   placeholder={`e.g. ${currentYear - 2}`}
-                  placeholderTextColor="#68766F"
+                  placeholderTextColor={stepPalette.muted}
                   keyboardType="number-pad"
                   maxLength={4}
                   value={form.year}
@@ -664,7 +667,7 @@ export const Step5Qualifications: React.FC<
                 />
 
                 {!isYearValid && (
-                  <Text className="mt-[6px] font-inter-regular text-[12px] text-red-600">
+                  <Text className="mt-[6px] font-inter-regular text-[12px] text-red-600 dark:text-[#FCA5A5]">
                     Enter a year between 1900
                     and {currentYear}.
                   </Text>
@@ -674,11 +677,11 @@ export const Step5Qualifications: React.FC<
 
                 <View className="mb-[6px] mt-[16px] flex-row items-center justify-between gap-[8px]">
 
-                  <Text className="font-inter-semibold text-[13px] text-care-ink">
+                  <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
                     Description
                   </Text>
 
-                  <Text className="font-inter-regular text-[12px] text-care-muted">
+                  <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
                     Optional
                   </Text>
 
@@ -688,7 +691,7 @@ export const Step5Qualifications: React.FC<
                   className={`${inputClass('description')} min-h-[84px]`}
                   accessibilityLabel="Qualification description"
                   placeholder="Skills or training covered"
-                  placeholderTextColor="#68766F"
+                  placeholderTextColor={stepPalette.muted}
                   multiline
                   numberOfLines={3}
                   textAlignVertical="top"
@@ -713,15 +716,15 @@ export const Step5Qualifications: React.FC<
 
               <SafeAreaView edges={['bottom']}>
 
-                <View className="flex-row gap-[10px] border-t border-care-border px-[20px] py-[16px]">
+                <View className="flex-row gap-[10px] border-t border-care-border dark:border-[#384B43] px-[20px] py-[16px]">
 
                   <Pressable
                     onPress={closeModal}
                     accessibilityRole="button"
-                    className="min-h-[48px] flex-1 items-center justify-center rounded-[12px] border border-care-border bg-care-canvas px-[12px] active:opacity-70"
+                    className="min-h-[48px] flex-1 items-center justify-center rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] px-[12px] active:opacity-70"
                   >
 
-                    <Text className="font-inter-medium text-[13px] text-care-muted">
+                    <Text className="font-inter-medium text-[13px] text-care-muted dark:text-[#B5C4BD]">
                       Cancel
                     </Text>
 
@@ -737,7 +740,7 @@ export const Step5Qualifications: React.FC<
                     className={`min-h-[48px] flex-[2] flex-row items-center justify-center gap-[6px] rounded-[12px] px-[12px] ${
                       canSave
                         ? 'bg-brand active:opacity-80'
-                        : 'bg-[#E5E0D8]'
+                        : 'bg-[#E5E0D8] dark:bg-[#30453B]'
                     }`}
                   >
 
@@ -755,7 +758,7 @@ export const Step5Qualifications: React.FC<
                       className={`font-inter-semibold text-[13px] ${
                         canSave
                           ? 'text-white'
-                          : 'text-care-muted'
+                          : 'text-care-muted dark:text-[#B5C4BD]'
                       }`}
                     >
                       {editingId

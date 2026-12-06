@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { useTheme } from '../../theme/ThemeContext';
+import {useRolePalette} from '../../theme/rolePalette';
 
 import {
   CareBackground,
@@ -64,6 +66,8 @@ export const OnboardingLayout: React.FC<
   backgroundVariant = 'coastal',
   layoutVariant = 'default',
 }) => {
+  const {mode}=useTheme();
+  const p=useRolePalette(backgroundVariant==='lavender'?'FAMILY':backgroundVariant==='ocean'?'CAREGIVER':'PATIENT');
   const total = Math.max(1, Math.floor(totalSteps));
   const step = Math.min(total, Math.max(1, currentStep));
 
@@ -78,10 +82,10 @@ export const OnboardingLayout: React.FC<
   const progress = (step / total) * 100;
 
   return (
-    <View className="flex-1 bg-care-canvas">
-      <StatusBar barStyle="dark-content" />
+    <View className="flex-1" style={{backgroundColor:p.bg}}>
+      <StatusBar barStyle={mode==='dark'?'light-content':'dark-content'} />
 
-      <CareBackground variant={variant} />
+      {mode==='light'?<CareBackground variant={variant} />:null}
 
       <SafeAreaView
         edges={['top', 'bottom', 'left', 'right']}
@@ -109,13 +113,13 @@ export const OnboardingLayout: React.FC<
                     disabled: isNextLoading,
                   }}
                   className={`h-[44px] w-[44px] items-center justify-center rounded-full active:opacity-70 ${
-                    isMinimal ? 'bg-white' : ''
+                    isMinimal ? 'bg-white dark:bg-[#1C2422]' : ''
                   }`}
                 >
                   <Ionicons
                     name="arrow-back"
                     size={21}
-                    color="#254D51"
+                    color={p.accent}
                   />
                 </Pressable>
               ) : (
@@ -129,14 +133,14 @@ export const OnboardingLayout: React.FC<
                   accessibilityRole="button"
                   className="min-h-[44px] justify-center px-[8px]"
                 >
-                  <Text className="font-inter-medium text-[14px] text-care-muted">
+                  <Text className="font-inter-medium text-[14px] text-care-muted dark:text-[#B5C4BD]">
                     {skipLabel}
                   </Text>
                 </Pressable>
               ) : headerRight ? (
                 headerRight
               ) : isMinimal ? (
-                <Text className="font-inter-medium text-[12px] text-care-muted">
+                <Text className="font-inter-medium text-[12px] text-care-muted dark:text-[#B5C4BD]">
                   Step {step} of {total}
                 </Text>
               ) : null}
@@ -155,7 +159,7 @@ export const OnboardingLayout: React.FC<
                   now: step,
                   text: `Step ${step} of ${total}`,
                 }}
-                className="mb-[8px] mt-[12px] h-[5px] overflow-hidden rounded-full bg-white/70"
+                className="mb-[8px] mt-[12px] h-[5px] overflow-hidden rounded-full bg-white/70 dark:bg-[#30453B]"
               >
                 <View
                   className="h-full rounded-full bg-brand"
@@ -185,13 +189,13 @@ export const OnboardingLayout: React.FC<
 
                     <Text
                       accessibilityRole="header"
-                      className="font-inter-bold text-[26px] leading-[34px] text-care-plum"
+                      className="font-inter-bold text-[26px] leading-[34px] text-care-plum dark:text-[#F5F1FA]"
                     >
                       {title}
                     </Text>
 
                     {!!subtitle && (
-                      <Text className="mt-[6px] font-inter-regular text-[13px] leading-[20px] text-care-muted">
+                      <Text className="mt-[6px] font-inter-regular text-[13px] leading-[20px] text-care-muted dark:text-[#B5C4BD]">
                         {subtitle}
                       </Text>
                     )}
@@ -199,7 +203,7 @@ export const OnboardingLayout: React.FC<
                   </View>
 
                   <View
-                    className="h-[56px] w-[56px] items-center justify-center rounded-[18px] border border-white bg-white"
+                    className="h-[56px] w-[56px] items-center justify-center rounded-[18px] border border-white dark:border-[#384B43] bg-white dark:bg-[#1C2422]"
                     style={{
                       shadowColor: '#244A42',
                       shadowOpacity: 0.06,
@@ -214,7 +218,7 @@ export const OnboardingLayout: React.FC<
                     <Ionicons
                       name={iconName}
                       size={27}
-                      color={iconColor}
+                      color={mode==='dark'?p.accent:iconColor}
                     />
                   </View>
                 </View>
@@ -230,21 +234,21 @@ export const OnboardingLayout: React.FC<
                       <View className="absolute right-0 top-0 h-[54px] w-[54px] rotate-12 rounded-[19px] bg-[#9EDDD4]" />
 
                       <View
-                        className="absolute bottom-0 left-0 h-[56px] w-[56px] items-center justify-center rounded-[19px] border border-white"
+                        className="absolute bottom-0 left-0 h-[56px] w-[56px] items-center justify-center rounded-[19px] border border-white dark:border-[#384B43]"
                         style={{
-                          backgroundColor: iconBg,
+                          backgroundColor: mode==='dark'?p.soft:iconBg,
                         }}
                       >
-                        <View className="h-[39px] w-[39px] items-center justify-center rounded-[14px] bg-white">
+                        <View className="h-[39px] w-[39px] items-center justify-center rounded-[14px] bg-white dark:bg-[#1C2422]">
                           <Ionicons
                             name={iconName}
                             size={23}
-                            color={iconColor}
+                            color={mode==='dark'?p.accent:iconColor}
                           />
                         </View>
                       </View>
 
-                      <View className="absolute right-0 top-0 h-[20px] w-[20px] items-center justify-center rounded-full border-2 border-white bg-brand">
+                      <View className="absolute right-0 top-0 h-[20px] w-[20px] items-center justify-center rounded-full border-2 border-white dark:border-[#384B43] bg-brand">
                         <Ionicons
                           name="sparkles"
                           size={10}
@@ -257,13 +261,13 @@ export const OnboardingLayout: React.FC<
 
                   <Text
                     accessibilityRole="header"
-                    className="text-center font-inter-bold text-[24px] leading-[30px] text-care-plum"
+                    className="text-center font-inter-bold text-[24px] leading-[30px] text-care-plum dark:text-[#F5F1FA]"
                   >
                     {title}
                   </Text>
 
                   {!!subtitle && (
-                    <Text className="mt-[6px] text-center font-inter-regular text-[13px] leading-[19px] text-care-muted">
+                    <Text className="mt-[6px] text-center font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
                       {subtitle}
                     </Text>
                   )}
@@ -306,7 +310,7 @@ export const OnboardingLayout: React.FC<
           {/* Footer */}
 
           <View className="relative">
-            <CareFooterBackground variant={variant} />
+            {mode==='light'?<CareFooterBackground variant={variant} />:null}
 
             <View className="w-full max-w-[520px] self-center px-[24px] pb-[12px] pt-[24px]">
 
@@ -327,7 +331,7 @@ export const OnboardingLayout: React.FC<
                 }}
                 className={`min-h-[52px] flex-row items-center justify-center gap-[8px] rounded-full px-[16px] ${
                   isNextDisabled
-                    ? 'bg-[#E5E0D8]'
+                    ? 'bg-[#E5E0D8] dark:bg-[#30453B]'
                     : 'bg-brand active:bg-brand-dark'
                 }`}
                 style={
@@ -358,7 +362,7 @@ export const OnboardingLayout: React.FC<
                     <Text
                       className={`font-inter-bold text-[15px] ${
                         isNextDisabled
-                          ? 'text-care-muted'
+                          ? 'text-care-muted dark:text-[#B5C4BD]'
                           : 'text-white'
                       }`}
                     >

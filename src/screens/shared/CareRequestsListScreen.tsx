@@ -23,7 +23,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { useAuth } from '../../hooks/useAuth';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import type { CareRequest } from '../../types/care.types';
 import { SHIFT_OPTIONS } from '../../types/care.types';
@@ -36,6 +36,9 @@ import { getSocket } from '../../services/socketClient';
 type Props = NativeStackScreenProps<any, 'CareRequestsListScreen'>;
 
 export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) => {
+  const C = useScreenColors();
+  const styles = makeStyles(C);
+
   const { initialTab = 'PENDING', targetPatientId, targetPatientName } = route.params || {};
   const { user } = useAuth();
 
@@ -76,7 +79,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
     if (!socket) return;
 
     const handleCareRequestEvent = (data: any) => {
-      console.log('[CareRequestsListScreen] Socket event received, refreshing:', data);
+      
       void loadRequests();
     };
 
@@ -162,10 +165,10 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
               style={[
                 styles.statusBadgeText,
                 isPending && { color: '#92400E' },
-                isAccepted && { color: '#065F46' },
-                isDeclined && { color: '#991B1B' },
-                isWithdrawn && { color: '#334155' },
-                isExpired && { color: '#475569' },
+                isAccepted && { color: C.safeText },
+                isDeclined && { color: C.error },
+                isWithdrawn && { color: C.textPrimary },
+                isExpired && { color: C.textSecondary },
               ]}
             >
               {isCaregiver
@@ -216,7 +219,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           </Text>
           <View style={styles.chevronWrap}>
             <Text style={styles.viewDetailText}>View Details</Text>
-            <Ionicons name="chevron-forward" size={14} color={C.primary} />
+            <Ionicons name="chevron-forward" size={14} color={C.accent} />
           </View>
         </View>
       </Pressable>
@@ -225,7 +228,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
 
   return (
     <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
-      {/* Top Header with Back, Title, and Persistent SOS */}
+      {/* Top Header with Back and Title */}
       <View style={styles.headerNav}>
         <Pressable
           onPress={() => navigation.goBack()}
@@ -243,11 +246,6 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
             {isCaregiver ? 'Care Inquiries' : 'My Requests'}
           </Text>
         </View>
-
-        <View style={styles.sosPill}>
-          <Ionicons name="call" size={14} color="#DC2626" style={{ marginRight: 4 }} />
-          <Text style={styles.sosText}>SOS</Text>
-        </View>
       </View>
 
       {/* Segmented Status Tabs (Active / Past) */}
@@ -257,7 +255,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           onPress={() => setActiveTab('PENDING')}
         >
           <Text style={[styles.tabText, activeTab === 'PENDING' && styles.tabTextActive]}>
-            {isCaregiver ? 'Pending' : 'Active'} ({activeTab === 'PENDING' ? requests.length : '...'})
+            Pending ({activeTab === 'PENDING' ? requests.length : '...'})
           </Text>
         </Pressable>
         <Pressable
@@ -265,7 +263,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           onPress={() => setActiveTab('ALL')}
         >
           <Text style={[styles.tabText, activeTab === 'ALL' && styles.tabTextActive]}>
-            {isCaregiver ? 'All History' : 'Past'}
+            All requests
           </Text>
         </Pressable>
       </View>
@@ -273,7 +271,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
       {/* Content */}
       {loading && !refreshing ? (
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={C.primary} />
+          <ActivityIndicator size="large" color={C.accent} />
           <Text style={styles.loadingText}>Loading requests...</Text>
         </View>
       ) : error ? (
@@ -325,18 +323,18 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
   screen: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
   },
   headerNav: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: C.border,
   },
   backBtn: {
     flexDirection: 'row',
@@ -344,7 +342,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     gap: 4,
   },
   backText: {
@@ -355,7 +353,7 @@ const styles = StyleSheet.create({
   sosPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEE2E2',
+    backgroundColor: C.dangerBg,
     borderWidth: 1,
     borderColor: '#FCA5A5',
     paddingHorizontal: 10,
@@ -365,7 +363,7 @@ const styles = StyleSheet.create({
   sosText: {
     fontFamily: F.bold,
     fontSize: 12,
-    color: '#DC2626',
+    color: C.error,
   },
   headerTitle: {
     fontFamily: F.bold,
@@ -379,9 +377,9 @@ const styles = StyleSheet.create({
   },
   tabsRow: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: C.border,
     paddingHorizontal: 16,
   },
   tabBtn: {
@@ -400,7 +398,7 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     fontFamily: F.bold,
-    color: C.primary,
+    color: C.accent,
   },
   centerContainer: {
     flex: 1,
@@ -423,7 +421,7 @@ const styles = StyleSheet.create({
   },
   retryBtn: {
     marginTop: 14,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     paddingHorizontal: 18,
     paddingVertical: 8,
     borderRadius: 8,
@@ -443,7 +441,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
@@ -480,12 +478,12 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
   },
   requestCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.04,
@@ -493,7 +491,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   requestCardPressed: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
   },
   cardHeaderRow: {
     flexDirection: 'row',
@@ -523,27 +521,27 @@ const styles = StyleSheet.create({
     borderColor: '#FCD34D',
   },
   statusBadgeAccepted: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: C.safe,
     borderColor: '#6EE7B7',
   },
   statusBadgeDeclined: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: C.dangerBg,
     borderColor: '#FCA5A5',
   },
   statusBadgeWithdrawn: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     borderColor: '#CBD5E1',
   },
   statusBadgeExpired: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#D1D5DB',
+    backgroundColor: C.surfaceAlt,
+    borderColor: C.borderMid,
   },
   statusBadgeText: {
     fontFamily: F.bold,
     fontSize: 11,
   },
   cardDetailsBox: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 10,
     padding: 10,
     marginBottom: 10,
@@ -562,7 +560,7 @@ const styles = StyleSheet.create({
   detailRateText: {
     fontFamily: F.semiBold,
     fontSize: 12,
-    color: C.primary,
+    color: C.accent,
   },
   cardFooter: {
     flexDirection: 'row',
@@ -570,7 +568,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: C.surfaceAlt,
   },
   cardFooterDate: {
     fontFamily: F.regular,
@@ -584,7 +582,7 @@ const styles = StyleSheet.create({
   viewDetailText: {
     fontFamily: F.medium,
     fontSize: 12,
-    color: C.primary,
+    color: C.accent,
     marginRight: 2,
   },
 });

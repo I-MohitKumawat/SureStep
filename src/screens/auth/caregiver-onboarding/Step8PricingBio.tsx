@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/caregiver-onboarding/Step8PricingBio.tsx
@@ -8,7 +9,6 @@ import React, { useState } from 'react';
 
 import {
   Keyboard,
-  Switch,
   Text,
   TextInput,
   View,
@@ -56,7 +56,7 @@ const isValidRate = (value: string): boolean => {
 
   return (
     Number.isFinite(amount) &&
-    amount > 0
+    amount > 0 && amount <= 100000
   );
 };
 
@@ -74,31 +74,34 @@ const SectionHeading: React.FC<
   title,
   icon,
   optional = false,
-}) => (
+}) => {
+  const palette = useRolePalette('CAREGIVER');
+  return (
   <View className="mb-[12px] flex-row items-center gap-[10px]">
 
-    <View className="h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-[#E1F2F4]">
+    <View className="h-[38px] w-[38px] items-center justify-center rounded-[10px] bg-[#E1F2F4] dark:bg-[#203D43]">
 
       <Ionicons
         name={icon}
         size={21}
-        color="#256C78"
+        color={palette.accent}
       />
 
     </View>
 
-    <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink">
+    <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
       {title}
     </Text>
 
     {optional && (
-      <Text className="font-inter-regular text-[12px] text-care-muted">
+      <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
         Optional
       </Text>
     )}
 
   </View>
-);
+  );
+};
 
 /* Reusable pricing input */
 
@@ -119,6 +122,8 @@ const RateField: React.FC<
   value,
   onChange,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const [focused, setFocused] =
     useState(false);
@@ -159,29 +164,29 @@ const RateField: React.FC<
   return (
     <View className="flex-1">
 
-      <Text className="mb-[6px] font-inter-medium text-[13px] text-care-ink">
+      <Text className="mb-[6px] font-inter-medium text-[13px] text-care-ink dark:text-[#F5F7F6]">
         {label}
       </Text>
 
       <View
-        className={`min-h-[52px] flex-row items-center gap-[8px] rounded-[12px] border bg-care-canvas px-[12px] ${
+        className={`min-h-[52px] flex-row items-center gap-[8px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
           invalid && !focused
             ? 'border-red-400'
             : focused
-              ? 'border-brand'
-              : 'border-care-border'
+              ? 'border-brand dark:border-[#6EE7B7]'
+              : 'border-care-border dark:border-[#384B43]'
         }`}
       >
 
-        <Text className="font-inter-semibold text-[18px] text-brand">
+        <Text className="font-inter-semibold text-[18px] text-brand dark:text-[#9CE2D0]">
           ₹
         </Text>
 
         <TextInput
-          className="min-h-[52px] flex-1 font-inter-medium text-[16px] text-care-ink"
+          className="min-h-[52px] flex-1 font-inter-medium text-[16px] text-care-ink dark:text-[#F5F7F6]"
           accessibilityLabel={label}
           placeholder={placeholder}
-          placeholderTextColor="#68766F"
+          placeholderTextColor={stepPalette.muted}
           keyboardType="decimal-pad"
           value={value}
           onChangeText={handleChange}
@@ -193,14 +198,14 @@ const RateField: React.FC<
 
       </View>
 
-      <Text className="mt-[6px] font-inter-regular text-[11px] text-care-muted">
+      <Text className="mt-[6px] font-inter-regular text-[11px] text-care-muted dark:text-[#B5C4BD]">
         {unit}
       </Text>
 
       {invalid && !focused && (
         <Text
           accessibilityLiveRegion="polite"
-          className="mt-[4px] font-inter-regular text-[11px] leading-[16px] text-red-600"
+          className="mt-[4px] font-inter-regular text-[11px] leading-[16px] text-red-600 dark:text-[#FCA5A5]"
         >
           Enter a valid positive amount.
         </Text>
@@ -218,11 +223,12 @@ export const Step8PricingBio: React.FC<
   hourlyRate,
   dailyRate,
   bio,
-  isDiscoverable,
   onUpdate,
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const [bioFocused, setBioFocused] =
     useState(false);
@@ -271,7 +277,7 @@ export const Step8PricingBio: React.FC<
       {/* Main white container */}
 
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#254D51',
           shadowOpacity: 0.08,
@@ -335,17 +341,17 @@ export const Step8PricingBio: React.FC<
           <Ionicons
             name="information-circle-outline"
             size={17}
-            color="#256C78"
+            color={stepPalette.dark?stepPalette.accent:'#256C78'}
           />
 
-          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
             Leave blank to discuss pricing
             directly with families.
           </Text>
 
         </View>
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* 2. Professional bio */}
 
@@ -356,16 +362,16 @@ export const Step8PricingBio: React.FC<
         />
 
         <TextInput
-          className={`min-h-[120px] rounded-[12px] border bg-care-canvas px-[12px] py-[12px] font-inter-regular text-[13px] leading-[20px] text-care-ink ${
+          className={`min-h-[120px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] py-[12px] font-inter-regular text-[13px] leading-[20px] text-care-ink dark:text-[#F5F7F6] ${
             !isBioValid
               ? 'border-red-400'
               : bioFocused
-                ? 'border-brand'
-                : 'border-care-border'
+                ? 'border-brand dark:border-[#6EE7B7]'
+                : 'border-care-border dark:border-[#384B43]'
           }`}
           accessibilityLabel="Professional bio"
           placeholder="Tell families about your experience and approach to care."
-          placeholderTextColor="#68766F"
+          placeholderTextColor={stepPalette.muted}
           multiline
           numberOfLines={5}
           textAlignVertical="top"
@@ -392,10 +398,10 @@ export const Step8PricingBio: React.FC<
           <Text
             className={`font-inter-medium text-[11px] ${
               !isBioValid
-                ? 'text-red-600'
+                ? 'text-red-600 dark:text-[#FCA5A5]'
                 : bio.length >= MAX_BIO_LENGTH
-                  ? 'text-brand-dark'
-                  : 'text-care-muted'
+                  ? 'text-brand-dark dark:text-[#9CE2D0]'
+                  : 'text-care-muted dark:text-[#B5C4BD]'
             }`}
           >
             {bio.length}/{MAX_BIO_LENGTH}
@@ -403,109 +409,12 @@ export const Step8PricingBio: React.FC<
 
         </View>
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
-        {/* 3. Profile visibility */}
-
-        <SectionHeading
-          title="Profile visibility"
-          icon="shield-checkmark-outline"
-        />
-
-        <View
-          className={`rounded-[12px] border p-[12px] ${
-            isDiscoverable
-              ? 'border-brand bg-care-selected'
-              : 'border-care-border bg-care-canvas'
-          }`}
-        >
-
-          <View className="flex-row items-center gap-[10px]">
-
-            {/* Privacy status icon */}
-
-            <View
-              className={`h-[42px] w-[42px] items-center justify-center rounded-[12px] ${
-                isDiscoverable
-                  ? 'bg-[#CDECE0]'
-                  : 'bg-[#E1F2F4]'
-              }`}
-            >
-
-              <Ionicons
-                name={
-                  isDiscoverable
-                    ? 'globe-outline'
-                    : 'lock-closed-outline'
-                }
-                size={23}
-                color={
-                  isDiscoverable
-                    ? '#0E7A67'
-                    : '#256C78'
-                }
-              />
-
-            </View>
-
-            {/* Current visibility status */}
-
-            <View className="flex-1">
-
-              <Text
-                className={`font-inter-semibold text-[13px] leading-[19px] ${
-                  isDiscoverable
-                    ? 'text-brand-dark'
-                    : 'text-care-ink'
-                }`}
-              >
-                {isDiscoverable
-                  ? 'Discoverable profile'
-                  : 'Private profile'}
-              </Text>
-
-              <Text className="mt-[3px] font-inter-regular text-[11px] text-care-muted">
-                {isDiscoverable
-                  ? 'Directory visibility on'
-                  : 'Directory visibility off'}
-              </Text>
-
-            </View>
-
-            {/* Discoverability toggle */}
-
-            <Switch
-              value={isDiscoverable}
-              onValueChange={(value) =>
-                onUpdate({
-                  isDiscoverable: value,
-                })
-              }
-              accessibilityRole="switch"
-              accessibilityLabel="Make profile discoverable"
-              accessibilityState={{
-                checked: isDiscoverable,
-              }}
-              trackColor={{
-                false: '#D0D5D3',
-                true: '#0E7A67',
-              }}
-              thumbColor="#FFFFFF"
-              ios_backgroundColor="#D0D5D3"
-            />
-
-          </View>
-
-          {/* Privacy explanation */}
-
-          <View className="my-[12px] h-px bg-care-border" />
-
-          <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted">
-            {isDiscoverable
-              ? 'Families can find your profile in the caregiver directory and send care requests.'
-              : 'Your profile stays hidden from caregiver directory searches.'}
-          </Text>
-
+        <SectionHeading title="Profile visibility" icon="shield-checkmark-outline" />
+        <View className="rounded-xl border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] p-3 gap-2">
+          <Text className="font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">Private until you publish</Text>
+          <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">After setup, visit My services to create your listings and explicitly allow directory visibility. Your profile will not be listed automatically.</Text>
         </View>
 
       </View>

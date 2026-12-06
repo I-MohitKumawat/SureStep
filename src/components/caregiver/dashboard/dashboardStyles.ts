@@ -5,24 +5,25 @@
  * Extracted here to be shared across the 3 tab subfiles.
  */
 import { StyleSheet } from 'react-native';
-import { C } from '../../../theme/colors';
+import { useScreenColors,type ScreenColors } from '../../../theme/useScreenColors';
+import {useMemo} from 'react';
 import { F } from '../../../theme/fonts';
 
-export const styles = StyleSheet.create({
+const make_styles = (C:ScreenColors) => StyleSheet.create({
   screen: { backgroundColor: C.bg, paddingHorizontal: 0, paddingVertical: 0 },
   scrollContent: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 96 },
   backNavBtn: { paddingVertical: 4, paddingRight: 4 },
   backNavText: { fontFamily: F.bold, fontSize: 14, color: C.textSecondary },
   topNavRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   myProfileBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, backgroundColor: C.primaryLight ?? '#D1FAE5' },
-  myProfileBtnText: { fontFamily: F.semiBold, fontSize: 13, color: C.primary },
+  myProfileBtnText: { fontFamily: F.semiBold, fontSize: 13, color: C.accent },
 
   headerCard: { marginBottom: 14 },
   headerTopRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
   avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: C.primaryLight, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.primary },
-  avatarInitial: { fontFamily: F.bold, fontSize: 22, color: C.primary },
+  avatarInitial: { fontFamily: F.bold, fontSize: 22, color: C.accent },
   headerCenter: { flex: 1, marginLeft: 12 },
-  overview: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.2, color: C.primary },
+  overview: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.2, color: C.accent },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 1 },
   name: { fontFamily: F.extraBold, fontSize: 26, color: C.textPrimary },
   lastActivity: { fontFamily: F.medium, fontSize: 10, color: C.textSecondary, marginTop: 1, letterSpacing: 0.4 },
@@ -38,23 +39,23 @@ export const styles = StyleSheet.create({
   geoTopRow: { flexDirection: 'row', alignItems: 'center' },
   geoIcon: { fontSize: 26, lineHeight: 32 },
   geoTitle: { fontFamily: F.extraBold, fontSize: 14, letterSpacing: 0.3 },
-  geoMeta: { fontFamily: F.medium, fontSize: 12, color: '#374151', marginTop: 3 },
+  geoMeta: { fontFamily: F.medium, fontSize: 12, color: C.textBody, marginTop: 3 },
   geoChevron: { fontFamily: F.bold, fontSize: 22, color: C.textMuted, lineHeight: 26 },
   geoAlertBadge: { backgroundColor: '#DC2626', borderRadius: 999, minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 5, marginRight: 6 },
   geoAlertBadgeText: { fontFamily: F.bold, fontSize: 11, color: '#fff' },
   geoBottomRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
   geoZonePills: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, flex: 1 },
   geoZonePill: { backgroundColor: 'rgba(14,122,103,0.10)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1, borderColor: 'rgba(14,122,103,0.22)' },
-  geoZonePillText: { fontFamily: F.semiBold, fontSize: 11, color: C.primary },
+  geoZonePillText: { fontFamily: F.semiBold, fontSize: 11, color: C.accent },
   geoNoZone: { fontFamily: F.regular, fontSize: 12, color: C.textMuted },
   geoEditBtn: { backgroundColor: C.primaryLight, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, marginLeft: 8 },
-  geoEditBtnText: { fontFamily: F.bold, fontSize: 12, color: C.primary },
+  geoEditBtnText: { fontFamily: F.bold, fontSize: 12, color: C.accent },
   geoAge: { fontFamily: F.regular, fontSize: 10, color: C.textMuted, marginTop: 6, textAlign: 'right' },
 
   alertsContainer: { backgroundColor: C.surface, borderRadius: 18, borderWidth: 1, borderColor: C.border, padding: 14, marginTop: 6 },
   alertsTitle: { fontFamily: F.bold, fontSize: 18, color: C.textPrimary, marginBottom: 10 },
 
-  routineOuterContainer: { backgroundColor: '#f0fff8', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 10, marginHorizontal: 16, marginTop: 10, marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  routineOuterContainer: { backgroundColor: C.surfaceAlt, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 10, marginHorizontal: 16, marginTop: 10, marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   routineListViewport: { height: 276, marginBottom: 14, overflow: 'hidden' },
   routineListContent: { paddingVertical: 96 },
   routineCapsule: { height: 84, borderRadius: 20, paddingHorizontal: 16, marginBottom: 12, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000', shadowOpacity: 0.08, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 2 },
@@ -69,8 +70,8 @@ export const styles = StyleSheet.create({
   profileModalSheet: { backgroundColor: C.bg, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 36, shadowColor: '#000', shadowOpacity: 0.18, shadowOffset: { width: 0, height: -4 }, shadowRadius: 20, elevation: 20 },
   profileModalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: C.borderMid, alignSelf: 'center', marginBottom: 18 },
   profileModalAvatar: { width: 72, height: 72, borderRadius: 36, backgroundColor: C.primaryLight, borderWidth: 2, borderColor: C.primary, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', marginBottom: 10 },
-  profileModalAvatarInitial: { fontFamily: F.extraBold, fontSize: 30, color: C.primary },
-  profileModalTag: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.4, color: C.primary, textAlign: 'center', marginBottom: 4 },
+  profileModalAvatarInitial: { fontFamily: F.extraBold, fontSize: 30, color: C.accent },
+  profileModalTag: { fontFamily: F.bold, fontSize: 11, letterSpacing: 1.4, color: C.accent, textAlign: 'center', marginBottom: 4 },
   profileModalName: { fontFamily: F.extraBold, fontSize: 24, color: C.textPrimary, textAlign: 'center', marginBottom: 14 },
   profileModalDivider: { height: 1, backgroundColor: C.border, marginBottom: 14 },
   profileModalRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.border },
@@ -89,7 +90,7 @@ export const styles = StyleSheet.create({
   bottomTab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, position: 'relative' },
   bottomTabIconWrap: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
   bottomLabel: { fontFamily: F.medium, fontSize: 10, color: C.textMuted, letterSpacing: 0.3 },
-  bottomLabelActive: { fontFamily: F.bold, color: C.primary },
+  bottomLabelActive: { fontFamily: F.bold, color: C.accent },
   activeIndicator: { position: 'absolute', bottom: 0, width: 18, height: 2.5, borderRadius: 2, backgroundColor: C.primary },
 
   // ── New Mockup-Aligned Styles ──────────────────────────────────────────────
@@ -123,7 +124,7 @@ export const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 26,
-    backgroundColor: '#D1FAE5',
+    backgroundColor: C.safe,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
@@ -132,7 +133,7 @@ export const styles = StyleSheet.create({
   newAvatarText: {
     fontFamily: F.bold,
     fontSize: 20,
-    color: '#065F46',
+    color: C.safeText,
   },
   newHeaderInfo: {
     flex: 1,
@@ -288,7 +289,7 @@ export const styles = StyleSheet.create({
   routineOverviewLink: {
     fontFamily: F.semiBold,
     fontSize: 13,
-    color: C.primary,
+    color: C.accent,
   },
   // --- New Redesigned Routine Card & Filters ---
   filterRow: {
@@ -309,7 +310,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: '#E4E7EC',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     shadowColor: '#000',
     shadowOpacity: 0.02,
     shadowOffset: { width: 0, height: 1 },
@@ -321,7 +322,7 @@ export const styles = StyleSheet.create({
     borderColor: '#FED7AA',
   },
   filterBtnActivePending: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     borderColor: '#CBD5E1',
   },
   filterBtnActiveCompleted: {
@@ -343,7 +344,7 @@ export const styles = StyleSheet.create({
     color: '#EA580C',
   },
   filterTextActivePending: {
-    color: '#475569',
+    color: C.textSecondary,
   },
   filterTextActiveCompleted: {
     color: '#16A34A',
@@ -359,7 +360,7 @@ export const styles = StyleSheet.create({
     backgroundColor: '#FFEDD5',
   },
   filterCountBadgeActivePending: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
   },
   filterCountBadgeActiveCompleted: {
     backgroundColor: '#DCFCE7',
@@ -373,7 +374,7 @@ export const styles = StyleSheet.create({
     color: '#EA580C',
   },
   filterCountTextActivePending: {
-    color: '#475569',
+    color: C.textSecondary,
   },
   filterCountTextActiveCompleted: {
     color: '#16A34A',
@@ -441,45 +442,45 @@ export const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   bottomActionTextGray: {
-    color: '#1A1C1E',
+    color: C.textPrimary,
   },
   bottomActionTextPink: {
-    color: '#DC2626',
+    color: C.error,
   },
 });
 
-export const alertStyles = StyleSheet.create({
+const make_alertStyles = (C:ScreenColors) => StyleSheet.create({
   calloutStrip: { marginBottom: 10, gap: 6 },
   calloutHeader: { fontFamily: F.bold, fontSize: 11, color: '#92400E', letterSpacing: 0.8, marginBottom: 4 },
   calloutChip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
-  calloutHigh: { backgroundColor: '#FEE2E2', borderColor: '#FECACA' },
+  calloutHigh: { backgroundColor: C.dangerBg, borderColor: '#FECACA' },
   calloutMed: { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' },
   calloutEmoji: { fontSize: 20 },
-  calloutTitle: { fontFamily: F.bold, fontSize: 13, color: '#111827' },
-  calloutMsg: { fontFamily: F.regular, fontSize: 12, color: '#6B7280', marginTop: 1 },
+  calloutTitle: { fontFamily: F.bold, fontSize: 13, color: C.textPrimary },
+  calloutMsg: { fontFamily: F.regular, fontSize: 12, color: C.textSecondary, marginTop: 1 },
   dismissBtn: { width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.08)', alignItems: 'center', justifyContent: 'center' },
-  dismissText: { fontFamily: F.bold, fontSize: 11, color: '#6B7280' },
-  sectionLabel: { fontFamily: F.bold, fontSize: 10, letterSpacing: 1.4, color: '#9CA3AF', marginBottom: 10 },
+  dismissText: { fontFamily: F.bold, fontSize: 11, color: C.textSecondary },
+  sectionLabel: { fontFamily: F.bold, fontSize: 10, letterSpacing: 1.4, color: C.textMuted, marginBottom: 10 },
   countBadge: { marginLeft: 8, backgroundColor: '#DC2626', borderRadius: 999, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   countBadgeText: { fontFamily: F.bold, fontSize: 11, color: '#fff' },
   emptyBox: { alignItems: 'center', paddingVertical: 32 },
-  emptyTitle: { fontFamily: F.bold, fontSize: 16, color: '#111827', marginBottom: 4 },
-  emptyMsg: { fontFamily: F.regular, fontSize: 13, color: '#6B7280' },
+  emptyTitle: { fontFamily: F.bold, fontSize: 16, color: C.textPrimary, marginBottom: 4 },
+  emptyMsg: { fontFamily: F.regular, fontSize: 13, color: C.textSecondary },
   card: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, borderWidth: 1.5, paddingHorizontal: 12, paddingVertical: 12, marginBottom: 10 },
   cardSeen: { opacity: 0.72 },
   dot: { width: 9, height: 9, borderRadius: 5, alignSelf: 'flex-start', marginTop: 4 },
-  cardTitle: { fontFamily: F.bold, fontSize: 15, color: '#111827', marginBottom: 2 },
+  cardTitle: { fontFamily: F.bold, fontSize: 15, color: C.textPrimary, marginBottom: 2 },
   unseen: { fontFamily: F.extraBold },
-  cardMsg: { fontFamily: F.regular, fontSize: 13, color: '#374151' },
-  seenMsg: { color: '#9CA3AF' },
-  cardTime: { fontFamily: F.medium, fontSize: 10, color: '#9CA3AF', marginTop: 4, letterSpacing: 0.6 },
+  cardMsg: { fontFamily: F.regular, fontSize: 13, color: C.textBody },
+  seenMsg: { color: C.textMuted },
+  cardTime: { fontFamily: F.medium, fontSize: 10, color: C.textMuted, marginTop: 4, letterSpacing: 0.6 },
   callBtn: { backgroundColor: '#0E7A67', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center' },
   callBtnText: { fontFamily: F.bold, fontSize: 11, color: '#fff' },
-  ackBtn: { backgroundColor: '#E5E7EB', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center' },
-  ackBtnText: { fontFamily: F.bold, fontSize: 11, color: '#374151' },
+  ackBtn: { backgroundColor: C.border, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, alignItems: 'center' },
+  ackBtnText: { fontFamily: F.bold, fontSize: 11, color: C.textBody },
 });
 
-export const rSumStyles = StyleSheet.create({
+const make_rSumStyles = (C:ScreenColors) => StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', backgroundColor: C.surface, borderRadius: 14, borderWidth: 1, borderColor: C.border, paddingHorizontal: 14, paddingVertical: 11, marginBottom: 10, shadowColor: '#000', shadowOpacity: 0.04, shadowOffset: { width: 0, height: 2 }, shadowRadius: 6, elevation: 1 },
   statChip: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   statDot: { width: 8, height: 8, borderRadius: 4 },
@@ -497,14 +498,16 @@ export const rSumStyles = StyleSheet.create({
   sectionDot: { width: 10, height: 10, borderRadius: 5 },
   sectionTitle: { fontFamily: F.bold, fontSize: 14, letterSpacing: 0.4 },
   taskRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 6 },
-  taskRowMissed: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+  taskRowMissed: { backgroundColor: C.dangerBg, borderColor: '#FECACA' },
   taskRowPending: { backgroundColor: '#FFFBEB', borderColor: '#FDE68A' },
   taskRowDone: { backgroundColor: '#F0FDF4', borderColor: '#BBF7D0' },
   taskEmoji: { fontSize: 22 },
   taskTitle: { fontFamily: F.bold, fontSize: 14, color: C.textPrimary },
   taskMeta: { fontFamily: F.regular, fontSize: 11, color: C.textMuted, marginTop: 1 },
-  missedBadge: { borderRadius: 999, borderWidth: 1, backgroundColor: '#FEE2E2', borderColor: '#FECACA', paddingHorizontal: 8, paddingVertical: 3 },
-  missedBadgeText: { fontFamily: F.bold, fontSize: 10, color: '#991B1B', letterSpacing: 0.5 },
+  missedBadge: { borderRadius: 999, borderWidth: 1, backgroundColor: C.dangerBg, borderColor: '#FECACA', paddingHorizontal: 8, paddingVertical: 3 },
+  missedBadgeText: { fontFamily: F.bold, fontSize: 10, color: C.error, letterSpacing: 0.5 },
   closeBtn: { backgroundColor: C.primary, borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 14, shadowColor: C.primary, shadowOpacity: 0.28, shadowOffset: { width: 0, height: 4 }, shadowRadius: 10, elevation: 6 },
   closeBtnText: { fontFamily: F.bold, fontSize: 16, color: C.primaryText },
 });
+
+export function useDashboardStyles(){const C=useScreenColors('CAREGIVER');return useMemo(()=>({styles:make_styles(C),alertStyles:make_alertStyles(C),rSumStyles:make_rSumStyles(C)}),[C]);}

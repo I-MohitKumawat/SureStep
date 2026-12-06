@@ -36,7 +36,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { useAuth } from '../../hooks/useAuth';
 import { useFamilyContext } from '../../context/FamilyContext';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import type { PatientStackParams, FamilyStackParams } from '../../types/navigation.types';
 import {
@@ -48,6 +48,7 @@ import {
   type CareRequestRateType,
   type CreateCareRequestPayload,
 } from '../../types/care.types';
+import { isCanonicalCapability } from '../../constants/careTaxonomy';
 import { createCareRequest, type CareRequestError } from '../../services/careRequestService';
 
 type Props =
@@ -65,6 +66,9 @@ const DAY_LABELS = [
 ];
 
 export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
+  const C = useScreenColors();
+  const styles = makeStyles(C);
+
   const { caregiver, targetPatientId, targetPatientName } = route.params;
   const { user } = useAuth();
   const { patient: familyPatient } = useFamilyContext();
@@ -112,10 +116,9 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
   const [selectedShifts, setSelectedShifts] = useState<CanonicalShift[]>(['DAY_SHIFT']);
 
   // Capabilities
+  const initialCanonicalCaps = (caregiver.careCapabilities || caregiver.care_capabilities || []).filter(isCanonicalCapability);
   const [selectedCaps, setSelectedCaps] = useState<CanonicalCapability[]>(
-    caregiver.careCapabilities && caregiver.careCapabilities.length > 0
-      ? [caregiver.careCapabilities[0] as CanonicalCapability]
-      : ['hygiene_bathing'],
+    initialCanonicalCaps.length > 0 ? [initialCanonicalCaps[0]] : ['hygiene_bathing'],
   );
 
   // Rate
@@ -241,7 +244,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             text: 'View Requests',
             onPress: () => {
               (navigation as any).navigate('CareRequestsListScreen', {
-                initialTab: 'ACTIVE',
+                initialTab: 'PENDING',
                 targetPatientId: resolvedPatientId,
               });
             },
@@ -277,7 +280,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
 
   return (
     <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
-      {/* Top Header with Back, Title, and Persistent SOS */}
+      {/* Top Header with Back and Title */}
       <View style={styles.headerNav}>
         <Pressable
           onPress={() => navigation.goBack()}
@@ -292,11 +295,6 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
 
         <View style={{ flex: 1, marginHorizontal: 12 }}>
           <Text style={styles.headerTitle}>Request Care</Text>
-        </View>
-
-        <View style={styles.sosPill}>
-          <Ionicons name="call" size={14} color="#DC2626" style={{ marginRight: 4 }} />
-          <Text style={styles.sosText}>SOS</Text>
         </View>
       </View>
 
@@ -318,7 +316,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
               />
             ) : (
               <View style={styles.cgAvatarFallback}>
-                <Ionicons name="person" size={24} color={C.primary} />
+                <Ionicons name="person" size={24} color={C.accent} />
               </View>
             )}
             <View style={{ flex: 1 }}>
@@ -331,13 +329,13 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* SECTION A: CARE RECIPIENT */}
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
-              <Ionicons name="person-circle-outline" size={20} color={C.primary} style={{ marginRight: 8 }} />
+              <Ionicons name="person-circle-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
               <Text style={styles.sectionTitle}>Care Recipient</Text>
             </View>
 
             <View style={styles.recipientBox}>
               <View style={styles.recipientAvatarCircle}>
-                <Ionicons name="person" size={20} color={C.primary} />
+                <Ionicons name="person" size={20} color={C.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.recipientName}>{resolvedPatientName || (isFamilyUser ? 'No Patient Selected' : 'You')}</Text>
@@ -373,7 +371,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* SECTION B: SCHEDULE */}
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
-              <Ionicons name="calendar-outline" size={20} color={C.primary} style={{ marginRight: 8 }} />
+              <Ionicons name="calendar-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
               <Text style={styles.sectionTitle}>Schedule Terms</Text>
             </View>
 
@@ -497,7 +495,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* SECTION C: CARE NEEDS */}
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
-              <Ionicons name="medkit-outline" size={20} color={C.primary} style={{ marginRight: 8 }} />
+              <Ionicons name="medkit-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
               <Text style={styles.sectionTitle}>Care Needs & Assistance</Text>
             </View>
             <Text style={styles.cardSub}>Select the duties required for this arrangement:</Text>
@@ -529,7 +527,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* SECTION D: RATE PROPOSAL */}
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
-              <Ionicons name="cash-outline" size={20} color={C.primary} style={{ marginRight: 8 }} />
+              <Ionicons name="cash-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
               <Text style={styles.sectionTitle}>Proposed Rate</Text>
             </View>
 
@@ -570,7 +568,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           {/* SECTION E: CONTEXT NOTES */}
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
-              <Ionicons name="document-text-outline" size={20} color={C.primary} style={{ marginRight: 8 }} />
+              <Ionicons name="document-text-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
               <Text style={styles.sectionTitle}>Care Context & Notes</Text>
             </View>
             <Text style={styles.cardSub}>
@@ -655,18 +653,18 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
   screen: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
   },
   headerNav: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: C.border,
   },
   backBtn: {
     flexDirection: 'row',
@@ -694,24 +692,24 @@ const styles = StyleSheet.create({
   sosText: {
     fontFamily: F.bold,
     fontSize: 13,
-    color: '#DC2626',
+    color: C.error,
   },
   caregiverSummaryCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     padding: 14,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     gap: 12,
   },
   cgAvatarImg: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#E5E0D8',
+    backgroundColor: C.border,
   },
   cgAvatarFallback: {
     width: 48,
@@ -746,12 +744,12 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -772,7 +770,7 @@ const styles = StyleSheet.create({
   recipientBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     padding: 12,
     borderRadius: 12,
     marginBottom: 10,
@@ -800,14 +798,14 @@ const styles = StyleSheet.create({
   privacyNoteBox: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: '#ECFDF5',
+    backgroundColor: C.safe,
     padding: 10,
     borderRadius: 10,
   },
   privacyNoteText: {
     fontFamily: F.regular,
     fontSize: 11,
-    color: '#065F46',
+    color: C.safeText,
     flex: 1,
     lineHeight: 16,
   },
@@ -819,7 +817,7 @@ const styles = StyleSheet.create({
   },
   segmentedRow: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 10,
     padding: 3,
     marginBottom: 14,
@@ -831,7 +829,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   segmentBtnActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
@@ -845,15 +843,15 @@ const styles = StyleSheet.create({
   },
   segmentBtnTextActive: {
     fontFamily: F.bold,
-    color: C.primary,
+    color: C.accent,
   },
   dateInputsRow: {
     flexDirection: 'row',
   },
   textInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -863,7 +861,7 @@ const styles = StyleSheet.create({
   },
   textInputError: {
     borderColor: '#EF4444',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: C.dangerBg,
   },
   errorSubText: {
     fontFamily: F.regular,
@@ -880,8 +878,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
+    borderColor: C.border,
+    backgroundColor: C.surface,
   },
   dayChipActive: {
     backgroundColor: C.primary,
@@ -908,8 +906,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#F8FAFC',
+    borderColor: C.border,
+    backgroundColor: C.surfaceAlt,
   },
   shiftChipActive: {
     backgroundColor: C.primary,
@@ -931,8 +929,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
-    backgroundColor: '#FFFFFF',
+    borderColor: C.border,
+    backgroundColor: C.surface,
   },
   capChipActive: {
     backgroundColor: C.primary,
@@ -957,9 +955,9 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
   },
   rateTypeBtnActive: {
     backgroundColor: '#EFF6FF',
@@ -971,15 +969,15 @@ const styles = StyleSheet.create({
     color: C.textSecondary,
   },
   rateTypeBtnTextActive: {
-    color: C.primary,
+    color: C.accent,
     fontFamily: F.bold,
   },
   rateInputRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     borderRadius: 10,
     paddingHorizontal: 12,
   },
@@ -1003,9 +1001,9 @@ const styles = StyleSheet.create({
     marginLeft: 6,
   },
   notesInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     borderRadius: 10,
     padding: 12,
     fontSize: 13,
@@ -1024,11 +1022,11 @@ const styles = StyleSheet.create({
     color: C.textMuted,
   },
   summaryCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     padding: 18,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     marginTop: 4,
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
@@ -1091,7 +1089,7 @@ const styles = StyleSheet.create({
   errorBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: C.dangerBg,
     borderWidth: 1,
     borderColor: '#FCA5A5',
     borderRadius: 8,
@@ -1103,6 +1101,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: F.medium,
     fontSize: 12,
-    color: '#B91C1C',
+    color: C.error,
   },
 });

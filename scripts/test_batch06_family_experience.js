@@ -39,7 +39,11 @@ function testBatch06ScreensAndNavigation() {
   );
 
   const home = read('src/screens/family/FamilyHomeScreen.tsx');
-  assert.ok(home.includes('contextError&&!activeCircle'), 'FamilyHomeScreen must surface contextError instead of fake State A');
+  assert.ok(
+    home.includes('contextError?<FamilyNotice title="Care Circle unavailable"') ||
+      home.includes('contextError&&!activeCircle'),
+    'FamilyHomeScreen must surface contextError instead of fake State A',
+  );
   assert.ok(home.includes("a.status!=='RESOLVED'"), 'FamilyHomeScreen must exclude RESOLVED alerts from open alerts');
   assert.ok(home.includes("r.status!=='CANCELLED'"), 'FamilyHomeScreen must exclude CANCELLED routines from counts');
 

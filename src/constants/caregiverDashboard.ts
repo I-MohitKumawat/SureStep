@@ -31,19 +31,25 @@ export const CARD_CLASS = 'rounded-[18px] border border-care-border bg-white';
 export const TABS: CaregiverDashboardTabItem[] = [
   {
     id: 'Home',
-    label: 'Dashboard',
+    label: 'Home',
     icon: 'grid-outline',
     activeIcon: 'grid',
   },
   {
+    id: 'Work',
+    label: 'Work',
+    icon: 'briefcase-outline',
+    activeIcon: 'briefcase',
+  },
+  {
     id: 'Alerts',
-    label: 'Notifications',
+    label: 'Alerts',
     icon: 'notifications-outline',
     activeIcon: 'notifications',
   },
   {
     id: 'Settings',
-    label: 'Settings',
+    label: 'Profile',
     icon: 'settings-outline',
     activeIcon: 'settings',
   },

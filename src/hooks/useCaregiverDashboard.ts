@@ -14,7 +14,7 @@ import {
   type SafetyAlert,
 } from '../services/safetyService';
 import { getSocket } from '../services/socketClient';
-import { getCaregiverProfile } from '../services/userService';
+import { marketplace } from '../services/marketplaceService';
 import type {
   CaregiverTab,
   IconName,
@@ -270,11 +270,11 @@ export const useCaregiverDashboard = () => {
     setProfileLoading(true);
 
     try {
-      const response = await getCaregiverProfile(userId);
+      const response = await marketplace.profile();
 
       if (requestId === profileRequestId.current) {
         setCaregiverProfile(
-          response.data?.data ?? response.data ?? null
+          {...response.profile, directoryEligible: response.readiness.isEligibleForDirectory}
         );
       }
     } catch (err) {
@@ -490,7 +490,7 @@ export const useCaregiverDashboard = () => {
   const firstName = caregiverName.trim().split(/\s+/)[0];
 
   const caregiverPhoto =
-    user?.photo_url || caregiverProfile?.photo_url || null;
+    user?.photo_url || caregiverProfile?.photoUrl || null;
 
   const professionalRole = formatRole(
     caregiverProfile?.professionalRole ||
@@ -498,12 +498,11 @@ export const useCaregiverDashboard = () => {
   );
 
   const discoverability =
-    caregiverProfile?.isDiscoverable ??
-    caregiverProfile?.is_discoverable;
+    caregiverProfile?.directoryVisibleConsent;
 
   const visibilityLabel =
     discoverability === true
-      ? 'Discoverable profile'
+      ? (caregiverProfile?.directoryEligible === true ? 'Listed in directory' : 'Publishing not complete')
       : discoverability === false
         ? 'Private profile'
         : profileLoading

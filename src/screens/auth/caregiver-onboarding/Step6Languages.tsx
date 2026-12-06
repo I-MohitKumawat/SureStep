@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/caregiver-onboarding/Step6Languages.tsx
@@ -130,6 +131,8 @@ export const Step6Languages: React.FC<
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const [customLang, setCustomLang] =
     useState('');
@@ -289,7 +292,7 @@ export const Step6Languages: React.FC<
       {/* Main white container */}
 
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#254D51',
           shadowOpacity: 0.08,
@@ -306,11 +309,11 @@ export const Step6Languages: React.FC<
 
         <View className="mb-[14px] flex-row items-center justify-between gap-[8px]">
 
-          <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink">
+          <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
             Spoken languages *
           </Text>
 
-          <Text className="font-inter-medium text-[12px] text-brand-dark">
+          <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
             {languagesSpoken.length} selected
           </Text>
 
@@ -344,8 +347,8 @@ export const Step6Languages: React.FC<
                     }}
                     className={`min-h-[64px] flex-1 flex-row items-center gap-[8px] rounded-[12px] border px-[12px] py-[10px] active:opacity-70 ${
                       selected
-                        ? 'border-brand bg-care-selected'
-                        : 'border-care-border bg-care-canvas'
+                        ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                        : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                     }`}
                   >
 
@@ -356,8 +359,8 @@ export const Step6Languages: React.FC<
                       <Text
                         className={`font-inter-semibold text-[13px] leading-[19px] ${
                           selected
-                            ? 'text-brand-dark'
-                            : 'text-care-ink'
+                            ? 'text-brand-dark dark:text-[#9CE2D0]'
+                            : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
                         {item.label}
@@ -369,8 +372,8 @@ export const Step6Languages: React.FC<
                         <Text
                           className={`mt-[3px] text-[12px] leading-[19px] ${
                             selected
-                              ? 'text-brand-dark'
-                              : 'text-care-muted'
+                              ? 'text-brand-dark dark:text-[#9CE2D0]'
+                              : 'text-care-muted dark:text-[#B5C4BD]'
                           }`}
                         >
                           {item.nativeLabel}
@@ -415,9 +418,9 @@ export const Step6Languages: React.FC<
         {customLanguages.length > 0 && (
           <>
 
-            <View className="my-[16px] h-px bg-care-border" />
+            <View className="my-[16px] h-px bg-care-border dark:bg-[#30453B]" />
 
-            <Text className="mb-[10px] font-inter-semibold text-[13px] text-care-ink">
+            <Text className="mb-[10px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
               Other languages
             </Text>
 
@@ -433,17 +436,17 @@ export const Step6Languages: React.FC<
                     }
                     accessibilityRole="button"
                     accessibilityLabel={`Remove ${language}`}
-                    className="min-h-[44px] max-w-full flex-row items-center gap-[8px] rounded-full border border-brand bg-care-selected px-[12px] py-[8px] active:opacity-70"
+                    className="min-h-[44px] max-w-full flex-row items-center gap-[8px] rounded-full border border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32] px-[12px] py-[8px] active:opacity-70"
                   >
 
-                    <Text className="shrink font-inter-medium text-[13px] text-brand-dark">
+                    <Text className="shrink font-inter-medium text-[13px] text-brand-dark dark:text-[#9CE2D0]">
                       {language}
                     </Text>
 
                     <Ionicons
                       name="close-circle-outline"
                       size={17}
-                      color="#0E7A67"
+                      color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                     />
 
                   </Pressable>
@@ -458,11 +461,11 @@ export const Step6Languages: React.FC<
 
         {/* Divider */}
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* Add another language */}
 
-        <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Another language?
         </Text>
 
@@ -471,24 +474,24 @@ export const Step6Languages: React.FC<
           {/* Custom language input */}
 
           <View
-            className={`min-h-[48px] flex-1 flex-row items-center gap-[8px] rounded-[12px] border bg-care-canvas px-[12px] ${
+            className={`min-h-[48px] flex-1 flex-row items-center gap-[8px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
               inputFocused
-                ? 'border-brand'
-                : 'border-care-border'
+                ? 'border-brand dark:border-[#6EE7B7]'
+                : 'border-care-border dark:border-[#384B43]'
             }`}
           >
 
             <Ionicons
               name="language-outline"
               size={19}
-              color="#256C78"
+              color={stepPalette.dark?stepPalette.accent:'#256C78'}
             />
 
             <TextInput
-              className="min-h-[48px] flex-1 font-inter-regular text-[13px] text-care-ink"
+              className="min-h-[48px] flex-1 font-inter-regular text-[13px] text-care-ink dark:text-[#F5F7F6]"
               accessibilityLabel="Add another spoken language"
               placeholder="e.g. Konkani, Tulu"
-              placeholderTextColor="#68766F"
+              placeholderTextColor={stepPalette.muted}
               value={customLang}
               onChangeText={setCustomLang}
               onFocus={() =>
@@ -519,7 +522,7 @@ export const Step6Languages: React.FC<
             className={`min-h-[48px] w-[48px] items-center justify-center rounded-[12px] ${
               canAddCustom
                 ? 'bg-brand active:opacity-80'
-                : 'bg-[#E5E0D8]'
+                : 'bg-[#E5E0D8] dark:bg-[#30453B]'
             }`}
           >
 
@@ -548,10 +551,10 @@ export const Step6Languages: React.FC<
             <Ionicons
               name="information-circle-outline"
               size={16}
-              color="#256C78"
+              color={stepPalette.dark?stepPalette.accent:'#256C78'}
             />
 
-            <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+            <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
               This language is already selected.
             </Text>
 

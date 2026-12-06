@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/family-onboarding/Step5Review.tsx
@@ -88,11 +89,11 @@ const DetailRow: React.FC<DetailRowProps> = ({
 }) => (
   <View className="flex-row items-start justify-between gap-[12px] py-[5px]">
 
-    <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+    <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
       {label}
     </Text>
 
-    <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink">
+    <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
       {value || 'Not provided'}
     </Text>
 
@@ -123,7 +124,9 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
   onToggle,
   onEdit,
   children,
-}) => (
+}) => {
+  const palette = useRolePalette('FAMILY');
+  return (
   <View>
 
     {/* Section header */}
@@ -146,11 +149,11 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
 
         {/* Section icon */}
 
-        <View className="h-[40px] w-[40px] items-center justify-center rounded-[12px] bg-[#F0EAF8]">
+        <View className="h-[40px] w-[40px] items-center justify-center rounded-[12px] bg-[#F0EAF8] dark:bg-[#30283F]">
           <Ionicons
             name={icon}
             size={21}
-            color="#655481"
+            color={palette.accent}
           />
         </View>
 
@@ -158,11 +161,11 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
 
         <View className="flex-1">
 
-          <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink">
+          <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
             {title}
           </Text>
 
-          <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted">
+          <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted dark:text-[#B5C4BD]">
             {summary}
           </Text>
 
@@ -175,7 +178,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
               : 'chevron-down'
           }
           size={15}
-          color="#52605D"
+          color={palette.muted}
         />
 
       </Pressable>
@@ -188,17 +191,17 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
         accessibilityRole="button"
         accessibilityLabel={`Edit ${title}`}
         accessibilityState={{ disabled }}
-        className={`min-h-[44px] flex-row items-center justify-center gap-[4px] rounded-[10px] bg-brand-tint px-[10px] active:opacity-70 ${
+        className={`min-h-[44px] flex-row items-center justify-center gap-[4px] rounded-[10px] bg-brand-tint dark:bg-[#203E32] px-[10px] active:opacity-70 ${
           disabled ? 'opacity-50' : ''
         }`}
       >
         <Ionicons
           name="pencil-outline"
           size={13}
-          color="#0E7A67"
+          color={palette.dark ? '#6EE7B7' : '#0E7A67'}
         />
 
-        <Text className="font-inter-semibold text-[12px] text-brand-dark">
+        <Text className="font-inter-semibold text-[12px] text-brand-dark dark:text-[#9CE2D0]">
           Edit
         </Text>
 
@@ -209,17 +212,18 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
     {/* Expanded content */}
 
     {expanded && (
-      <View className="mb-[12px] rounded-[12px] border border-care-border bg-care-canvas p-[12px]">
+      <View className="mb-[12px] rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] p-[12px]">
         {children}
       </View>
     )}
 
     {showDivider && (
-      <View className="h-px bg-care-border" />
+      <View className="h-px bg-care-border dark:bg-[#30453B]" />
     )}
 
   </View>
-);
+  );
+};
 
 /* Main review screen */
 
@@ -231,6 +235,8 @@ export const Step5Review: React.FC<Step5Props> = ({
   submitting,
   submitError,
 }) => {
+  const stepPalette=useRolePalette('FAMILY');
+
 
   const [expandedSections, setExpandedSections] =
     useState<number[]>([]);
@@ -345,21 +351,21 @@ export const Step5Review: React.FC<Step5Props> = ({
         {!!submitError && (
           <View
             accessibilityRole="alert"
-            className="flex-row items-start gap-[10px] rounded-[12px] border border-red-200 bg-red-50 p-[12px]"
+            className="flex-row items-start gap-[10px] rounded-[12px] border border-red-200 dark:border-[#642C30] bg-red-50 dark:bg-[#382222] p-[12px]"
           >
             <Ionicons
               name="alert-circle-outline"
               size={21}
-              color="#DC2626"
+              color={stepPalette.danger}
             />
 
             <View className="flex-1">
 
-              <Text className="font-inter-semibold text-[13px] text-red-700">
+              <Text className="font-inter-semibold text-[13px] text-red-700 dark:text-[#FCA5A5]">
                 Unable to complete setup
               </Text>
 
-              <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700">
+              <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
                 {submitError}
               </Text>
 
@@ -370,17 +376,17 @@ export const Step5Review: React.FC<Step5Props> = ({
         {/* Unverified invitation warning */}
 
         {hasUnverifiedInvite && (
-          <View className="flex-row items-start gap-[10px] rounded-[12px] border border-[#EBDDBB] bg-[#FFF8E7] p-[12px]">
+          <View className="flex-row items-start gap-[10px] rounded-[12px] border border-[#EBDDBB] dark:border-[#665031] bg-[#FFF8E7] dark:bg-[#3B3021] p-[12px]">
 
             <Ionicons
               name="information-circle-outline"
               size={21}
-              color="#92651C"
+              color={stepPalette.dark ? '#FCD34D' : '#92651C'}
             />
 
             <View className="flex-1">
 
-              <Text className="font-inter-medium text-[13px] leading-[19px] text-[#78551A]">
+              <Text className="font-inter-medium text-[13px] leading-[19px] text-[#78551A] dark:text-[#FCD34D]">
                 Verify your invitation or choose
                 to connect later.
               </Text>
@@ -391,7 +397,7 @@ export const Step5Review: React.FC<Step5Props> = ({
                 accessibilityRole="button"
                 className="min-h-[44px] justify-center"
               >
-                <Text className="font-inter-semibold text-[13px] text-brand-dark">
+                <Text className="font-inter-semibold text-[13px] text-brand-dark dark:text-[#9CE2D0]">
                   Edit invitation
                 </Text>
               </Pressable>
@@ -404,7 +410,7 @@ export const Step5Review: React.FC<Step5Props> = ({
         {/* Main white review container */}
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[12px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
           style={{
             shadowColor: '#54456B',
             shadowOpacity: 0.07,
@@ -505,10 +511,10 @@ export const Step5Review: React.FC<Step5Props> = ({
                       <Ionicons
                         name="checkmark-circle-outline"
                         size={18}
-                        color="#0E7A67"
+                        color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                       />
 
-                      <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-ink">
+                      <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
                         {INTEREST_LABELS[interest] ||
                           interest.replace(/_/g, ' ')}
                       </Text>
@@ -518,7 +524,7 @@ export const Step5Review: React.FC<Step5Props> = ({
 
               </View>
             ) : (
-              <Text className="font-inter-regular text-[13px] leading-[19px] text-care-muted">
+              <Text className="font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
                 No involvement preferences selected.
               </Text>
             )}
@@ -550,15 +556,15 @@ export const Step5Review: React.FC<Step5Props> = ({
 
                 {/* Verified invitation status */}
 
-                <View className="mt-[12px] flex-row items-center gap-[8px] rounded-[10px] bg-care-selected p-[10px]">
+                <View className="mt-[12px] flex-row items-center gap-[8px] rounded-[10px] bg-care-selected dark:bg-[#203E32] p-[10px]">
 
                   <Ionicons
                     name="checkmark-circle"
                     size={20}
-                    color="#0E7A67"
+                    color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                   />
 
-                  <Text className="flex-1 font-inter-medium text-[12px] text-brand-dark">
+                  <Text className="flex-1 font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
                     Invitation verified
                   </Text>
 
@@ -571,10 +577,10 @@ export const Step5Review: React.FC<Step5Props> = ({
                   <Ionicons
                     name="time-outline"
                     size={18}
-                    color="#655481"
+                    color={stepPalette.dark?stepPalette.accent:'#655481'}
                   />
 
-                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                     A join request will be submitted
                     when you complete setup.
                   </Text>
@@ -588,10 +594,10 @@ export const Step5Review: React.FC<Step5Props> = ({
                 <Ionicons
                   name="alert-circle-outline"
                   size={19}
-                  color="#92651C"
+                  color={stepPalette.dark ? '#FCD34D' : '#92651C'}
                 />
 
-                <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-muted">
+                <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
                   Your invitation has not been verified.
                 </Text>
 
@@ -602,10 +608,10 @@ export const Step5Review: React.FC<Step5Props> = ({
                 <Ionicons
                   name="information-circle-outline"
                   size={19}
-                  color="#655481"
+                  color={stepPalette.dark?stepPalette.accent:'#655481'}
                 />
 
-                <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-muted">
+                <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
                   You can connect later from your dashboard.
                 </Text>
 
@@ -623,10 +629,10 @@ export const Step5Review: React.FC<Step5Props> = ({
           <Ionicons
             name="shield-checkmark-outline"
             size={19}
-            color="#655481"
+            color={stepPalette.dark?stepPalette.accent:'#655481'}
           />
 
-          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
             You're one step away from getting started.
           </Text>
 

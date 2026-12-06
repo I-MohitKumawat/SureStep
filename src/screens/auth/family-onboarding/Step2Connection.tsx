@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/family-onboarding/Step2Connection.tsx
@@ -116,6 +117,8 @@ export const Step2Connection: React.FC<Step2Props> = ({
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('FAMILY');
+
   const { width, fontScale } = useWindowDimensions();
 
   const singleColumn =
@@ -158,7 +161,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
       {/* Main white container */}
 
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#54456B',
           shadowOpacity: 0.07,
@@ -173,7 +176,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
 
         {/* Relationship */}
 
-        <Text className="mb-[12px] font-inter-semibold text-[14px] text-care-ink">
+        <Text className="mb-[12px] font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
           Your relationship *
         </Text>
 
@@ -205,8 +208,8 @@ export const Step2Connection: React.FC<Step2Props> = ({
                     }}
                     className={`min-h-[48px] flex-1 flex-row items-center gap-[8px] rounded-[12px] border px-[10px] py-[10px] active:opacity-70 ${
                       selected
-                        ? 'border-brand bg-care-selected'
-                        : 'border-care-border bg-care-canvas'
+                        ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                        : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                     }`}
                   >
                     <Ionicons
@@ -222,8 +225,8 @@ export const Step2Connection: React.FC<Step2Props> = ({
                     <Text
                       className={`flex-1 font-inter-medium text-[13px] leading-[18px] ${
                         selected
-                          ? 'text-brand-dark'
-                          : 'text-care-ink'
+                          ? 'text-brand-dark dark:text-[#9CE2D0]'
+                          : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
                       {item.title}
@@ -233,7 +236,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
                       <Ionicons
                         name="checkmark"
                         size={14}
-                        color="#0E7A67"
+                        color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                       />
                     )}
                   </Pressable>
@@ -245,11 +248,11 @@ export const Step2Connection: React.FC<Step2Props> = ({
 
         {/* Divider */}
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* Physical proximity */}
 
-        <Text className="mb-[12px] font-inter-semibold text-[14px] text-care-ink">
+        <Text className="mb-[12px] font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
           How close do you live? *
         </Text>
 
@@ -285,8 +288,8 @@ export const Step2Connection: React.FC<Step2Props> = ({
                         : 'min-h-[94px] items-center justify-center gap-[8px] pt-[24px]'
                     } ${
                       selected
-                        ? 'border-brand bg-care-selected'
-                        : 'border-care-border bg-care-canvas'
+                        ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                        : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                     }`}
                   >
 
@@ -329,8 +332,8 @@ export const Step2Connection: React.FC<Step2Props> = ({
                           : 'text-center'
                       } ${
                         selected
-                          ? 'text-brand-dark'
-                          : 'text-care-ink'
+                          ? 'text-brand-dark dark:text-[#9CE2D0]'
+                          : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
                       {item.title}

@@ -5,12 +5,13 @@
  * Communicates with backend Express API via apiClient.
  */
 import apiClient from './apiClient';
-import type { CaregiverListing } from '../screens/patient/CaregiverSearchView';
+import { formatShiftLabel } from '../constants/careTaxonomy';
+import type { CaregiverListing } from '../types/caregiverListing.types';
 export type { CaregiverListing };
 
 
 export const mapCaregiverRow = (row: any): CaregiverListing => {
-  const id = row.caregiverId || row.caregiver_id || row.id;
+  const id = row.caregiverId || row.caregiver_id || row.userId || row.user_id || row.id;
   const name = row.name || 'Caregiver';
   const professionalRole = row.professionalRole || row.professional_role || row.specializations?.[0] || 'Caregiver';
   const yearsExp = row.yearsOfExperience ?? row.years_of_experience ?? row.years_experience ?? 0;
@@ -18,19 +19,18 @@ export const mapCaregiverRow = (row: any): CaregiverListing => {
   const hasDementiaTraining = Boolean(row.hasDementiaTraining ?? row.has_dementia_training);
   const careCapabilities = row.careCapabilities || row.care_capabilities || [];
   const specializations = row.specializations || [];
-  const languagesSpoken = row.languagesSpoken || row.languages_spoken || ['English'];
+  const languagesSpoken = row.languagesSpoken || row.languages_spoken || [];
   const availabilityTypes = row.availabilityTypes || row.availability_types || [];
   const serviceCity = row.serviceCity || row.service_city || row.city || '';
-  const serviceRadiusKm = row.serviceRadiusKm ?? row.service_radius_km ?? 10;
+  const serviceRadiusKm = row.serviceRadiusKm ?? row.service_radius_km;
   const hourlyRateNum = row.hourlyRateInr != null ? Number(row.hourlyRateInr) : (row.hourly_rate != null ? Number(row.hourly_rate) : null);
   const dailyRateNum = row.dailyRateInr != null ? Number(row.dailyRateInr) : (row.daily_rate != null ? Number(row.daily_rate) : null);
   const ratingNum = row.rating != null ? parseFloat(row.rating) : null;
-  const ratingCount = row.ratingCount ?? row.rating_count ?? (ratingNum != null ? 1 : 0);
+  const ratingCount = row.ratingCount ?? row.rating_count ?? 0;
   const photoUrl = row.photoUrl || row.photo_url || row.profile_photo_url || null;
   const bio = row.fullBio || row.bio || row.bioSummary || row.bio_summary || '';
-  const verificationStatus = row.verificationStatus || row.verification_status || (row.is_verified ? 'VERIFIED' : 'PENDING');
-  const isDiscoverable = Boolean(row.isDiscoverable ?? row.is_discoverable);
-  const qualifications = Array.isArray(row.qualifications) ? row.qualifications : [];
+  const isDiscoverable = row.directoryVisibleConsent === true || row.directory_visible_consent === true;
+  const qualifications = Array.isArray(row.qualifications) ? row.qualifications.map((q:any)=>({...q,name:q.title??q.name??''})).filter((q:any)=>q.name) : [];
 
   let feeFormatted = 'Contact for rates';
   if (hourlyRateNum != null && hourlyRateNum > 0) {
@@ -47,8 +47,6 @@ export const mapCaregiverRow = (row: any): CaregiverListing => {
     specialty: professionalRole,
     professional_role: professionalRole,
     professionalRole,
-    patients: row.current_patient_count || row.max_patients || row.patients || 0,
-    patients_handled: row.current_patient_count || row.max_patients || 0,
     rating: ratingNum,
     ratingCount,
     rating_count: ratingCount,
@@ -57,7 +55,7 @@ export const mapCaregiverRow = (row: any): CaregiverListing => {
     bio,
     bioSummary: row.bioSummary || row.bio_summary || (bio.length > 160 ? `${bio.slice(0, 157)}...` : bio),
     fullBio: row.fullBio || bio,
-    availability: availabilityTypes.length > 0 ? availabilityTypes.join(', ') : 'Contact for availability',
+    availability: availabilityTypes.length > 0 ? availabilityTypes.map(formatShiftLabel).join(', ') : 'Contact for availability',
     location: serviceCity,
     service_city: serviceCity,
     serviceCity,
@@ -83,9 +81,6 @@ export const mapCaregiverRow = (row: any): CaregiverListing => {
     daily_rate: dailyRateNum != null ? String(dailyRateNum) : undefined,
     dailyRateInr: dailyRateNum,
     qualifications,
-    verification_status: verificationStatus,
-    verificationStatus,
-    is_verified: verificationStatus === 'VERIFIED',
     is_discoverable: isDiscoverable,
     isDiscoverable,
     status: row.status || null,

@@ -26,7 +26,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { useAuth } from '../../hooks/useAuth';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import type {
   CareRequest,
@@ -61,6 +61,9 @@ const DAY_LABELS: Array<{ day: number; label: string }> = [
 ];
 
 export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) => {
+  const C = useScreenColors();
+  const styles = makeStyles(C);
+
   const { requestId, isCaregiverViewer: paramIsCg, onUpdated } = route.params || {};
   const { user } = useAuth();
 
@@ -213,7 +216,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
     return (
       <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={C.primary} />
+          <ActivityIndicator size="large" color={C.accent} />
           <Text style={styles.loadingText}>Loading care proposal...</Text>
         </View>
       </ScreenContainer>
@@ -315,10 +318,10 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               style={[
                 styles.statusBannerTitle,
                 isPending && { color: '#92400E' },
-                isAccepted && { color: '#065F46' },
-                isDeclined && { color: '#991B1B' },
-                isWithdrawn && { color: '#334155' },
-                isExpired && { color: '#475569' },
+                isAccepted && { color: C.safeText },
+                isDeclined && { color: C.error },
+                isWithdrawn && { color: C.textPrimary },
+                isExpired && { color: C.textSecondary },
               ]}
             >
               {isPending
@@ -355,7 +358,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
             /* Recipient (Triage Privacy Protected) */
             <View style={styles.partyRow}>
               <View style={styles.partyAvatarFallback}>
-                <Ionicons name="person" size={24} color={C.primary} />
+                <Ionicons name="person" size={24} color={C.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.partyName}>
@@ -389,7 +392,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 <Image source={{ uri: request.caregiver.photoUrl }} style={styles.partyAvatar} />
               ) : (
                 <View style={styles.partyAvatarFallback}>
-                  <Ionicons name="person" size={24} color={C.primary} />
+                  <Ionicons name="person" size={24} color={C.accent} />
                 </View>
               )}
               <View style={{ flex: 1 }}>
@@ -481,7 +484,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
             <View style={styles.capsGrid}>
               {capLabels.map((lbl, idx) => (
                 <View key={idx} style={styles.capBadge}>
-                  <Ionicons name="checkmark" size={14} color={C.primary} style={{ marginRight: 4 }} />
+                  <Ionicons name="checkmark" size={14} color={C.accent} style={{ marginRight: 4 }} />
                   <Text style={styles.capBadgeText}>{lbl}</Text>
                 </View>
               ))}
@@ -696,9 +699,9 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
   screen: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
   },
   centerContainer: {
     flex: 1,
@@ -729,7 +732,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingHorizontal: 20,
     paddingVertical: 10,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 10,
   },
   retryBtnText: {
@@ -742,15 +745,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+    borderBottomColor: C.border,
   },
   backBtn: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -780,20 +783,20 @@ const styles = StyleSheet.create({
     borderColor: '#FCD34D',
   },
   statusBannerAccepted: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: C.safe,
     borderColor: '#6EE7B7',
   },
   statusBannerDeclined: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: C.dangerBg,
     borderColor: '#FCA5A5',
   },
   statusBannerWithdrawn: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     borderColor: '#CBD5E1',
   },
   statusBannerExpired: {
-    backgroundColor: '#F3F4F6',
-    borderColor: '#D1D5DB',
+    backgroundColor: C.surfaceAlt,
+    borderColor: C.borderMid,
   },
   statusBannerTitle: {
     fontFamily: F.bold,
@@ -806,12 +809,12 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
   },
   sectionTitle: {
     fontFamily: F.bold,
@@ -852,7 +855,7 @@ const styles = StyleSheet.create({
   unlockedContactRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ECFDF5',
+    backgroundColor: C.safe,
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderRadius: 6,
@@ -862,7 +865,7 @@ const styles = StyleSheet.create({
   unlockedContactText: {
     fontFamily: F.semiBold,
     fontSize: 12,
-    color: '#065F46',
+    color: C.safeText,
   },
   privateInfoTag: {
     fontFamily: F.regular,
@@ -874,7 +877,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: C.surfaceAlt,
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
@@ -906,7 +909,7 @@ const styles = StyleSheet.create({
   rateHighlight: {
     fontFamily: F.bold,
     fontSize: 15,
-    color: C.primary,
+    color: C.accent,
   },
   capsGrid: {
     flexDirection: 'row',
@@ -924,7 +927,7 @@ const styles = StyleSheet.create({
   capBadgeText: {
     fontFamily: F.medium,
     fontSize: 12,
-    color: C.primary,
+    color: C.accent,
   },
   notesText: {
     fontFamily: F.regular,
@@ -937,9 +940,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
+    borderTopColor: C.border,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 24,
@@ -961,7 +964,7 @@ const styles = StyleSheet.create({
     borderColor: '#EF4444',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
   },
   declineBtnText: {
     fontFamily: F.bold,
@@ -1000,7 +1003,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 20,
@@ -1029,7 +1032,7 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     marginBottom: 8,
   },
   reasonOptionActive: {
@@ -1054,9 +1057,9 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   modalTextInput: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     borderRadius: 10,
     padding: 10,
     fontSize: 12,
@@ -1074,7 +1077,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     alignItems: 'center',
   },
   modalCancelText: {

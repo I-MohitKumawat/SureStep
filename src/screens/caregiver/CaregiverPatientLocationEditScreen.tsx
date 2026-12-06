@@ -18,7 +18,7 @@ import { MapFallback } from '../../components/shared/MapFallback';
 import { isNativeMapDisabled } from '../../utils/mapConfig';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { CaregiverStackParams } from '../../types/navigation.types';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import {
   fetchPatientGeofences,
@@ -83,6 +83,9 @@ const getZoneTheme = (label: string) => {
 };
 
 export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation, route }) => {
+  const C = useScreenColors('CAREGIVER');
+  const styles = makeStyles(C);
+
   const { patientId, patientName } = route.params;
 
   const [zones, setZones] = useState<GeofenceZone[]>([]);
@@ -165,7 +168,7 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
         {/* Map Preview Card */}
         {loading ? (
           <View style={styles.mapCardPlaceholder}>
-            <ActivityIndicator size="small" color={C.primary} />
+            <ActivityIndicator size="small" color={C.accent} />
           </View>
         ) : (
           <View style={styles.mapCard}>
@@ -273,8 +276,8 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
 };
 
 // ─── Styles matching the "Safe Places" reference screenshot ─────────────────
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FFFFFF' },
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.surface },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -282,7 +285,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
   },
   backBtn: {
     width: 40,
@@ -320,12 +323,12 @@ const styles = StyleSheet.create({
   mainTitle: {
     fontFamily: F.bold,
     fontSize: 28,
-    color: '#111827',
+    color: C.textPrimary,
   },
   subTitle: {
     fontFamily: F.medium,
     fontSize: 14,
-    color: '#9CA3AF',
+    color: C.textMuted,
     marginTop: 2,
   },
 
@@ -334,7 +337,7 @@ const styles = StyleSheet.create({
     height: 320,
     borderRadius: 24,
     overflow: 'hidden',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.surfaceAlt,
     position: 'relative',
     shadowColor: '#000000',
     shadowOpacity: 0.06,
@@ -347,7 +350,7 @@ const styles = StyleSheet.create({
     height: 320,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 24,
     marginBottom: 28,
   },
@@ -368,14 +371,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1.5,
-    borderColor: '#FFFFFF',
+    borderColor: C.surface,
   },
 
   legendContainer: {
     position: 'absolute',
     bottom: 12,
     alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 16,
     paddingHorizontal: 16,
     paddingVertical: 6,
@@ -401,7 +404,7 @@ const styles = StyleSheet.create({
   legendText: {
     fontFamily: F.bold,
     fontSize: 11,
-    color: '#374151',
+    color: C.textBody,
   },
 
   // Section Heading
@@ -414,20 +417,20 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: F.bold,
     fontSize: 18,
-    color: '#111827',
+    color: C.textPrimary,
   },
   placesCount: {
     fontFamily: F.medium,
     fontSize: 13,
-    color: '#9CA3AF',
+    color: C.textMuted,
   },
 
   // Place Cards
   placeCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#F3F4F6',
+    borderColor: C.surfaceAlt,
     paddingHorizontal: 20,
     paddingTop: 18,
     paddingBottom: 16,
@@ -456,12 +459,12 @@ const styles = StyleSheet.create({
   placeName: {
     fontFamily: F.bold,
     fontSize: 16,
-    color: '#111827',
+    color: C.textPrimary,
   },
   placeRadius: {
     fontFamily: F.medium,
     fontSize: 13,
-    color: '#9CA3AF',
+    color: C.textMuted,
     marginTop: 2,
   },
   cardActionsRow: {
@@ -481,7 +484,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#2563EB', // Selected primary blue
   },
   actionBtnInactive: {
-    backgroundColor: '#F3F4F6', // Unselected light gray
+    backgroundColor: C.surfaceAlt, // Unselected light gray
   },
   actionBtnText: {
     fontFamily: F.bold,
@@ -491,11 +494,11 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   actionBtnTextInactive: {
-    color: '#374151',
+    color: C.textBody,
   },
   cardDivider: {
     height: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.surfaceAlt,
     marginVertical: 14,
   },
   boundarySelectionRow: {
@@ -517,10 +520,10 @@ const styles = StyleSheet.create({
   boundaryText: {
     fontFamily: F.medium,
     fontSize: 12,
-    color: '#9CA3AF',
+    color: C.textMuted,
   },
   boundaryTextActive: {
-    color: '#374151',
+    color: C.textBody,
     fontFamily: F.bold,
   },
 
@@ -529,14 +532,14 @@ const styles = StyleSheet.create({
     padding: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 24,
     marginBottom: 20,
   },
   emptyText: {
     fontFamily: F.medium,
     fontSize: 14,
-    color: '#9CA3AF',
+    color: C.textMuted,
   },
 
   ownerNote: {
@@ -550,7 +553,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontFamily: F.regular,
     fontSize: 12,
-    color: '#6B7280',
+    color: C.textSecondary,
     lineHeight: 17,
   },
 

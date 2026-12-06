@@ -1,7 +1,7 @@
 import React from 'react';
 import { View, Text, Pressable, Linking, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { styles } from './dashboardStyles';
+import { useDashboardStyles } from './dashboardStyles';
 import { normalizeCallablePhone } from '../../../utils/caregiverDashboardUtils';
 
 interface DashboardActionSectionProps {
@@ -15,6 +15,8 @@ export const DashboardActionSection: React.FC<DashboardActionSectionProps> = ({
   patientPhone,
   onNavigateGeofenceMap,
 }) => {
+  const { styles } = useDashboardStyles();
+
   const sanitizedPhone = normalizeCallablePhone(patientPhone);
   const hasValidPhone = sanitizedPhone !== null;
 
@@ -55,7 +57,7 @@ export const DashboardActionSection: React.FC<DashboardActionSectionProps> = ({
 
   return (
     <View style={styles.actionContainer}>
-      {/* View Live Location Button */}
+      {/* View reported location Button */}
       <Pressable
         style={({ pressed }) => [
           styles.bottomActionBtn,
@@ -65,7 +67,7 @@ export const DashboardActionSection: React.FC<DashboardActionSectionProps> = ({
         onPress={onNavigateGeofenceMap}
       >
         <Feather name="map-pin" size={24} color="#FFFFFF" style={styles.bottomActionIcon} />
-        <Text style={[styles.bottomActionText, styles.bottomActionTextBlue]}>View Live Location</Text>
+        <Text style={[styles.bottomActionText, styles.bottomActionTextBlue]}>View reported location</Text>
       </Pressable>
 
       {/* Call Patient Button */}

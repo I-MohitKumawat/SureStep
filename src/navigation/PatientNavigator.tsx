@@ -1,3 +1,7 @@
+import { CareServicesDiscoveryScreen } from '../screens/marketplace/CareServicesDiscoveryScreen';
+import { CareRequirementsScreen } from '../screens/marketplace/CareRequirementsScreen';
+import { CareRequirementEditorScreen } from '../screens/marketplace/CareRequirementEditorScreen';
+import { CareActivityScreen } from '../screens/shared/CareActivityScreen';
 /**
  * SureStep — src/navigation/PatientNavigator.tsx
  * Stack navigator and Bottom Tab Navigator for PATIENT role.
@@ -80,6 +84,7 @@ const PatientStack: React.FC = () => {
       {/* Caregiver discovery & new requests strictly gated on server capability canFindCaregivers */}
       {canFindCaregivers && (
         <>
+          <Stack.Screen name="CareServicesDiscoveryScreen" component={CareServicesDiscoveryScreen} />
           <Stack.Screen name="CareDiscoveryScreen"           component={CareDiscoveryScreen} />
           <Stack.Screen name="CareRequestScreen"             component={CareRequestScreen} />
         </>
@@ -97,6 +102,9 @@ const PatientStack: React.FC = () => {
     <Stack.Screen name="ActivityDetailScreen"    component={ActivityDetailScreen} options={{ animation: 'slide_from_right' }} />
     <Stack.Screen name="ActivityPlayScreen"      component={ActivityPlayScreen}   options={{ animation: 'slide_from_bottom' }} />
     <Stack.Screen name="ActivityReportsScreen"   component={ActivityReportsScreen} options={{ animation: 'slide_from_right' }} />
+    <Stack.Screen name="CareRequirementsScreen" component={CareRequirementsScreen} />
+    {canFindCaregivers && <Stack.Screen name="CareRequirementEditorScreen" component={CareRequirementEditorScreen} />}
+    <Stack.Screen name="CareActivityScreen" component={CareActivityScreen} />
     <Stack.Screen name="NotificationHistoryScreen"  component={NotificationHistoryScreen} />
     <Stack.Screen name="NotificationSettingsScreen" component={NotificationSettingsScreen} />
     <Stack.Screen name="NotificationTestScreen"     component={NotificationTestScreen} />

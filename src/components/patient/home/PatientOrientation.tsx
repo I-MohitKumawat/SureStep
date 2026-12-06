@@ -23,25 +23,15 @@ export const PatientOrientation: React.FC<PatientOrientationProps> = ({ displayN
   const date = now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
   const initials = displayName.trim().split(/\s+/).map(p => p[0]).filter(Boolean).slice(0,2).join('').toUpperCase() || 'P';
   return (
-    <View className="mb-5 rounded-[24px] border p-4 gap-4" style={{backgroundColor:colors.surface,borderColor:colors.borderSubtle}}>
-      <View className="flex-row items-center gap-4">
-        <Pressable onPress={onPressProfile} disabled={!onPressProfile} accessibilityRole="button" accessibilityLabel="View settings and profile" className="h-[68px] w-[68px] rounded-full border-2 p-[3px]" style={({pressed}) => ({borderColor:accent,opacity:pressed ? 0.75 : 1})}>
-          <View className="flex-1 rounded-full overflow-hidden items-center justify-center" style={{backgroundColor:mint}}>
-            {photoUrl && !imageError ? <Image source={{uri:photoUrl}} className="h-full w-full" resizeMode="cover" onError={() => setImageError(true)} accessibilityLabel="Profile photo"/> : <Text className="font-inter-semibold text-[24px]" style={{color:accent}}>{initials}</Text>}
-          </View>
+    <View className="mb-5 gap-3">
+      <View className="flex-row items-center gap-3">
+        <Pressable onPress={onPressProfile} disabled={!onPressProfile} accessibilityRole="button" accessibilityLabel="Profile and settings" className="h-[64px] w-[64px] rounded-full overflow-hidden items-center justify-center" style={{backgroundColor:mint}}>
+          {photoUrl&&!imageError?<Image source={{uri:photoUrl}} className="h-full w-full" onError={()=>setImageError(true)} accessibilityLabel="Profile photo"/>:<Text className="font-inter-semibold text-[24px]" style={{color:accent}}>{initials}</Text>}
         </Pressable>
-        <View className="flex-1">
-          <Text className="font-inter-medium text-[14px]" style={{color:colors.textSecondary}}>{greeting}</Text>
-          <Text className="font-inter-semibold text-[26px] leading-[34px] mt-1" style={{color:colors.textPrimary}}>{displayName.trim() || 'Friend'}</Text>
-        </View>
+        <View className="flex-1 gap-1"><Text className="font-inter-medium text-[14px]" style={{color:colors.textSecondary}}>{greeting}</Text><Text className="font-inter-bold text-[25px] leading-[33px]" style={{color:colors.textPrimary}}>{displayName.trim()||'Friend'}</Text></View>
       </View>
-      <View className="rounded-xl flex-row items-center gap-3 p-3" style={{backgroundColor:mint}}>
-        <Ionicons name="calendar-outline" size={23} color={accent}/>
-        <View className="flex-1"><Text className="font-inter-regular text-[12px]" style={{color:accent}}>Today</Text><Text className="font-inter-semibold text-[17px] leading-[24px]" style={{color:colors.textPrimary}}>{date}</Text></View>
-      </View>
-      {hasNewMemories && onPressMemories && <Pressable accessibilityRole="button" accessibilityLabel="View your memories" onPress={onPressMemories} className="min-h-[48px] flex-row items-center gap-3 px-1" style={({pressed}) => ({opacity:pressed ? 0.75 : 1})}>
-        <Ionicons name="images-outline" size={23} color={accent}/><Text className="flex-1 font-inter-medium text-[15px]" style={{color:colors.textPrimary}}>Your memories</Text><Ionicons name="chevron-forward" size={20} color={accent}/>
-      </Pressable>}
+      <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3" style={{backgroundColor:mint}}><Ionicons name="calendar-outline" size={23} color={accent}/><Text className="flex-1 font-inter-semibold text-[17px]" style={{color:colors.textPrimary}}>{date}</Text></View>
+      {hasNewMemories&&onPressMemories?<Pressable onPress={onPressMemories} accessibilityRole="button" className="min-h-[48px] flex-row items-center gap-3 px-2"><Ionicons name="images-outline" size={23} color={accent}/><Text className="flex-1 font-inter-medium text-[15px]" style={{color:colors.textPrimary}}>New memories</Text><Ionicons name="chevron-forward" size={20} color={accent}/></Pressable>:null}
     </View>
   );
 };

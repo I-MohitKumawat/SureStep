@@ -107,7 +107,7 @@ export const Step2ProfessionalRole: React.FC<
       {/* Main white container */}
 
       <View
-        className="gap-[8px] rounded-[20px] border border-care-border bg-white p-[12px]"
+        className="gap-[8px] rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
         accessibilityRole="radiogroup"
         style={{
           shadowColor: '#254D51',
@@ -139,8 +139,8 @@ export const Step2ProfessionalRole: React.FC<
               }}
               className={`min-h-[72px] flex-row items-center gap-[10px] rounded-[12px] border px-[10px] py-[12px] active:opacity-70 ${
                 selected
-                  ? 'border-brand bg-care-selected'
-                  : 'border-care-border bg-care-canvas'
+                  ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                  : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
               }`}
             >
 
@@ -149,8 +149,8 @@ export const Step2ProfessionalRole: React.FC<
               <View
                 className={`h-[40px] w-[40px] items-center justify-center rounded-[10px] ${
                   selected
-                    ? 'bg-[#CDECE0]'
-                    : 'bg-[#E1F2F4]'
+                    ? 'bg-[#CDECE0] dark:bg-[#203E32]'
+                    : 'bg-[#E1F2F4] dark:bg-[#203D43]'
                 }`}
               >
                 <Ionicons
@@ -171,14 +171,14 @@ export const Step2ProfessionalRole: React.FC<
                 <Text
                   className={`font-inter-semibold text-[13px] leading-[19px] ${
                     selected
-                      ? 'text-brand-dark'
-                      : 'text-care-ink'
+                      ? 'text-brand-dark dark:text-[#9CE2D0]'
+                      : 'text-care-ink dark:text-[#F5F7F6]'
                   }`}
                 >
                   {item.title}
                 </Text>
 
-                <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted">
+                <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted dark:text-[#B5C4BD]">
                   {item.description}
                 </Text>
 

@@ -85,6 +85,7 @@
       "eas": {
         "projectId": "f32fc97d-48cd-404a-ba88-8f508db31b6e"
       }
-    }
+    },
+    "userInterfaceStyle": "automatic"
   }
 }

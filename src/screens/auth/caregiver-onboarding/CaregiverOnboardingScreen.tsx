@@ -392,7 +392,7 @@ export const CaregiverOnboardingScreen: React.FC<
           state.specializations,
 
         qualifications:
-          state.qualifications,
+          state.qualifications.map(q=>({title:q.name,issuer:q.issuer||undefined,year:q.year?Number(q.year):undefined})),
 
         languages_spoken:
           state.languagesSpoken,
@@ -424,8 +424,7 @@ export const CaregiverOnboardingScreen: React.FC<
         bio:
           state.bio.trim() || null,
 
-        is_discoverable:
-          state.isDiscoverable,
+        directory_visible_consent: false,
       });
 
       console.log(

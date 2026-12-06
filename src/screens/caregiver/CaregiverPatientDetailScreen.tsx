@@ -36,13 +36,13 @@ import type { CaregiverStackParams } from '../../types/navigation.types';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { useTasks } from '../../context/TaskContext';
-import { styles, rSumStyles } from '../../components/caregiver/dashboard/dashboardStyles';
+import { useDashboardStyles } from '../../components/caregiver/dashboard/dashboardStyles';
 import { DashboardHomeTab }    from '../../components/caregiver/dashboard/DashboardHomeTab';
 import { DashboardAlertsTab }  from '../../components/caregiver/dashboard/DashboardAlertsTab';
 import { DashboardManageTab }  from '../../components/caregiver/dashboard/DashboardManageTab';
 import { TaskInstructionsModal, type TaskInstructionData } from '../../components/patient/TaskInstructionsModal';
 import { F } from '../../theme/fonts';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { getPatientProfile } from '../../services/userService';
 import { getLanguageDisplayName } from '../../constants/languages';
 import { useAuth } from '../../context/AuthContext';
@@ -50,7 +50,6 @@ import { usePatientTracking } from '../../context/PatientTrackingContext';
 import { useAlerts } from '../../context/AlertContext';
 import { useRoutinePermissions } from '../../hooks/useRoutinePermissions';
 import { fetchRoutineDefinitions } from '../../services/routineService';
-import { getCarePlan } from '../../services/carePlanService';
 import { getSocket } from '../../services/socketClient';
 import {
   resolveCircleIdForPatient,
@@ -96,13 +95,17 @@ type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverPatientDetai
 type CaregiverTab = 'Home' | 'Alerts' | 'Manage';
 type PatientDetails = { fullName: string; phone?: string | null; dob: string; gender: string; city: string; language: string; photoUrl?: string | null };
 
-const TAB_ICON_COMPONENTS: Record<CaregiverTab, React.FC<{ active: boolean }>> = {
-  Home:   ({ active }) => <IconDashboard size={24} color={active ? C.primary : C.textMuted} strokeWidth={active ? 2.2 : 1.8} />,
-  Alerts: ({ active }) => <IconBell      size={24} color={active ? C.primary : C.textMuted} strokeWidth={active ? 2.2 : 1.8} />,
-  Manage: ({ active }) => <IconActivity  size={24} color={active ? C.primary : C.textMuted} strokeWidth={active ? 2.2 : 1.8} />,
+const TAB_ICON_COMPONENTS: Record<CaregiverTab, React.FC<{ active: boolean; color: string }>> = {
+  Home:   ({ active, color }) => <IconDashboard size={24} color={color} strokeWidth={active ? 2.2 : 1.8} />,
+  Alerts: ({ active, color }) => <IconBell      size={24} color={color} strokeWidth={active ? 2.2 : 1.8} />,
+  Manage: ({ active, color }) => <IconActivity  size={24} color={color} strokeWidth={active ? 2.2 : 1.8} />,
 };
 
 export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, route }) => {
+  const C = useScreenColors('CAREGIVER');
+  const resignStyles=makeLocalStyles(C);
+  const { styles, rSumStyles } = useDashboardStyles();
+
   const patientId    = route.params.patientId;
   const patientName  = route.params.patientName;
   const isFocused    = useIsFocused();
@@ -131,7 +134,6 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   const [routinesLoading, setRoutinesLoading] = useState(true);
   const [viewingOverviewTask, setViewingOverviewTask] = useState<TaskInstructionData | null>(null);
   const [relStatus, setRelStatus] = useState<string | null>(null);
-  const [carePlan, setCarePlan] = useState<any | null>(null);
   const [familyCount, setFamilyCount] = useState(0);
   const [assignedCaregiver, setAssignedCaregiver] = useState('—');
   const [currentCircleId, setCurrentCircleId] = useState<string | null>(null);
@@ -144,15 +146,13 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   const { user } = useAuth();
   const routinePermissions = useRoutinePermissions(patientId);
 
-  const loadRelationshipAndCarePlan = useCallback(async () => {
+  const loadRelationshipInfo = useCallback(async () => {
     try {
-      const [plan, people, circleId] = await Promise.all([
-        getCarePlan(patientId),
+      const [people, circleId] = await Promise.all([
         listCareCirclePeopleForPatient(patientId).catch(() => []),
         resolveCircleIdForPatient(patientId).catch(() => null),
       ]);
 
-      setCarePlan(plan);
       setCurrentCircleId(circleId);
 
       if (circleId) {
@@ -195,7 +195,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
           ? 'Your relationship has been terminated immediately for safety reasons and the Care Circle has been notified.'
           : 'Your departure notice has been recorded. The relationship remains active for seven days and then terminates automatically.',
       );
-      void loadRelationshipAndCarePlan();
+      void loadRelationshipInfo();
     } catch (err: any) {
       const msg = err?.response?.data?.message || err?.message || 'Failed to submit departure notice.';
       Alert.alert('Submission Error', msg);
@@ -241,14 +241,14 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
       await Promise.all([
         loadTemplates(),
         loadTasksForPatient(patientId, force),
-        loadRelationshipAndCarePlan(),
+        loadRelationshipInfo(),
       ]);
     } catch (err) {
       console.warn('Failed to load routines:', err);
     } finally {
       setRoutinesLoading(false);
     }
-  }, [patientId, loadTasksForPatient, loadTemplates, loadRelationshipAndCarePlan]);
+  }, [patientId, loadTasksForPatient, loadTemplates, loadRelationshipInfo]);
 
 
   useEffect(() => {
@@ -334,10 +334,10 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
 
   const calculatedAge = useMemo(() => {
     if (!patientDetails?.dob || patientDetails.dob === '—') {
-      return patientName === 'Dorothy Hargrove' ? 78 : null;
+      return null;
     }
     const dobDate = new Date(patientDetails.dob);
-    if (isNaN(dobDate.getTime())) return patientName === 'Dorothy Hargrove' ? 78 : null;
+    if (isNaN(dobDate.getTime())) return null;
     const today = new Date();
     let age = today.getFullYear() - dobDate.getFullYear();
     const m = today.getMonth() - dobDate.getMonth();
@@ -522,8 +522,6 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
             onNavigateManage={() => setActiveTab('Manage')}
             onNavigateGeofenceMap={() => navigation.navigate('CaregiverPatientMapScreen', { patientId, patientName })}
             relationshipStatus={relStatus}
-            carePlan={carePlan}
-            onNavigateAssessmentView={() => navigation.navigate('CaregiverAssessmentViewScreen', { patientId, patientName })}
             onNavigateCareCircle={() => navigation.navigate('CaregiverCareCircleScreen', { patientId, patientName })}
             familyCount={familyCount}
             assignedCaregiver={assignedCaregiver}
@@ -550,7 +548,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
             const Icon = TAB_ICON_COMPONENTS[tab];
             return (
               <Pressable key={tab} onPress={() => setActiveTab(tab)} style={styles.bottomTab}>
-                <View style={styles.bottomTabIconWrap}><Icon active={isActive} /></View>
+                <View style={styles.bottomTabIconWrap}><Icon active={isActive} color={isActive?C.accent:C.textMuted} /></View>
                 <Text style={[styles.bottomLabel, isActive && styles.bottomLabelActive]}>{tab}</Text>
                 {isActive && <View style={styles.activeIndicator} />}
               </Pressable>
@@ -781,7 +779,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   );
 };
 
-const resignStyles = StyleSheet.create({
+const makeLocalStyles = (C:ScreenColors) => StyleSheet.create({
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
@@ -791,7 +789,7 @@ const resignStyles = StyleSheet.create({
     flex: 1,
   },
   modalSheet: {
-    backgroundColor: '#fff',
+    backgroundColor: C.surface,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingHorizontal: 20,
@@ -803,7 +801,7 @@ const resignStyles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: C.border,
     alignSelf: 'center',
     marginBottom: 14,
   },
@@ -894,7 +892,7 @@ const resignStyles = StyleSheet.create({
     color: C.textPrimary,
   },
   reasonTitleSelected: {
-    color: '#065F46',
+    color: C.safeText,
   },
   reasonDesc: {
     fontFamily: F.regular,
@@ -903,7 +901,7 @@ const resignStyles = StyleSheet.create({
     marginTop: 1,
   },
   notesInput: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.surfaceAlt,
     borderWidth: 1,
     borderColor: C.border,
     borderRadius: 12,
@@ -928,7 +926,7 @@ const resignStyles = StyleSheet.create({
     borderColor: C.border,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.surfaceAlt,
   },
   cancelBtnText: {
     fontFamily: F.semiBold,
@@ -960,7 +958,7 @@ const resignStyles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   detailCard: {
-    backgroundColor: '#F9FAFB',
+    backgroundColor: C.surfaceAlt,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: C.border,
@@ -1015,20 +1013,20 @@ const resignStyles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1.5,
     borderColor: '#DC2626',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: C.dangerBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   withdrawBtnText: {
     fontFamily: F.bold,
     fontSize: 13,
-    color: '#DC2626',
+    color: C.error,
   },
   closeBtn: {
     flex: 1,
     paddingVertical: 13,
     borderRadius: 12,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: C.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
   },

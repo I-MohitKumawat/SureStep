@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/family-onboarding/Step1AboutYou.tsx
@@ -68,6 +69,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('FAMILY');
+
 
   const [showDatePicker, setShowDatePicker] =
     useState(false);
@@ -224,7 +227,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
     >
 
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#54456B',
           shadowOpacity: 0.07,
@@ -257,16 +260,16 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                 className="h-[56px] w-[56px] rounded-full"
               />
             ) : (
-              <View className="h-[56px] w-[56px] items-center justify-center rounded-full bg-[#ECE3F8]">
+              <View className="h-[56px] w-[56px] items-center justify-center rounded-full bg-[#ECE3F8] dark:bg-[#30283F]">
                 <Ionicons
                   name="camera-outline"
                   size={24}
-                  color="#655481"
+                  color={stepPalette.dark?stepPalette.accent:'#655481'}
                 />
               </View>
             )}
 
-            <View className="absolute bottom-0 right-0 h-[20px] w-[20px] items-center justify-center rounded-full border-2 border-white bg-brand">
+            <View className="absolute bottom-0 right-0 h-[20px] w-[20px] items-center justify-center rounded-full border-2 border-white dark:border-[#384B43] bg-brand">
               <Ionicons
                 name="pencil"
                 size={10}
@@ -277,13 +280,13 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           </View>
 
           <View className="flex-1">
-            <Text className="font-inter-semibold text-[14px] text-care-ink">
+            <Text className="font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
               {photoUri
                 ? 'Change profile photo'
                 : 'Add profile photo'}
             </Text>
 
-            <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted">
+            <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
               Optional
             </Text>
           </View>
@@ -291,23 +294,23 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           <Ionicons
             name="chevron-forward"
             size={17}
-            color="#52605D"
+            color={stepPalette.muted}
           />
         </Pressable>
 
-        <View className="mb-[16px] h-px bg-care-border" />
+        <View className="mb-[16px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* Full name */}
 
-        <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Full name *
         </Text>
 
         <View
-          className={`mb-[16px] min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[12px] ${
+          className={`mb-[16px] min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
             focusedField === 'name'
-              ? 'border-brand'
-              : 'border-care-border'
+              ? 'border-brand dark:border-[#6EE7B7]'
+              : 'border-care-border dark:border-[#384B43]'
           }`}
         >
           <Ionicons
@@ -321,10 +324,10 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           />
 
           <TextInput
-            className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink"
+            className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
             accessibilityLabel="Full name"
             placeholder="Enter your name"
-            placeholderTextColor="#68766F"
+            placeholderTextColor={stepPalette.muted}
             value={name}
             onChangeText={(text) =>
               onUpdate({ name: text })
@@ -344,12 +347,12 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
         {/* Date of birth */}
 
         <View className="mb-[6px] flex-row items-center justify-between gap-[8px]">
-          <Text className="font-inter-semibold text-[13px] text-care-ink">
+          <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
             Date of birth *
           </Text>
 
           {age !== null && age >= 0 && (
-            <Text className="font-inter-medium text-[12px] text-brand-dark">
+            <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
               {age} years old
             </Text>
           )}
@@ -364,19 +367,19 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           accessibilityLabel={`Date of birth, ${
             formattedDate || 'not selected'
           }`}
-          className="min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border border-care-border bg-care-canvas px-[12px] active:opacity-70"
+          className="min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] px-[12px] active:opacity-70"
         >
           <Ionicons
             name="calendar-outline"
             size={18}
-            color="#0E7A67"
+            color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
           />
 
           <Text
             className={`flex-1 font-inter-regular text-[14px] ${
               dob
-                ? 'text-care-ink'
-                : 'text-care-muted'
+                ? 'text-care-ink dark:text-[#F5F7F6]'
+                : 'text-care-muted dark:text-[#B5C4BD]'
             }`}
           >
             {formattedDate ||
@@ -386,7 +389,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           <Ionicons
             name="chevron-down"
             size={16}
-            color="#52605D"
+            color={stepPalette.muted}
           />
         </Pressable>
 
@@ -400,6 +403,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                   ? 'spinner'
                   : 'default'
               }
+              themeVariant={stepPalette.dark ? 'dark' : 'light'}
               maximumDate={new Date()}
               minimumDate={new Date(1920, 0, 1)}
               onChange={handleDateChange}
@@ -413,7 +417,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                 accessibilityRole="button"
                 className="min-h-[44px] items-end justify-center"
               >
-                <Text className="font-inter-semibold text-brand">
+                <Text className="font-inter-semibold text-brand dark:text-[#9CE2D0]">
                   Done
                 </Text>
               </Pressable>
@@ -423,7 +427,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
 
         {/* Gender */}
 
-        <Text className="mb-[8px] mt-[16px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[8px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Gender *
         </Text>
 
@@ -454,23 +458,23 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                     }}
                     className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-[5px] rounded-[12px] border px-[8px] py-[10px] active:opacity-70 ${
                       selected
-                        ? 'border-brand bg-care-selected'
-                        : 'border-care-border bg-care-canvas'
+                        ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                        : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                     }`}
                   >
                     {selected && (
                       <Ionicons
                         name="checkmark"
                         size={14}
-                        color="#0E7A67"
+                        color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                       />
                     )}
 
                     <Text
                       className={`shrink text-center font-inter-medium text-[13px] ${
                         selected
-                          ? 'text-brand-dark'
-                          : 'text-care-ink'
+                          ? 'text-brand-dark dark:text-[#9CE2D0]'
+                          : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
                       {item}
@@ -484,28 +488,28 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
 
         {/* City */}
 
-        <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           City *
         </Text>
 
         <View
-          className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[12px] ${
+          className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
             focusedField === 'city'
-              ? 'border-brand'
-              : 'border-care-border'
+              ? 'border-brand dark:border-[#6EE7B7]'
+              : 'border-care-border dark:border-[#384B43]'
           }`}
         >
           <Ionicons
             name="location-outline"
             size={18}
-            color="#0E7A67"
+            color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
           />
 
           <TextInput
-            className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink"
+            className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
             accessibilityLabel="City"
             placeholder="Enter your city"
-            placeholderTextColor="#68766F"
+            placeholderTextColor={stepPalette.muted}
             value={city}
             onChangeText={(text) =>
               onUpdate({ city: text })
@@ -522,7 +526,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
 
         {/* Preferred language */}
 
-        <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Preferred language
         </Text>
 
@@ -540,19 +544,19 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           accessibilityState={{
             expanded: showLanguages,
           }}
-          className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[12px] active:opacity-70 ${
+          className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] active:opacity-70 ${
             showLanguages
-              ? 'border-brand'
-              : 'border-care-border'
+              ? 'border-brand dark:border-[#6EE7B7]'
+              : 'border-care-border dark:border-[#384B43]'
           }`}
         >
           <Ionicons
             name="language-outline"
             size={19}
-            color="#0E7A67"
+            color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
           />
 
-          <Text className="flex-1 font-inter-medium text-[14px] text-care-ink">
+          <Text className="flex-1 font-inter-medium text-[14px] text-care-ink dark:text-[#F5F7F6]">
             {language ? getLanguageDisplayName(language) : 'Select language'}
           </Text>
 
@@ -563,7 +567,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                 : 'chevron-down'
             }
             size={16}
-            color="#52605D"
+            color={stepPalette.muted}
           />
         </Pressable>
 
@@ -572,7 +576,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
         {showLanguages && (
           <View
             accessibilityRole="radiogroup"
-            className="mt-[8px] overflow-hidden rounded-[12px] border border-care-border bg-white"
+            className="mt-[8px] overflow-hidden rounded-[12px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]"
           >
             {CORE_SUPPORTED_LANGUAGES.map(
               (item, index) => {
@@ -595,20 +599,20 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                     }}
                     className={`min-h-[46px] flex-row items-center justify-between px-[14px] py-[10px] active:opacity-70 ${
                       selected
-                        ? 'bg-care-selected'
-                        : 'bg-white'
+                        ? 'bg-care-selected dark:bg-[#203E32]'
+                        : 'bg-white dark:bg-[#1C2422]'
                     } ${
                       index <
                       CORE_SUPPORTED_LANGUAGES.length - 1
-                        ? 'border-b border-care-border'
+                        ? 'border-b border-care-border dark:border-[#384B43]'
                         : ''
                     }`}
                   >
                     <Text
                       className={`font-inter-medium text-[13px] ${
                         selected
-                          ? 'text-brand-dark'
-                          : 'text-care-ink'
+                          ? 'text-brand-dark dark:text-[#9CE2D0]'
+                          : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
                       {item.name}
@@ -618,7 +622,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                       <Ionicons
                         name="checkmark"
                         size={17}
-                        color="#0E7A67"
+                        color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                       />
                     )}
                   </Pressable>

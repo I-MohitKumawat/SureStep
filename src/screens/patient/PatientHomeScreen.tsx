@@ -66,7 +66,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
 
   const patientId = status === 'authenticated' && user?.id ? user.id : null;
   const displayName = user?.name || 'Friend';
-  const photoUrl = (user as any)?.profile_photo_url || (user as any)?.photo_url || null;
+  const photoUrl = user?.photo_url || (user as any)?.profile_photo_url || null;
 
   // Independent capability: routine configuration access (distinct from Care Circle membership)
   const { canManageOwnRoutines, locationSharingEnabled } = usePatientCareMode();
@@ -452,7 +452,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [patientId, reloadCaregiver, fetchMemoriesAvailability]);
 
   // ─── Render ─────────────────────────────────────────────────────────────────
-  const screenBg = mode === 'dark' ? '#121816' : '#FAF8F5';
+  const screenBg = colors.background;
   const isBusy = loading || refreshing;
 
   return (
@@ -489,7 +489,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       >
         <View className="w-full max-w-[640px] self-center">
           {/* 1. Brand Header & SOS */}
-          <HomeHeader patientId={patientId} />
+          <HomeHeader patientId={patientId} showSettings onSettings={() => navigation.navigate('PatientSettingsScreen')} />
 
           {/* 2. Patient Orientation (Avatar, Greeting, Date, Memories entry) */}
           <PatientOrientation
@@ -501,7 +501,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
           />
 
           <Text className="font-inter-semibold text-[20px] leading-[27px] mb-3" style={{ color: colors.textPrimary }}>
-            Your routine
+            Current routine
           </Text>
           {!!routineError && occurrences.length > 0 && (
             <View

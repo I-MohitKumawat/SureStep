@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/caregiver-onboarding/Step4Capabilities.tsx
@@ -102,6 +103,8 @@ export const Step4Capabilities: React.FC<
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const { width, fontScale } =
     useWindowDimensions();
@@ -170,7 +173,7 @@ export const Step4Capabilities: React.FC<
       {/* Main white container */}
 
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#254D51',
           shadowOpacity: 0.08,
@@ -187,11 +190,11 @@ export const Step4Capabilities: React.FC<
 
         <View className="mb-[12px] flex-row items-center justify-between gap-[8px]">
 
-          <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink">
+          <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
             Care capabilities *
           </Text>
 
-          <Text className="font-inter-medium text-[12px] text-brand-dark">
+          <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
             {careCapabilities.length} selected
           </Text>
 
@@ -227,8 +230,8 @@ export const Step4Capabilities: React.FC<
                         : 'min-h-[100px] items-center justify-center gap-[8px] pt-[26px]'
                     } ${
                       selected
-                        ? 'border-brand bg-care-selected'
-                        : 'border-care-border bg-care-canvas'
+                        ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                        : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                     }`}
                   >
 
@@ -275,8 +278,8 @@ export const Step4Capabilities: React.FC<
                           : 'text-center'
                       } ${
                         selected
-                          ? 'text-brand-dark'
-                          : 'text-care-ink'
+                          ? 'text-brand-dark dark:text-[#9CE2D0]'
+                          : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
                       {item.label}
@@ -299,7 +302,7 @@ export const Step4Capabilities: React.FC<
 
         {/* Section divider */}
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* 2. Optional specializations */}
 
@@ -317,23 +320,23 @@ export const Step4Capabilities: React.FC<
           className="min-h-[52px] flex-row items-center gap-[10px] active:opacity-70"
         >
 
-          <View className="h-[40px] w-[40px] items-center justify-center rounded-[10px] bg-[#E1F2F4]">
+          <View className="h-[40px] w-[40px] items-center justify-center rounded-[10px] bg-[#E1F2F4] dark:bg-[#203D43]">
 
             <Ionicons
               name="ribbon-outline"
               size={22}
-              color="#256C78"
+              color={stepPalette.dark?stepPalette.accent:'#256C78'}
             />
 
           </View>
 
           <View className="flex-1">
 
-            <Text className="font-inter-semibold text-[14px] leading-[20px] text-care-ink">
+            <Text className="font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
               Specializations
             </Text>
 
-            <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted">
+            <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
               {specializations.length > 0
                 ? `${specializations.length} selected`
                 : 'Optional'}
@@ -348,7 +351,7 @@ export const Step4Capabilities: React.FC<
                 : 'chevron-down'
             }
             size={18}
-            color="#52605D"
+            color={stepPalette.muted}
           />
 
         </Pressable>
@@ -376,8 +379,8 @@ export const Step4Capabilities: React.FC<
                   }}
                   className={`min-h-[52px] flex-row items-center gap-[10px] rounded-[12px] border px-[12px] py-[10px] active:opacity-70 ${
                     selected
-                      ? 'border-brand bg-care-selected'
-                      : 'border-care-border bg-care-canvas'
+                      ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                      : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                   }`}
                 >
 
@@ -396,8 +399,8 @@ export const Step4Capabilities: React.FC<
                   <Text
                     className={`flex-1 font-inter-medium text-[13px] leading-[19px] ${
                       selected
-                        ? 'text-brand-dark'
-                        : 'text-care-ink'
+                        ? 'text-brand-dark dark:text-[#9CE2D0]'
+                        : 'text-care-ink dark:text-[#F5F7F6]'
                     }`}
                   >
                     {item.label}

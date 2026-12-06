@@ -14,9 +14,10 @@ import { C } from '../../theme/colors';
 import { F } from '../../theme/fonts';
 import type { DiscoveryFilterOptions } from '../../services/relationshipService';
 import { CAPABILITY_OPTIONS, SHIFT_OPTIONS } from '../../types/care.types';
+import { PROFESSIONAL_ROLE_OPTIONS, SPECIALIZATION_OPTIONS } from '../../constants/careTaxonomy';
 
 export interface FilterState {
-  sortBy: 'newest' | 'experience' | 'price_asc' | 'price_desc' | 'rating';
+  sortBy: 'newest' | 'experience' | 'price_asc' | 'price_desc';
   role?: string;
   city?: string;
   dementiaExperience: boolean;
@@ -43,20 +44,14 @@ export const DEFAULT_FILTERS: FilterState = {
 
 const SORT_OPTIONS: Array<{ key: FilterState['sortBy']; label: string }> = [
   { key: 'newest', label: 'Newest' },
-  { key: 'rating', label: 'Highest Rated' },
   { key: 'experience', label: 'Most Experienced' },
   { key: 'price_asc', label: 'Price: Low to High' },
   { key: 'price_desc', label: 'Price: High to Low' },
 ];
 
-const ROLES = [
-  'All',
-  'Dementia Care Specialist',
-  'Geriatric Caregiver',
-  'Clinical Nurse',
-  'General Aide',
-  'Palliative Caregiver',
-  'Companion Caregiver',
+const ROLES: Array<{ id?: string; label: string }> = [
+  { id: undefined, label: 'All' },
+  ...PROFESSIONAL_ROLE_OPTIONS.filter((r) => r.id !== 'OTHER'),
 ];
 
 const EXP_PRESETS = [
@@ -75,17 +70,7 @@ const RATE_PRESETS = [
   { label: '₹1,200/hr', value: 1200 },
 ];
 
-
-
-const SPECIALIZATIONS = [
-  "Alzheimer's Disease",
-  'Vascular Dementia',
-  'Lewy Body Dementia',
-  'Frontotemporal Dementia',
-  "Parkinson's Disease",
-  'Post-Stroke Care',
-  'Mild Cognitive Impairment',
-];
+const SPECIALIZATIONS = SPECIALIZATION_OPTIONS;
 
 const LANGUAGES = [
   'English',
@@ -205,20 +190,20 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
               <Text style={styles.sectionLabel}>CARE ROLE</Text>
               <View style={styles.chipsRow}>
                 {ROLES.map((r) => {
-                  const isSelected = (!localFilters.role && r === 'All') || localFilters.role === r;
+                  const isSelected = (!localFilters.role && !r.id) || localFilters.role === r.id;
                   return (
                     <Pressable
-                      key={r}
+                      key={r.label}
                       style={[styles.chip, isSelected && styles.chipSelected]}
                       onPress={() =>
                         setLocalFilters((prev) => ({
                           ...prev,
-                          role: r === 'All' ? undefined : r,
+                          role: r.id,
                         }))
                       }
                     >
                       <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                        {r}
+                        {r.label}
                       </Text>
                     </Pressable>
                   );
@@ -349,18 +334,18 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
               <Text style={styles.sectionLabel}>CONDITION SPECIALIZATIONS</Text>
               <View style={styles.chipsRow}>
                 {SPECIALIZATIONS.map((spec) => {
-                  const isSelected = localFilters.specializations.includes(spec);
+                  const isSelected = localFilters.specializations.includes(spec.id);
                   return (
                     <Pressable
-                      key={spec}
+                      key={spec.id}
                       style={[styles.multiChip, isSelected && styles.multiChipSelected]}
-                      onPress={() => toggleArrayItem('specializations', spec)}
+                      onPress={() => toggleArrayItem('specializations', spec.id)}
                     >
                       {isSelected && (
                         <Ionicons name="checkmark" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
                       )}
                       <Text style={[styles.chipText, isSelected && styles.chipTextSelected]}>
-                        {spec}
+                        {spec.label}
                       </Text>
                     </Pressable>
                   );

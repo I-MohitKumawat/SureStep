@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/caregiver-onboarding/Step7AvailabilityArea.tsx
@@ -76,29 +77,32 @@ const SectionHeading: React.FC<
   title,
   icon,
   trailing,
-}) => (
+}) => {
+  const palette = useRolePalette('CAREGIVER');
+  return (
   <View className="mb-[12px] flex-row items-center gap-[10px]">
 
-    <View className="h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-[#E1F2F4]">
+    <View className="h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-[#E1F2F4] dark:bg-[#203D43]">
       <Ionicons
         name={icon}
         size={20}
-        color="#256C78"
+        color={palette.accent}
       />
     </View>
 
-    <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink">
+    <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
       {title}
     </Text>
 
     {!!trailing && (
-      <Text className="font-inter-medium text-[12px] text-care-muted">
+      <Text className="font-inter-medium text-[12px] text-care-muted dark:text-[#B5C4BD]">
         {trailing}
       </Text>
     )}
 
   </View>
-);
+  );
+};
 
 /* Reusable numeric selection field */
 
@@ -127,6 +131,8 @@ const NumericField: React.FC<
   maxDigits,
   onChange,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const [focused, setFocused] =
     useState(false);
@@ -167,20 +173,20 @@ const NumericField: React.FC<
       {/* Exact numeric input */}
 
       <View
-        className={`min-h-[52px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[14px] ${
+        className={`min-h-[52px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[14px] ${
           invalid
             ? 'border-red-400'
             : focused
-              ? 'border-brand'
-              : 'border-care-border'
+              ? 'border-brand dark:border-[#6EE7B7]'
+              : 'border-care-border dark:border-[#384B43]'
         }`}
       >
 
         <TextInput
-          className="min-h-[52px] flex-1 font-inter-semibold text-[16px] text-care-ink"
+          className="min-h-[52px] flex-1 font-inter-semibold text-[16px] text-care-ink dark:text-[#F5F7F6]"
           accessibilityLabel={label}
           placeholder={placeholder}
-          placeholderTextColor="#68766F"
+          placeholderTextColor={stepPalette.muted}
           keyboardType="number-pad"
           value={
             value !== null
@@ -195,9 +201,9 @@ const NumericField: React.FC<
           selectTextOnFocus
         />
 
-        <View className="h-[24px] w-px bg-care-border" />
+        <View className="h-[24px] w-px bg-care-border dark:bg-[#30453B]" />
 
-        <Text className="font-inter-medium text-[13px] text-care-muted">
+        <Text className="font-inter-medium text-[13px] text-care-muted dark:text-[#B5C4BD]">
           {unit}
         </Text>
 
@@ -208,7 +214,7 @@ const NumericField: React.FC<
       {invalid && (
         <Text
           accessibilityLiveRegion="polite"
-          className="mt-[6px] font-inter-regular text-[12px] text-red-600"
+          className="mt-[6px] font-inter-regular text-[12px] text-red-600 dark:text-[#FCA5A5]"
         >
           Enter a positive whole number.
         </Text>
@@ -243,16 +249,16 @@ const NumericField: React.FC<
                   }}
                   className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-[4px] rounded-[10px] border px-[6px] py-[8px] active:opacity-70 ${
                     selected
-                      ? 'border-brand bg-care-selected'
-                      : 'border-care-border bg-care-canvas'
+                      ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                      : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                   }`}
                 >
 
                   <Text
                     className={`text-center font-inter-medium text-[13px] ${
                       selected
-                        ? 'text-brand-dark'
-                        : 'text-care-ink'
+                        ? 'text-brand-dark dark:text-[#9CE2D0]'
+                        : 'text-care-ink dark:text-[#F5F7F6]'
                     }`}
                   >
                     {preset}
@@ -298,6 +304,8 @@ export const Step7AvailabilityArea: React.FC<
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const [cityFocused, setCityFocused] =
     useState(false);
@@ -388,7 +396,7 @@ export const Step7AvailabilityArea: React.FC<
       {/* Main white container */}
 
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#254D51',
           shadowOpacity: 0.08,
@@ -440,8 +448,8 @@ export const Step7AvailabilityArea: React.FC<
                       }}
                       className={`min-h-[52px] flex-1 flex-row items-center gap-[8px] rounded-[12px] border px-[10px] py-[10px] active:opacity-70 ${
                         selected
-                          ? 'border-brand bg-care-selected'
-                          : 'border-care-border bg-care-canvas'
+                          ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                          : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                       }`}
                     >
 
@@ -461,8 +469,8 @@ export const Step7AvailabilityArea: React.FC<
                       <Text
                         className={`flex-1 font-inter-medium text-[13px] leading-[18px] ${
                           selected
-                            ? 'text-brand-dark'
-                            : 'text-care-ink'
+                            ? 'text-brand-dark dark:text-[#9CE2D0]'
+                            : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
                         {item.label}
@@ -498,7 +506,7 @@ export const Step7AvailabilityArea: React.FC<
 
         </View>
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* 2. Service operating area */}
 
@@ -509,24 +517,24 @@ export const Step7AvailabilityArea: React.FC<
         />
 
         <View
-          className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[12px] ${
+          className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
             cityFocused
-              ? 'border-brand'
-              : 'border-care-border'
+              ? 'border-brand dark:border-[#6EE7B7]'
+              : 'border-care-border dark:border-[#384B43]'
           }`}
         >
 
           <Ionicons
             name="location-outline"
             size={20}
-            color="#256C78"
+            color={stepPalette.dark?stepPalette.accent:'#256C78'}
           />
 
           <TextInput
-            className="min-h-[48px] flex-1 font-inter-regular text-[13px] text-care-ink"
+            className="min-h-[48px] flex-1 font-inter-regular text-[13px] text-care-ink dark:text-[#F5F7F6]"
             accessibilityLabel="Primary service area"
             placeholder="Enter city or locality"
-            placeholderTextColor="#68766F"
+            placeholderTextColor={stepPalette.muted}
             value={serviceCity}
             onChangeText={(value) =>
               onUpdate({
@@ -550,21 +558,21 @@ export const Step7AvailabilityArea: React.FC<
         {!serviceCity.trim() &&
           !!baseCity.trim() && (
 
-            <View className="mt-[10px] flex-row items-start gap-[8px] rounded-[10px] bg-[#EAF5F6] p-[10px]">
+            <View className="mt-[10px] flex-row items-start gap-[8px] rounded-[10px] bg-[#EAF5F6] dark:bg-[#203D43] p-[10px]">
 
               <Ionicons
                 name="information-circle-outline"
                 size={18}
-                color="#256C78"
+                color={stepPalette.dark?stepPalette.accent:'#256C78'}
               />
 
               <View className="flex-1">
 
-                <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                   Uses your base city:
                 </Text>
 
-                <Text className="mt-[2px] font-inter-medium text-[13px] leading-[18px] text-care-ink">
+                <Text className="mt-[2px] font-inter-medium text-[13px] leading-[18px] text-care-ink dark:text-[#F5F7F6]">
                   {effectiveCity}
                 </Text>
 
@@ -574,7 +582,7 @@ export const Step7AvailabilityArea: React.FC<
 
           )}
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* 3. Travel radius */}
 
@@ -599,7 +607,7 @@ export const Step7AvailabilityArea: React.FC<
           }
         />
 
-        <View className="my-[18px] h-px bg-care-border" />
+        <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* 4. Maximum patient capacity */}
 
@@ -608,7 +616,7 @@ export const Step7AvailabilityArea: React.FC<
           icon="people-outline"
         />
 
-        <Text className="mb-[10px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+        <Text className="mb-[10px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
           How many active patients can you safely support?
         </Text>
 

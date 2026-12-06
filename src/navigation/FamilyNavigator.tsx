@@ -1,3 +1,7 @@
+import { CareServicesDiscoveryScreen } from '../screens/marketplace/CareServicesDiscoveryScreen';
+import { CareRequirementsScreen } from '../screens/marketplace/CareRequirementsScreen';
+import { CareRequirementEditorScreen } from '../screens/marketplace/CareRequirementEditorScreen';
+import { CareActivityScreen } from '../screens/shared/CareActivityScreen';
 /**
  * SureStep — src/navigation/FamilyNavigator.tsx
  * Stack and Bottom Tab navigator for FAMILY role.
@@ -128,14 +132,18 @@ const FamilyStack: React.FC = () => {
       <Stack.Screen name="AlertDetailScreen" component={AlertDetailScreen} />
 
       {/* Caregiver Discovery & Requests */}
-      <Stack.Screen name="CareDiscoveryScreen" component={CareDiscoveryScreen} />
+      <Stack.Screen name="CareServicesDiscoveryScreen" component={CareServicesDiscoveryScreen} />
+          <Stack.Screen name="CareDiscoveryScreen" component={CareDiscoveryScreen} />
       <Stack.Screen name="CaregiverProfileScreen" component={CaregiverProfileScreen} />
       <Stack.Screen name="CareRequestScreen" component={CareRequestScreen} />
       <Stack.Screen name="CareRequestDetailScreen" component={CareRequestDetailScreen} />
       <Stack.Screen name="CareRequestsListScreen" component={CareRequestsListScreen} />
 
       {/* Notifications */}
-      <Stack.Screen name="NotificationHistoryScreen" component={NotificationHistoryScreen} />
+      <Stack.Screen name="CareRequirementsScreen" component={CareRequirementsScreen} />
+    <Stack.Screen name="CareRequirementEditorScreen" component={CareRequirementEditorScreen} />
+    <Stack.Screen name="CareActivityScreen" component={CareActivityScreen} />
+    <Stack.Screen name="NotificationHistoryScreen" component={NotificationHistoryScreen} />
       <Stack.Screen name="NotificationSettingsScreen" component={NotificationSettingsScreen} />
       <Stack.Screen name="NotificationTestScreen" component={NotificationTestScreen} />
     </Stack.Navigator>

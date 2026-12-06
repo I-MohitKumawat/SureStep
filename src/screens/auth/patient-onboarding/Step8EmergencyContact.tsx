@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/patient-onboarding/Step8EmergencyContact.tsx
@@ -52,6 +53,8 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('PATIENT');
+
   const isSelf = intent === 'RECEIVING_CARE';
 
   const [nameFocused, setNameFocused] = useState(false);
@@ -134,7 +137,7 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
     >
       <View className="gap-[12px]">
 
-        <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted">
+        <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted dark:text-[#B5C4BD]">
           {isSelf
             ? 'Someone we can contact if you need help.'
             : 'Someone we can contact if they need help.'}
@@ -143,7 +146,7 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
         {/* Main white card */}
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[16px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
           style={{
             shadowColor: '#244A42',
             shadowOpacity: 0.08,
@@ -156,33 +159,33 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
           {/* Contact name */}
 
           <View className="mb-[6px] flex-row items-center justify-between">
-            <Text className="font-inter-semibold text-[13px] text-care-ink">
+            <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
               Contact name
             </Text>
 
-            <Text className="font-inter-regular text-[12px] text-care-muted">
+            <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
               Optional
             </Text>
           </View>
 
           <View
-            className={`mb-[16px] min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[12px] ${
+            className={`mb-[16px] min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
               nameFocused
-                ? 'border-brand'
-                : 'border-care-border'
+                ? 'border-brand dark:border-[#6EE7B7]'
+                : 'border-care-border dark:border-[#384B43]'
             }`}
           >
             <Ionicons
               name="person-outline"
               size={18}
-              color={nameFocused ? '#0E7A67' : '#52605D'}
+              color={nameFocused ? (stepPalette.dark ? stepPalette.accent : '#0E7A67') : stepPalette.muted}
             />
 
             <TextInput
-              className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink"
+              className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
               accessibilityLabel="Emergency contact name"
               placeholder="Enter full name"
-              placeholderTextColor="#68766F"
+              placeholderTextColor={stepPalette.muted}
               value={emergencyContactName}
               onChangeText={(text) =>
                 onUpdate({
@@ -198,7 +201,7 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
 
           {/* Relationship */}
 
-          <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink">
+          <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
             Relationship
           </Text>
 
@@ -229,23 +232,23 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
                       }}
                       className={`min-h-[44px] flex-1 flex-row items-center justify-center gap-[5px] rounded-[12px] border px-[8px] py-[10px] active:opacity-70 ${
                         selected
-                          ? 'border-brand bg-care-selected'
-                          : 'border-care-border bg-white'
+                          ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                          : 'border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]'
                       }`}
                     >
                       {selected && (
                         <Ionicons
                           name="checkmark"
                           size={14}
-                          color="#0E7A67"
+                          color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                         />
                       )}
 
                       <Text
                         className={`shrink text-center font-inter-medium text-[13px] ${
                           selected
-                            ? 'text-brand-dark'
-                            : 'text-care-ink'
+                            ? 'text-brand-dark dark:text-[#9CE2D0]'
+                            : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
                         {relation}
@@ -259,28 +262,28 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
 
           {/* Phone number */}
 
-          <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink">
+          <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
             Phone number
           </Text>
 
           <View
-            className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas px-[12px] ${
+            className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
               phoneFocused
-                ? 'border-brand'
-                : 'border-care-border'
+                ? 'border-brand dark:border-[#6EE7B7]'
+                : 'border-care-border dark:border-[#384B43]'
             }`}
           >
             <Ionicons
               name="call-outline"
               size={18}
-              color={phoneFocused ? '#0E7A67' : '#52605D'}
+              color={phoneFocused ? (stepPalette.dark ? stepPalette.accent : '#0E7A67') : stepPalette.muted}
             />
 
             <TextInput
-              className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink"
+              className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
               accessibilityLabel="Emergency contact phone number"
               placeholder="+91 98765 43210"
-              placeholderTextColor="#68766F"
+              placeholderTextColor={stepPalette.muted}
               value={emergencyContactPhone}
               onChangeText={(text) =>
                 onUpdate({
@@ -303,7 +306,7 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
           {emergencyContactPhone.trim().length > 0 &&
             !phoneFocused &&
             !isPhoneValid && (
-              <Text className="mt-[6px] font-inter-regular text-[12px] text-red-600">
+              <Text className="mt-[6px] font-inter-regular text-[12px] text-red-600 dark:text-[#FCA5A5]">
                 Enter a valid phone number.
               </Text>
             )}
@@ -317,7 +320,7 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
           accessibilityRole="button"
           className="min-h-[44px] items-center justify-center active:opacity-70"
         >
-          <Text className="font-inter-medium text-[13px] text-brand-dark">
+          <Text className="font-inter-medium text-[13px] text-brand-dark dark:text-[#9CE2D0]">
             Add contact later
           </Text>
         </Pressable>
@@ -347,7 +350,7 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
 
           <View
             accessibilityViewIsModal
-            className="max-h-[85%] w-full max-w-[380px] rounded-[24px] border border-care-border bg-white"
+            className="max-h-[85%] w-full max-w-[380px] rounded-[24px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]"
             style={{
               shadowColor: '#244A42',
               shadowOpacity: 0.18,
@@ -369,12 +372,12 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
                   onPress={() => setShowSkipModal(false)}
                   accessibilityRole="button"
                   accessibilityLabel="Close confirmation"
-                  className="h-[44px] w-[44px] items-center justify-center rounded-full bg-care-canvas active:opacity-70"
+                  className="h-[44px] w-[44px] items-center justify-center rounded-full bg-care-canvas dark:bg-[#121816] active:opacity-70"
                 >
                   <Ionicons
                     name="close"
                     size={20}
-                    color="#52605D"
+                    color={stepPalette.muted}
                   />
                 </Pressable>
               </View>
@@ -382,11 +385,11 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
               {/* Warning icon */}
 
               <View className="mb-[16px] items-center">
-                <View className="h-[68px] w-[68px] items-center justify-center rounded-full bg-brand-tint">
+                <View className="h-[68px] w-[68px] items-center justify-center rounded-full bg-brand-tint dark:bg-[#203E32]">
                   <Ionicons
                     name="shield-outline"
                     size={32}
-                    color="#0E7A67"
+                    color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                   />
                 </View>
               </View>
@@ -395,14 +398,14 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
 
               <Text
                 accessibilityRole="header"
-                className="text-center font-inter-semibold text-[20px] leading-[28px] text-care-ink"
+                className="text-center font-inter-semibold text-[20px] leading-[28px] text-care-ink dark:text-[#F5F7F6]"
               >
                 Add contact later?
               </Text>
 
               {/* Warning message */}
 
-              <Text className="mb-[12px] mt-[10px] text-center font-inter-regular text-[14px] leading-[22px] text-care-muted">
+              <Text className="mb-[12px] mt-[10px] text-center font-inter-regular text-[14px] leading-[22px] text-care-muted dark:text-[#B5C4BD]">
                 Without an emergency contact, SureStep may
                 not be able to reach someone you trust
                 during an emergency.
@@ -411,8 +414,8 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
               {/* Warn about discarding entered information */}
 
               {hasContactDetails && (
-                <View className="mb-[12px] rounded-[12px] bg-care-canvas p-[12px]">
-                  <Text className="text-center font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                <View className="mb-[12px] rounded-[12px] bg-care-canvas dark:bg-[#121816] p-[12px]">
+                  <Text className="text-center font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                     Entered contact details will be discarded
                     if you skip.
                   </Text>
@@ -442,9 +445,9 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
               <Pressable
                 onPress={confirmSkip}
                 accessibilityRole="button"
-                className="mt-[10px] min-h-[48px] items-center justify-center rounded-[12px] border border-care-border bg-white px-[12px] py-[10px] active:opacity-70"
+                className="mt-[10px] min-h-[48px] items-center justify-center rounded-[12px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] px-[12px] py-[10px] active:opacity-70"
               >
-                <Text className="font-inter-medium text-[13px] text-care-muted">
+                <Text className="font-inter-medium text-[13px] text-care-muted dark:text-[#B5C4BD]">
                   Skip for now
                 </Text>
               </Pressable>

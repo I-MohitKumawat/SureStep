@@ -99,12 +99,12 @@ export const Step6CareNeeds: React.FC<Step6Props> = ({
       isNextDisabled={careNeeds.length === 0}
     >
       <View className="gap-[12px]">
-        <Text className="font-inter-regular text-[13px] text-care-muted">
+        <Text className="font-inter-regular text-[13px] text-care-muted dark:text-[#B5C4BD]">
           Select all that apply.
         </Text>
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[12px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
           style={{
             shadowColor: '#244A42',
             shadowOpacity: 0.08,
@@ -135,8 +135,8 @@ export const Step6CareNeeds: React.FC<Step6Props> = ({
                           : 'min-h-[112px] items-center justify-center gap-[8px] pt-[24px]'
                       } ${
                         selected
-                          ? 'border-brand bg-care-selected'
-                          : 'border-care-border bg-care-canvas'
+                          ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                          : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                       }`}
                     >
                       {/* Selection indicator */}
@@ -171,8 +171,8 @@ export const Step6CareNeeds: React.FC<Step6Props> = ({
                             : 'text-center'
                         } ${
                           selected
-                            ? 'text-brand-dark'
-                            : 'text-care-ink'
+                            ? 'text-brand-dark dark:text-[#9CE2D0]'
+                            : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
                         {item.title}

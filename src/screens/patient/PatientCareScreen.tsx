@@ -1,3 +1,5 @@
+import {useRolePalette} from '../../theme/rolePalette';
+import {RCard,RText,RIcon,RButton,RTile,RRow} from '../../components/ui/RoleUI';
 import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, RefreshControl, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -13,7 +15,6 @@ import {
   SettingsHeading,
   SettingsText,
   SettingsAvatar,
-  SettingsButton,
   SettingsRow,
   SettingsDivider,
   SettingsNotice,
@@ -24,9 +25,10 @@ type Nav = NativeStackNavigationProp<PatientStackParams>;
 
 export const PatientCareScreen: React.FC = () => {
   const p = useSettingsPalette();
+  const rp=useRolePalette('PATIENT');
   const navigation = useNavigation<Nav>();
   const { user, refreshUser } = useAuth();
-  const { careMode, canFindCaregivers, canManageOwnRoutines } = usePatientCareMode();
+  const { canFindCaregivers } = usePatientCareMode();
   const { caregivers, loading, reloadCaregivers } = useCaregiver();
 
   const [family, setFamily] = useState<FamilyMemberItem[]>([]);
@@ -75,59 +77,11 @@ export const PatientCareScreen: React.FC = () => {
     ['ACTIVE', 'CONFIRMED', 'NOTICE_PERIOD'].includes((c.status || '').toUpperCase()),
   );
 
-  const heroTitle =
-    careMode === 'SELF'
-      ? 'Manage your own care'
-      : careMode === 'ASSISTED'
-        ? 'Care with support'
-        : 'Your care settings';
-
-  const heroDescription =
-    careMode === null
-      ? 'Your care permissions are not available right now.'
-      : canFindCaregivers
-        ? canManageOwnRoutines
-          ? 'You manage your own routines, can find caregivers, or connect with a care circle.'
-          : 'Your care circle manages your routines, and you can find caregivers independently.'
-        : 'View the people supporting you and continue your daily routines.';
-
   return (
-    <SettingsPage
-      title="My care"
-      subtitle="Your care team and support options."
-      patientId={user?.id || null}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => void refresh()}
-          tintColor={p.accent}
-          colors={[p.accent]}
-        />
-      }
-    >
-      <SettingsCard style={{ backgroundColor: p.tint, borderColor: p.tint }}>
-        <SettingsHeading>{heroTitle}</SettingsHeading>
-        <SettingsText muted>{heroDescription}</SettingsText>
-        {canFindCaregivers && (
-          <SettingsButton
-            label="Find a caregiver"
-            icon="search-outline"
-            onPress={() =>
-              navigation.navigate('CareDiscoveryScreen', {
-                targetPatientId: user?.id,
-                targetPatientName: user?.name,
-              })
-            }
-          />
-        )}
-        <SettingsButton
-          secondary
-          label="View Care Circle"
-          icon="people-outline"
-          onPress={() => navigation.navigate('PatientConnectFamilyScreen')}
-        />
-      </SettingsCard>
-
+    <SettingsPage title="Care" patientId={user?.id||null} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={()=>void refresh()} tintColor={p.accent} colors={[p.accent]}/> }>
+      {canFindCaregivers && <RCard p={rp} tint><RIcon p={rp} icon="heart-outline" size={52}/><RText p={rp} size={23} bold>Find the right support</RText><RText p={rp} muted>Explore caregiver profiles, skills and availability.</RText><RButton p={rp} icon="search-outline" label="Find a caregiver" onPress={()=>navigation.navigate('CareDiscoveryScreen',{targetPatientId:user?.id,targetPatientName:user?.name})}/></RCard>}
+      {user?.id?<RCard p={rp}><RRow p={rp} title={canFindCaregivers?'My care requirements':'Care arrangements'} detail={canFindCaregivers?'Post what you need and manage your postings':'View your care arrangements'} icon="clipboard-outline" onPress={()=>navigation.navigate('CareRequirementsScreen',{patientId:user.id})}/>{canFindCaregivers?<RButton p={rp} secondary label="Post what you need" onPress={()=>navigation.navigate('CareRequirementEditorScreen',{patientId:user.id})}/>:null}</RCard>:null}
+      <View className="flex-row gap-3"><RTile p={rp} title="Care requests" icon="mail-outline" onPress={()=>navigation.navigate('CareRequestsListScreen',{initialTab:'ALL',targetPatientId:user?.id,targetPatientName:user?.name})}/><RTile p={rp} title="Care Circle" icon="people-outline" onPress={()=>navigation.navigate('PatientConnectFamilyScreen')}/></View>
       {error && <SettingsNotice error message={error} />}
 
       <SettingsHeading>Care team</SettingsHeading>
@@ -156,55 +110,9 @@ export const PatientCareScreen: React.FC = () => {
           icon="people-outline"
           onPress={() => navigation.navigate('PatientCareTeamScreen')}
         />
-        <SettingsDivider />
-        <SettingsRow
-          title="Care requests"
-          subtitle="Track your requests"
-          icon="mail-outline"
-          onPress={() =>
-            navigation.navigate('CareRequestsListScreen', {
-              initialTab: 'ALL',
-              targetPatientId: user?.id,
-              targetPatientName: user?.name,
-            })
-          }
-        />
       </SettingsCard>
 
-      <SettingsHeading>Family connections</SettingsHeading>
-      <SettingsCard>
-        {familyLoading && family.length === 0 ? (
-          <ActivityIndicator color={p.accent} />
-        ) : family.length === 0 ? (
-          <SettingsText muted>
-            {error ? 'Family connections unavailable.' : 'No family connections are currently listed.'}
-          </SettingsText>
-        ) : (
-          family.map((f) => (
-            <View key={f.id} className="flex-row items-center gap-3">
-              <SettingsAvatar name={f.name} uri={f.photo_url} />
-              <View className="flex-1">
-                <SettingsText>{f.name}</SettingsText>
-                <SettingsText muted>
-                  {f.relationship_type?.replace(/_/g, ' ') || 'Family'}
-                </SettingsText>
-              </View>
-            </View>
-          ))
-        )}
-        <SettingsButton
-          secondary
-          label="My people"
-          onPress={() => navigation.navigate('PatientTabs', { screen: 'FamilyTab' })}
-        />
-      </SettingsCard>
-
-      <SettingsButton
-        secondary
-        icon="settings-outline"
-        label="Settings"
-        onPress={() => navigation.navigate('PatientSettingsScreen')}
-      />
+      <RCard p={rp}><RRow p={rp} title="My people" detail={familyLoading?'Loading connections…':error?'Connections unavailable':`${family.length} family connections`} icon="people-outline" onPress={()=>navigation.navigate('PatientTabs',{screen:'FamilyTab'})}/></RCard>
     </SettingsPage>
   );
 };

@@ -23,7 +23,7 @@ export type AuthStackParams = {
   CaregiverOnboardingScreen: { intent?: OnboardingIntent; returnToStep?: number } | undefined;
 };
 
-import type { CaregiverListing } from '../screens/patient/CaregiverSearchView';
+import type { CaregiverListing } from './caregiverListing.types';
 import type { ConnectedPerson } from '../services/relationshipService';
 import type { MemoryItem } from '../services/memoryService';
 
@@ -37,6 +37,9 @@ export type PatientTabParams = {
 
 // ─── Patient Stack ────────────────────────────────────────────────────────────
 export type PatientStackParams = {
+  CareRequirementsScreen: { patientId?: string } | undefined;
+  CareServicesDiscoveryScreen: { targetPatientId: string; targetPatientName?: string };
+  CareRequirementEditorScreen: { patientId: string; requirementId?: string };
   PatientTabs:             NavigatorScreenParams<PatientTabParams> | undefined;
   PatientHomeScreen:       { initialTab?: 'Home' | 'Family' | 'Activity' | 'Search' | 'CareTeam' } | undefined;
   PatientCareScreen?:      undefined;
@@ -46,16 +49,17 @@ export type PatientStackParams = {
   PatientRoutinesScreen:   { patientId?: string; patientName?: string; mode?: 'edit' | 'create'; routine?: any } | undefined;
   PatientSelfRoutineEditorScreen: { patientId: string; patientName: string; mode: 'create' | 'edit'; routine?: any };
   CareDiscoveryScreen:     { targetPatientId?: string; targetPatientName?: string } | undefined;
-  CaregiverProfileScreen:  { caregiver?: CaregiverListing; caregiverId?: string; targetPatientId?: string; targetPatientName?: string };
+  CaregiverProfileScreen:  { caregiver?: CaregiverListing; caregiverId?: string; targetPatientId?: string; targetPatientName?: string; source?: 'TEAM' | 'DISCOVERY' };
   CareRequestScreen:       { caregiver: CaregiverListing; targetPatientId?: string; targetPatientName?: string };
   CareRequestDetailScreen: { requestId: string; onUpdated?: () => void };
-  CareRequestsListScreen:  { initialTab?: 'PENDING' | 'ALL' | 'ACTIVE' | 'PAST'; targetPatientId?: string; targetPatientName?: string } | undefined;
+  CareRequestsListScreen:  { initialTab?: 'PENDING' | 'ALL'; targetPatientId?: string; targetPatientName?: string } | undefined;
   PatientCareTeamScreen:   undefined;
   PatientActivitiesScreen: undefined;
   PatientSettingsScreen:   undefined;
   ActivityDetailScreen:    { activityId: string };
   ActivityPlayScreen:      { activityId: string };
   ActivityReportsScreen:   undefined;
+  CareActivityScreen: undefined;
   NotificationHistoryScreen:   undefined;
   NotificationSettingsScreen:  undefined;
   NotificationTestScreen:      undefined;
@@ -68,12 +72,15 @@ export type PatientStackParams = {
 
 // ─── Caregiver Stack ──────────────────────────────────────────────────────────
 export type CaregiverStackParams = {
+  CaregiverServicesScreen: undefined;
+  CaregiverServiceEditorScreen: { serviceId?: string };
+  CaregiverAvailabilityScreen: undefined;
+  CareOpportunitiesScreen: undefined;
+  CareOpportunityDetailScreen: { requirementId: string };
   CaregiverTriageScreen:          undefined;
   CareRequestDetailScreen:        { requestId: string; isCaregiverViewer?: boolean; onUpdated?: () => void };
   CareRequestsListScreen:         { initialTab?: 'PENDING' | 'ALL' } | undefined;
   CaregiverPatientDetailScreen:   { patientId: string; patientName: string; refresh?: boolean; initialTab?: 'Home' | 'Alerts' | 'Manage' };
-  CaregiverAssessmentScreen:      { patientId: string; patientName: string; assessmentId?: string };
-  CaregiverAssessmentViewScreen:  { patientId: string; patientName: string };
   CaregiverPatientMapScreen:      { patientId: string; patientName?: string };
   CaregiverPatientLocationEditScreen: { patientId: string; patientName?: string };
   CaregiverPatientRoutinesScreen: { patientId: string; patientName: string };
@@ -83,6 +90,7 @@ export type CaregiverStackParams = {
   CaregiverSettingsScreen:        undefined;
   CaregiverCareCircleScreen:      { patientId: string; patientName: string };
   JoinCareCircleScreen?:          undefined;
+  CareActivityScreen: undefined;
   NotificationHistoryScreen:      undefined;
   NotificationSettingsScreen:     undefined;
   NotificationTestScreen:         undefined;
@@ -98,6 +106,9 @@ export type FamilyTabParams = {
 };
 
 export type FamilyStackParams = {
+  CareRequirementsScreen: { patientId: string };
+  CareServicesDiscoveryScreen: { targetPatientId: string; targetPatientName?: string };
+  CareRequirementEditorScreen: { patientId: string; requirementId?: string };
   FamilyTabs:                  NavigatorScreenParams<FamilyTabParams> | undefined;
   FamilyHomeScreen:            undefined;
   FamilyPeopleScreen:          undefined;
@@ -138,12 +149,13 @@ export type FamilyStackParams = {
 
   // Caregiver Sub-Flow
   CareDiscoveryScreen:         { targetPatientId?: string; targetPatientName?: string } | undefined;
-  CaregiverProfileScreen:      { caregiver?: CaregiverListing; caregiverId?: string; targetPatientId?: string; targetPatientName?: string };
+  CaregiverProfileScreen:      { caregiver?: CaregiverListing; caregiverId?: string; targetPatientId?: string; targetPatientName?: string; source?: 'TEAM' | 'DISCOVERY' };
   CareRequestScreen:           { caregiver: CaregiverListing; targetPatientId?: string; targetPatientName?: string };
   CareRequestDetailScreen:     { requestId: string; onUpdated?: () => void };
-  CareRequestsListScreen:      { initialTab?: 'PENDING' | 'ALL' | 'ACTIVE' | 'PAST'; targetPatientId?: string; targetPatientName?: string } | undefined;
+  CareRequestsListScreen:      { initialTab?: 'PENDING' | 'ALL'; targetPatientId?: string; targetPatientName?: string } | undefined;
 
   // Shared Notifications & Profile
+  CareActivityScreen: undefined;
   NotificationHistoryScreen:   undefined;
   NotificationSettingsScreen:  undefined;
   NotificationTestScreen:      undefined;

@@ -8,13 +8,12 @@ import { useTheme } from '../../../theme/ThemeContext';
 interface HomeHeaderProps {
   patientId: string | null;
 
-  // Retained for backward compatibility.
-  // Settings cog is no longer displayed.
   showSettings?: boolean;
+  onSettings?: () => void;
 }
 
 export const HomeHeader: React.FC<HomeHeaderProps> = ({
-  patientId,
+  patientId, showSettings=false, onSettings,
 }) => {
   const { mode } = useTheme();
   const isDark = mode === 'dark';
@@ -135,6 +134,7 @@ export const HomeHeader: React.FC<HomeHeaderProps> = ({
         </View>
         <Text className="flex-1 font-inter-bold text-[23px] leading-[30px]" style={{color:isDark ? '#F0FDF4' : '#124C3C'}}>SureStep</Text>
       </View>
+      {showSettings && onSettings ? <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} className="h-12 w-12 rounded-[14px] border items-center justify-center" style={{borderColor:isDark?'#30453B':'#E0E8E2',backgroundColor:isDark?'#1C2422':'#FFFFFF'}}><Ionicons name="settings-outline" size={24} color={isDark?'#6EE7B7':'#0E7A67'}/></Pressable>:null}
       <Pressable onPress={handleSosPress} disabled={triggering} accessibilityRole="button" accessibilityLabel="Emergency SOS" accessibilityHint="Opens emergency alert confirmation" accessibilityState={{disabled:triggering,busy:triggering}} className="min-h-[48px] min-w-[88px] flex-row gap-2 items-center justify-center rounded-full border px-4 py-2" style={({pressed}) => ({backgroundColor:isDark ? '#381D20' : '#FEF2F2',borderColor:isDark ? '#642C30' : '#FECACA',opacity:triggering ? 0.6 : pressed ? 0.75 : 1})}>
         {triggering ? <ActivityIndicator color={sosColor}/> : <><Ionicons name="call-outline" size={20} color={sosColor}/><Text className="font-inter-bold text-base" style={{color:sosColor}}>SOS</Text></>}
       </Pressable>

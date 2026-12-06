@@ -12,7 +12,7 @@ import {
   terminateCaregiverRelationship,
   type CaregiverRelationship,
 } from '../../services/careCircleService';
-import type { CaregiverListing } from './CaregiverSearchView';
+import type { CaregiverListing } from '../../types/caregiverListing.types';
 import type { PatientStackParams } from '../../types/navigation.types';
 import { formatDate } from '../../utils/dateUtils';
 import {
@@ -282,6 +282,7 @@ export const PatientCareTeamScreen: React.FC = () => {
                   label="View profile"
                   onPress={() =>
                     navigation.navigate('CaregiverProfileScreen', {
+                      source: 'TEAM',
                       caregiver: c,
                       targetPatientId: user?.id,
                       targetPatientName: user?.name,

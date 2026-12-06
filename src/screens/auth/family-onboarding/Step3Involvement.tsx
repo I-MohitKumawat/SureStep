@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/family-onboarding/Step3Involvement.tsx
@@ -70,6 +71,8 @@ export const Step3Involvement: React.FC<Step3Props> = ({
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('FAMILY');
+
   const { width, fontScale } = useWindowDimensions();
 
   const singleColumn =
@@ -118,7 +121,7 @@ export const Step3Involvement: React.FC<Step3Props> = ({
         {/* Main white container */}
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[12px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
           style={{
             shadowColor: '#54456B',
             shadowOpacity: 0.07,
@@ -159,8 +162,8 @@ export const Step3Involvement: React.FC<Step3Props> = ({
                         }}
                         className={`relative flex-1 rounded-[12px] border p-[12px] active:opacity-70 ${
                           selected
-                            ? 'border-brand bg-care-selected'
-                            : 'border-care-border bg-care-canvas'
+                            ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                            : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                         } ${
                           horizontal
                             ? 'min-h-[56px] flex-row items-center gap-[12px]'
@@ -209,8 +212,8 @@ export const Step3Involvement: React.FC<Step3Props> = ({
                               : 'text-center'
                           } ${
                             selected
-                              ? 'text-brand-dark'
-                              : 'text-care-ink'
+                              ? 'text-brand-dark dark:text-[#9CE2D0]'
+                              : 'text-care-ink dark:text-[#F5F7F6]'
                           }`}
                         >
                           {item.title}
@@ -249,10 +252,10 @@ export const Step3Involvement: React.FC<Step3Props> = ({
           <Ionicons
             name="information-circle-outline"
             size={19}
-            color="#655481"
+            color={stepPalette.dark?stepPalette.accent:'#655481'}
           />
 
-          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
             These are your preferences. Access is managed
             by the Care Circle owner.
           </Text>

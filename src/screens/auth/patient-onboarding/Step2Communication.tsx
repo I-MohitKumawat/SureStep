@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/patient-onboarding/Step2Communication.tsx
@@ -78,6 +79,8 @@ export const Step2Communication: React.FC<Step2Props> = ({
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('PATIENT');
+
   const isSelf = intent === 'RECEIVING_CARE';
 
   const selectPrimaryLanguage = (languageCode: string) => {
@@ -117,7 +120,7 @@ export const Step2Communication: React.FC<Step2Props> = ({
       isNextDisabled={!primaryLanguage}
     >
       <View
-        className="rounded-[20px] border border-care-border bg-white p-[16px]"
+        className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
         style={{
           shadowColor: '#244A42',
           shadowOpacity: 0.08,
@@ -128,11 +131,11 @@ export const Step2Communication: React.FC<Step2Props> = ({
       >
         {/* Primary Language */}
 
-        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Primary language *
         </Text>
 
-        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
           {isSelf
             ? 'Choose your preferred language'
             : 'Choose their preferred language'}
@@ -166,22 +169,22 @@ export const Step2Communication: React.FC<Step2Props> = ({
                     accessibilityState={{ checked: selected }}
                     className={`min-h-[64px] flex-1 flex-row items-center gap-[6px] rounded-[12px] border px-[12px] py-[10px] active:opacity-70 ${
                       selected
-                        ? 'border-brand bg-care-selected'
-                        : 'border-care-border bg-care-canvas'
+                        ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                        : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                     }`}
                   >
                     <View className="flex-1">
                       <Text
                         className={`font-inter-medium text-[14px] ${
                           selected
-                            ? 'text-brand-dark'
-                            : 'text-care-ink'
+                            ? 'text-brand-dark dark:text-[#9CE2D0]'
+                            : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
                         {language.nativeName}
                       </Text>
 
-                      <Text className="mt-[3px] font-inter-regular text-[11px] text-care-muted">
+                      <Text className="mt-[3px] font-inter-regular text-[11px] text-care-muted dark:text-[#B5C4BD]">
                         {language.name}
                       </Text>
                     </View>
@@ -190,7 +193,7 @@ export const Step2Communication: React.FC<Step2Props> = ({
                       <Ionicons
                         name="checkmark"
                         size={17}
-                        color="#0E7A67"
+                        color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                       />
                     )}
                   </Pressable>
@@ -202,15 +205,15 @@ export const Step2Communication: React.FC<Step2Props> = ({
 
         {/* Divider */}
 
-        <View className="my-[16px] h-px bg-care-border" />
+        <View className="my-[16px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* Additional Languages */}
 
-        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Other languages
         </Text>
 
-        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
           Optional · Select all that apply
         </Text>
 
@@ -233,23 +236,23 @@ export const Step2Communication: React.FC<Step2Props> = ({
                 accessibilityState={{ checked: selected }}
                 className={`min-h-[44px] flex-row items-center justify-center gap-[5px] rounded-[10px] border px-[12px] py-[8px] active:opacity-70 ${
                   selected
-                    ? 'border-brand bg-care-selected'
-                    : 'border-care-border bg-white'
+                    ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                    : 'border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]'
                 }`}
               >
                 {selected && (
                   <Ionicons
                     name="checkmark"
                     size={14}
-                    color="#0E7A67"
+                    color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                   />
                 )}
 
                 <Text
                   className={`font-inter-medium text-[13px] ${
                     selected
-                      ? 'text-brand-dark'
-                      : 'text-care-ink'
+                      ? 'text-brand-dark dark:text-[#9CE2D0]'
+                      : 'text-care-ink dark:text-[#F5F7F6]'
                   }`}
                 >
                   {language}
@@ -261,15 +264,15 @@ export const Step2Communication: React.FC<Step2Props> = ({
 
         {/* Divider */}
 
-        <View className="my-[16px] h-px bg-care-border" />
+        <View className="my-[16px] h-px bg-care-border dark:bg-[#30453B]" />
 
         {/* Communication Preferences */}
 
-        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink">
+        <Text className="mb-[4px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
           Comfort & formatting
         </Text>
 
-        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+        <Text className="mb-[12px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
           Choose what makes understanding easier
         </Text>
 
@@ -286,21 +289,21 @@ export const Step2Communication: React.FC<Step2Props> = ({
                 accessibilityState={{ checked: selected }}
                 className={`min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border px-[12px] py-[10px] active:opacity-70 ${
                   selected
-                    ? 'border-brand bg-care-selected'
-                    : 'border-care-border bg-care-canvas'
+                    ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                    : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                 }`}
               >
                 <Ionicons
                   name={preference.icon}
                   size={19}
-                  color={selected ? '#0E7A67' : '#52605D'}
+                  color={selected ? (stepPalette.dark ? stepPalette.accent : '#0E7A67') : stepPalette.muted}
                 />
 
                 <Text
                   className={`flex-1 font-inter-medium text-[13px] ${
                     selected
-                      ? 'text-brand-dark'
-                      : 'text-care-ink'
+                      ? 'text-brand-dark dark:text-[#9CE2D0]'
+                      : 'text-care-ink dark:text-[#F5F7F6]'
                   }`}
                 >
                   {preference.label}
@@ -309,8 +312,8 @@ export const Step2Communication: React.FC<Step2Props> = ({
                 <View
                   className={`h-[19px] w-[19px] items-center justify-center rounded-[5px] border ${
                     selected
-                      ? 'border-brand bg-brand'
-                      : 'border-care-border bg-white'
+                      ? 'border-brand dark:border-[#6EE7B7] bg-brand'
+                      : 'border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]'
                   }`}
                 >
                   {selected && (

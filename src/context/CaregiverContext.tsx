@@ -6,7 +6,7 @@
  * NOTICE_PERIOD and an active Patient assignment exists.
  */
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CaregiverListing } from '../screens/patient/CaregiverSearchView';
+import type { CaregiverListing } from '../types/caregiverListing.types';
 import { fetchMyCaregivers } from '../services/relationshipService';
 import { getSocket } from '../services/socketClient';
 import { useAuth } from './AuthContext';

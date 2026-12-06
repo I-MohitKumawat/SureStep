@@ -1,4 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { getCaregiverProfile } from '../../services/userService';
+import { mapCaregiverRow } from '../../services/relationshipService';
+import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import {
   ActivityIndicator,
   Alert,
@@ -19,8 +23,9 @@ import {
   fetchCaregiverDiscoveryProfile,
   type CaregiverListing,
 } from '../../services/relationshipService';
-import { C } from '../../theme/colors';
+import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
+import { ReportListing } from '../marketplace/CareOpportunityDetailScreen';
 import type { PatientStackParams, FamilyStackParams } from '../../types/navigation.types';
 
 type Props =
@@ -28,8 +33,12 @@ type Props =
   | NativeStackScreenProps<FamilyStackParams, 'CaregiverProfileScreen'>;
 
 export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) => {
+  const C = useScreenColors();
+  const styles = makeStyles(C);
+
   const { user } = useAuth();
-  const { patient: familyPatient } = useFamilyContext();
+  const { patient: familyPatient, patients, isOwner, hasPermission, contextError } = useFamilyContext();
+  const patientMode=usePatientCareMode();
   const isFamilyUser = user?.role === 'FAMILY';
 
   const initialCaregiver = route.params?.caregiver;
@@ -37,28 +46,42 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
   const routeTargetPatientId = route.params?.targetPatientId;
   const routeTargetPatientName = route.params?.targetPatientName;
 
-  const targetPatientId = routeTargetPatientId || (isFamilyUser ? familyPatient?.id : (user?.role === 'PATIENT' ? user?.id : undefined));
+  const targetPatientId = isFamilyUser ? (routeTargetPatientId?patients.find(p=>p.id===routeTargetPatientId)?.id:familyPatient?.id) : user?.role==='PATIENT'?user.id:undefined;
   const targetPatientName = routeTargetPatientName || (isFamilyUser ? familyPatient?.name : (user?.role === 'PATIENT' ? (user?.name || 'yourself') : undefined));
 
   const { caregivers } = useCaregiver();
 
-  const [caregiver, setCaregiver] = useState<CaregiverListing | null>(initialCaregiver || null);
-  const [loading, setLoading] = useState(!initialCaregiver && Boolean(caregiverId));
+  const [caregiver, setCaregiver] = useState<CaregiverListing | null>(null);
+  const [loading, setLoading] = useState(Boolean(caregiverId));
   const [error, setError] = useState<string | null>(null);
 
   // Authoritative detailed profile fetch
-  useEffect(() => {
+  const source=route.params?.source??'DISCOVERY';
+  const canRequest=Boolean(targetPatientId)&&(isFamilyUser?!contextError&&(isOwner||hasPermission('Search/Request Caregivers')):user?.role==='PATIENT'&&patientMode.canFindCaregivers);
+  useFocusEffect(useCallback(() => {
     let active = true;
+    setCaregiver(null);setError(null);setLoading(true);
 
-    if (!caregiverId) {
-      setError('No caregiver specified.');
+    if (!caregiverId || !targetPatientId) {
+      setLoading(false);setError('No caregiver specified.');
       return;
     }
 
     const loadProfile = async () => {
       try {
-        const profile = await fetchCaregiverDiscoveryProfile(caregiverId, targetPatientId);
-        if (active && profile) {
+        let profile: CaregiverListing|null;
+        if(source==='TEAM'){
+          // The server independently verifies an active shared Circle or discovery authorization.
+          const response=await getCaregiverProfile(caregiverId);
+          const row=response.data?.data?.profile??response.data?.data;
+          if(!row)throw new Error('Profile unavailable');
+          profile=mapCaregiverRow(row);
+        }else{
+          if(!canRequest)throw new Error('Caregiver discovery is unavailable.');
+          profile=await fetchCaregiverDiscoveryProfile(caregiverId,targetPatientId);
+        }
+        if (!profile) throw new Error('Profile unavailable');
+        if (active) {
           setCaregiver((prev: CaregiverListing | null) => ({
             ...(prev || {}),
             ...profile,
@@ -66,7 +89,8 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
         }
       } catch (err: any) {
         console.warn('[CaregiverProfileScreen] Failed to fetch authoritative profile:', err);
-        if (active && !initialCaregiver) {
+        if (active) {
+          setCaregiver(null);
           setError('Failed to load caregiver details.');
         }
       } finally {
@@ -79,7 +103,7 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
     return () => {
       active = false;
     };
-  }, [caregiverId, targetPatientId, initialCaregiver]);
+  }, [caregiverId, targetPatientId, source, canRequest, user?.id]));
 
   // Determine current relationship status if any
   const matchedCaregiver = caregiverId ? caregivers.find((c) => c.id === caregiverId) : null;
@@ -92,6 +116,7 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
   };
 
   const handleConfirm = (c: CaregiverListing) => {
+    if(!canRequest)return;
     (navigation as any).navigate('CareRequestScreen', {
       caregiver: c,
       targetPatientId,
@@ -103,7 +128,7 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
     return (
       <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
         <View style={styles.centerContainer}>
-          <ActivityIndicator size="large" color={C.primary} />
+          <ActivityIndicator size="large" color={C.accent} />
           <Text style={styles.loadingText}>Loading caregiver profile...</Text>
         </View>
       </ScreenContainer>
@@ -139,15 +164,17 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
           targetPatientName={targetPatientName}
           onBack={handleBack}
           onConfirm={handleConfirm}
+          canRequest={canRequest}
+          reportControl={source==='DISCOVERY'&&caregiverId?<ReportListing targetType="CAREGIVER_PROFILE" targetId={caregiverId}/>:null}
         />
       </View>
     </ScreenContainer>
   );
 };
 
-const styles = StyleSheet.create({
+const makeStyles = (C:ScreenColors) => StyleSheet.create({
   screen: {
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
   },
   container: {
     flex: 1,
@@ -179,12 +206,12 @@ const styles = StyleSheet.create({
   },
   backButton: {
     marginTop: 18,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
   },
   backButtonText: {
     fontFamily: F.semiBold,

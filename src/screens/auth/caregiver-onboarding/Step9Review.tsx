@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/caregiver-onboarding/Step9Review.tsx
@@ -166,11 +167,11 @@ const DetailRow: React.FC<
 }) => (
   <View className="flex-row items-start justify-between gap-[12px] py-[5px]">
 
-    <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+    <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
       {label}
     </Text>
 
-    <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink">
+    <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
       {value || 'Not provided'}
     </Text>
 
@@ -182,7 +183,7 @@ const DetailRow: React.FC<
 const DetailHeading: React.FC<{
   children: React.ReactNode;
 }> = ({ children }) => (
-  <Text className="mb-[8px] font-inter-semibold text-[13px] leading-[19px] text-care-ink">
+  <Text className="mb-[8px] font-inter-semibold text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
     {children}
   </Text>
 );
@@ -202,10 +203,12 @@ const SelectionList: React.FC<
   emptyText = 'None selected',
   icon = 'checkmark-circle-outline',
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   if (items.length === 0) {
     return (
-      <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted">
+      <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
         {emptyText}
       </Text>
     );
@@ -224,10 +227,10 @@ const SelectionList: React.FC<
           <Ionicons
             name={icon}
             size={18}
-            color="#0E7A67"
+            color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
           />
 
-          <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-ink">
+          <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
             {item}
           </Text>
 
@@ -265,7 +268,9 @@ const ReviewSection: React.FC<
   onToggle,
   onEdit,
   children,
-}) => (
+}) => {
+  const palette = useRolePalette('CAREGIVER');
+  return (
   <View>
 
     {/* Section header */}
@@ -288,12 +293,12 @@ const ReviewSection: React.FC<
 
         {/* Section icon */}
 
-        <View className="h-[40px] w-[40px] items-center justify-center rounded-[12px] bg-[#E1F2F4]">
+        <View className="h-[40px] w-[40px] items-center justify-center rounded-[12px] bg-[#E1F2F4] dark:bg-[#203D43]">
 
           <Ionicons
             name={icon}
             size={21}
-            color="#256C78"
+            color={palette.accent}
           />
 
         </View>
@@ -302,13 +307,13 @@ const ReviewSection: React.FC<
 
         <View className="flex-1">
 
-          <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink">
+          <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
             {title}
           </Text>
 
           <Text
             numberOfLines={expanded ? undefined : 2}
-            className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted"
+            className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted dark:text-[#B5C4BD]"
           >
             {summary}
           </Text>
@@ -322,7 +327,7 @@ const ReviewSection: React.FC<
               : 'chevron-down'
           }
           size={15}
-          color="#52605D"
+          color={palette.muted}
         />
 
       </Pressable>
@@ -335,7 +340,7 @@ const ReviewSection: React.FC<
         accessibilityRole="button"
         accessibilityLabel={`Edit ${title}`}
         accessibilityState={{ disabled }}
-        className={`min-h-[44px] flex-row items-center justify-center gap-[4px] rounded-[10px] bg-care-selected px-[10px] active:opacity-70 ${
+        className={`min-h-[44px] flex-row items-center justify-center gap-[4px] rounded-[10px] bg-care-selected dark:bg-[#203E32] px-[10px] active:opacity-70 ${
           disabled ? 'opacity-50' : ''
         }`}
       >
@@ -343,10 +348,10 @@ const ReviewSection: React.FC<
         <Ionicons
           name="pencil-outline"
           size={13}
-          color="#0E7A67"
+          color={palette.dark ? '#6EE7B7' : '#0E7A67'}
         />
 
-        <Text className="font-inter-semibold text-[12px] text-brand-dark">
+        <Text className="font-inter-semibold text-[12px] text-brand-dark dark:text-[#9CE2D0]">
           Edit
         </Text>
 
@@ -357,17 +362,18 @@ const ReviewSection: React.FC<
     {/* Expanded details */}
 
     {expanded && (
-      <View className="mb-[12px] rounded-[12px] border border-care-border bg-care-canvas p-[12px]">
+      <View className="mb-[12px] rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] p-[12px]">
         {children}
       </View>
     )}
 
     {showDivider && (
-      <View className="h-px bg-care-border" />
+      <View className="h-px bg-care-border dark:bg-[#30453B]" />
     )}
 
   </View>
-);
+  );
+};
 
 /* Main caregiver review screen */
 
@@ -381,6 +387,8 @@ export const Step9Review: React.FC<
   submitting,
   submitError,
 }) => {
+  const stepPalette=useRolePalette('CAREGIVER');
+
 
   const [expandedSections, setExpandedSections] =
     useState<number[]>([]);
@@ -470,10 +478,7 @@ export const Step9Review: React.FC<
   const dailyRateLabel =
     formatRate(data.dailyRate, 'day');
 
-  const visibilityLabel =
-    data.isDiscoverable
-      ? 'Discoverable profile'
-      : 'Private profile';
+  const visibilityLabel = 'Private profile';
 
   /* Summary values */
 
@@ -561,22 +566,22 @@ export const Step9Review: React.FC<
           <View
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            className="flex-row items-start gap-[10px] rounded-[12px] border border-red-200 bg-red-50 p-[12px]"
+            className="flex-row items-start gap-[10px] rounded-[12px] border border-red-200 dark:border-[#642C30] bg-red-50 dark:bg-[#382222] p-[12px]"
           >
 
             <Ionicons
               name="alert-circle-outline"
               size={22}
-              color="#DC2626"
+              color={stepPalette.danger}
             />
 
             <View className="flex-1">
 
-              <Text className="font-inter-semibold text-[13px] text-red-700">
+              <Text className="font-inter-semibold text-[13px] text-red-700 dark:text-[#FCA5A5]">
                 Unable to complete setup
               </Text>
 
-              <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700">
+              <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
                 {submitError}
               </Text>
 
@@ -588,7 +593,7 @@ export const Step9Review: React.FC<
         {/* Main review container */}
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[12px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
           style={{
             shadowColor: '#254D51',
             shadowOpacity: 0.08,
@@ -711,15 +716,15 @@ export const Step9Review: React.FC<
               data.dementiaExperienceYears >
                 data.yearsExperience && (
 
-                <View className="mt-[10px] flex-row items-start gap-[8px] rounded-[10px] bg-red-50 p-[10px]">
+                <View className="mt-[10px] flex-row items-start gap-[8px] rounded-[10px] bg-red-50 dark:bg-[#382222] p-[10px]">
 
                   <Ionicons
                     name="alert-circle-outline"
                     size={18}
-                    color="#DC2626"
+                    color={stepPalette.danger}
                   />
 
-                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-red-700">
+                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
                     Dementia experience cannot exceed
                     total caregiving experience.
                   </Text>
@@ -751,7 +756,7 @@ export const Step9Review: React.FC<
               }
             />
 
-            <View className="my-[14px] h-px bg-care-border" />
+            <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
               Specializations
@@ -787,35 +792,35 @@ export const Step9Review: React.FC<
 
                     <View
                       key={qualification.id}
-                      className="rounded-[12px] border border-care-border bg-white p-[12px]"
+                      className="rounded-[12px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[12px]"
                     >
 
                       <View className="flex-row items-start gap-[10px]">
 
-                        <View className="h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-[#E1F2F4]">
+                        <View className="h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-[#E1F2F4] dark:bg-[#203D43]">
 
                           <Ionicons
                             name="ribbon-outline"
                             size={21}
-                            color="#256C78"
+                            color={stepPalette.dark?stepPalette.accent:'#256C78'}
                           />
 
                         </View>
 
                         <View className="flex-1">
 
-                          <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink">
+                          <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
                             {qualification.name}
                           </Text>
 
-                          <Text className="mt-[3px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                          <Text className="mt-[3px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                             {qualification.issuer}
                             {qualification.year
                               ? ` · ${qualification.year}`
                               : ''}
                           </Text>
 
-                          <Text className="mt-[5px] font-inter-medium text-[11px] text-[#256C78]">
+                          <Text className="mt-[5px] font-inter-medium text-[11px] text-[#256C78] dark:text-[#9BE2E4]">
                             Self-reported
                           </Text>
 
@@ -824,7 +829,7 @@ export const Step9Review: React.FC<
                       </View>
 
                       {!!qualification.description && (
-                        <Text className="mt-[10px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                        <Text className="mt-[10px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                           {qualification.description}
                         </Text>
                       )}
@@ -838,7 +843,7 @@ export const Step9Review: React.FC<
 
             ) : (
 
-              <Text className="font-inter-regular text-[13px] leading-[19px] text-care-muted">
+              <Text className="font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
                 No qualifications added.
                 This section is optional.
               </Text>
@@ -865,16 +870,16 @@ export const Step9Review: React.FC<
 
                     <View
                       key={`${language}-${index}`}
-                      className="max-w-full flex-row items-center gap-[6px] rounded-full border border-[#C6EBE2] bg-care-selected px-[10px] py-[8px]"
+                      className="max-w-full flex-row items-center gap-[6px] rounded-full border border-[#C6EBE2] dark:border-[#384B43] bg-care-selected dark:bg-[#203E32] px-[10px] py-[8px]"
                     >
 
                       <Ionicons
                         name="checkmark"
                         size={14}
-                        color="#0E7A67"
+                        color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                       />
 
-                      <Text className="shrink font-inter-medium text-[12px] text-brand-dark">
+                      <Text className="shrink font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
                         {language}
                       </Text>
 
@@ -887,7 +892,7 @@ export const Step9Review: React.FC<
 
             ) : (
 
-              <Text className="font-inter-regular text-[13px] text-care-muted">
+              <Text className="font-inter-regular text-[13px] text-care-muted dark:text-[#B5C4BD]">
                 No spoken languages selected.
               </Text>
 
@@ -919,7 +924,7 @@ export const Step9Review: React.FC<
               value={capacityLabel}
             />
 
-            <View className="my-[14px] h-px bg-care-border" />
+            <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
               Accepted shifts
@@ -956,58 +961,28 @@ export const Step9Review: React.FC<
               value={dailyRateLabel}
             />
 
-            <View className="my-[14px] h-px bg-care-border" />
+            <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
               Professional bio
             </DetailHeading>
 
-            <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted">
+            <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted dark:text-[#B5C4BD]">
               {data.bio.trim() || 'Not added'}
             </Text>
 
-            <View className="my-[14px] h-px bg-care-border" />
+            <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
               Profile visibility
             </DetailHeading>
 
-            <View
-              className={`rounded-[12px] border p-[12px] ${
-                data.isDiscoverable
-                  ? 'border-[#C6EBE2] bg-care-selected'
-                  : 'border-care-border bg-white'
-              }`}
-            >
-
+            <View className="rounded-[12px] border p-[12px] border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]">
               <View className="flex-row items-center gap-[10px]">
-
-                <Ionicons
-                  name={
-                    data.isDiscoverable
-                      ? 'globe-outline'
-                      : 'lock-closed-outline'
-                  }
-                  size={23}
-                  color={
-                    data.isDiscoverable
-                      ? '#0E7A67'
-                      : '#256C78'
-                  }
-                />
-
-                <Text className="flex-1 font-inter-semibold text-[13px] text-care-ink">
-                  {visibilityLabel}
-                </Text>
-
+                <Ionicons name="lock-closed-outline" size={23} color="#256C78" />
+                <Text className="flex-1 font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">{visibilityLabel}</Text>
               </View>
-
-              <Text className="mt-[8px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
-                {data.isDiscoverable
-                  ? 'Your profile is set to appear in caregiver directory searches.'
-                  : 'Your profile is set to remain hidden from caregiver directory searches.'}
-              </Text>
-
+              <Text className="mt-[8px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">Your profile stays private. You can publish services after setup.</Text>
             </View>
 
           </ReviewSection>
@@ -1021,10 +996,10 @@ export const Step9Review: React.FC<
           <Ionicons
             name="shield-checkmark-outline"
             size={20}
-            color="#256C78"
+            color={stepPalette.dark?stepPalette.accent:'#256C78'}
           />
 
-          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+          <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
             Your professional details are self-reported.
             Directory visibility follows your selected
             preference.

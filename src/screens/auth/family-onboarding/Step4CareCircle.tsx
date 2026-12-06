@@ -1,3 +1,4 @@
+import {useRolePalette} from '../../../theme/rolePalette';
 
 /**
  * SureStep — src/screens/auth/family-onboarding/Step4CareCircle.tsx
@@ -47,6 +48,8 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
   onNext,
   onBack,
 }) => {
+  const stepPalette=useRolePalette('FAMILY');
+
   const [checking, setChecking] = useState(false);
 
   const [checkError, setCheckError] =
@@ -271,7 +274,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
         {/* Main white container */}
 
         <View
-          className="rounded-[20px] border border-care-border bg-white p-[16px]"
+          className="rounded-[20px] border border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422] p-[16px]"
           style={{
             shadowColor: '#54456B',
             shadowOpacity: 0.07,
@@ -288,11 +291,11 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
 
           <View className="mb-[12px] flex-row items-center justify-between gap-[8px]">
 
-            <Text className="flex-1 font-inter-semibold text-[14px] text-care-ink">
+            <Text className="flex-1 font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
               Have an invite code?
             </Text>
 
-            <Text className="font-inter-regular text-[12px] text-care-muted">
+            <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
               Optional
             </Text>
 
@@ -323,8 +326,8 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                   }}
                   className={`relative min-h-[104px] flex-1 items-center justify-center gap-[8px] rounded-[12px] border px-[10px] pb-[12px] pt-[26px] active:opacity-70 ${
                     selected
-                      ? 'border-brand bg-care-selected'
-                      : 'border-care-border bg-care-canvas'
+                      ? 'border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                      : 'border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816]'
                   }`}
                 >
 
@@ -357,8 +360,8 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                   <Text
                     className={`text-center font-inter-medium text-[13px] leading-[18px] ${
                       selected
-                        ? 'text-brand-dark'
-                        : 'text-care-ink'
+                        ? 'text-brand-dark dark:text-[#9CE2D0]'
+                        : 'text-care-ink dark:text-[#F5F7F6]'
                     }`}
                   >
                     {item.title}
@@ -374,9 +377,9 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
           {hasInvite === true && (
             <>
 
-              <View className="my-[18px] h-px bg-care-border" />
+              <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
-              <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink">
+              <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
                 Invitation code
               </Text>
 
@@ -385,10 +388,10 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                 {/* Code input */}
 
                 <View
-                  className={`min-h-[50px] flex-1 flex-row items-center gap-[8px] rounded-[12px] border bg-care-canvas px-[12px] ${
+                  className={`min-h-[50px] flex-1 flex-row items-center gap-[8px] rounded-[12px] border bg-care-canvas dark:bg-[#121816] px-[12px] ${
                     inputFocused || isVerified
-                      ? 'border-brand'
-                      : 'border-care-border'
+                      ? 'border-brand dark:border-[#6EE7B7]'
+                      : 'border-care-border dark:border-[#384B43]'
                   }`}
                 >
                   <Ionicons
@@ -402,10 +405,10 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                   />
 
                   <TextInput
-                    className="min-h-[50px] flex-1 font-inter-semibold text-[15px] tracking-[2px] text-care-ink"
+                    className="min-h-[50px] flex-1 font-inter-semibold text-[15px] tracking-[2px] text-care-ink dark:text-[#F5F7F6]"
                     accessibilityLabel="Care Circle invitation code"
                     placeholder="ABC123"
-                    placeholderTextColor="#68766F"
+                    placeholderTextColor={stepPalette.muted}
                     value={inviteCode}
                     onChangeText={handleCodeChange}
                     onFocus={() =>
@@ -440,10 +443,10 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                   }}
                   className={`min-h-[50px] min-w-[80px] items-center justify-center rounded-[12px] px-[14px] py-[10px] ${
                     isVerified
-                      ? 'border border-brand bg-care-selected'
+                      ? 'border border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
                       : checking || canVerify
                         ? 'bg-brand active:opacity-80'
-                        : 'bg-[#E5E0D8]'
+                        : 'bg-[#E5E0D8] dark:bg-[#30453B]'
                   }`}
                 >
                   {checking ? (
@@ -455,14 +458,14 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                     <Ionicons
                       name="checkmark"
                       size={22}
-                      color="#0E7A67"
+                      color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                     />
                   ) : (
                     <Text
                       className={`font-inter-semibold text-[13px] ${
                         canVerify
                           ? 'text-white'
-                          : 'text-care-muted'
+                          : 'text-care-muted dark:text-[#B5C4BD]'
                       }`}
                     >
                       Verify
@@ -477,22 +480,22 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
               {isVerified && (
                 <View
                   accessibilityLiveRegion="polite"
-                  className="mt-[12px] flex-row items-center gap-[10px] rounded-[12px] border border-[#C6EBE2] bg-care-selected p-[12px]"
+                  className="mt-[12px] flex-row items-center gap-[10px] rounded-[12px] border border-[#C6EBE2] dark:border-[#384B43] bg-care-selected dark:bg-[#203E32] p-[12px]"
                 >
-                  <View className="h-[38px] w-[38px] items-center justify-center rounded-full bg-white">
+                  <View className="h-[38px] w-[38px] items-center justify-center rounded-full bg-white dark:bg-[#1C2422]">
                     <Ionicons
                       name="checkmark-circle"
                       size={25}
-                      color="#0E7A67"
+                      color={stepPalette.dark?stepPalette.accent:'#0E7A67'}
                     />
                   </View>
 
                   <View className="flex-1">
-                    <Text className="font-inter-semibold text-[13px] text-brand-dark">
+                    <Text className="font-inter-semibold text-[13px] text-brand-dark dark:text-[#9CE2D0]">
                       Invitation verified
                     </Text>
 
-                    <Text className="mt-[3px] font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                    <Text className="mt-[3px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                       {verifiedPatientName}&apos;s Care Circle
                     </Text>
                   </View>
@@ -504,15 +507,15 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
               {!!checkError && (
                 <View
                   accessibilityLiveRegion="polite"
-                  className="mt-[10px] flex-row items-start gap-[8px] rounded-[10px] bg-red-50 p-[10px]"
+                  className="mt-[10px] flex-row items-start gap-[8px] rounded-[10px] bg-red-50 dark:bg-[#382222] p-[10px]"
                 >
                   <Ionicons
                     name="alert-circle-outline"
                     size={18}
-                    color="#DC2626"
+                    color={stepPalette.danger}
                   />
 
-                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-red-700">
+                  <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
                     {checkError}
                   </Text>
                 </View>
@@ -525,10 +528,10 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                 <Ionicons
                   name="shield-outline"
                   size={18}
-                  color="#655481"
+                  color={stepPalette.dark?stepPalette.accent:'#655481'}
                 />
 
-                <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+                <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                   Joining requires the Care Circle
                   owner's approval.
                 </Text>
@@ -541,15 +544,15 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
           {/* Connecting later */}
 
           {hasInvite === false && (
-            <View className="mt-[14px] flex-row items-center gap-[10px] rounded-[12px] bg-[#F4EFFA] p-[12px]">
+            <View className="mt-[14px] flex-row items-center gap-[10px] rounded-[12px] bg-[#F4EFFA] dark:bg-[#30283F] p-[12px]">
 
               <Ionicons
                 name="information-circle-outline"
                 size={21}
-                color="#655481"
+                color={stepPalette.dark?stepPalette.accent:'#655481'}
               />
 
-              <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted">
+              <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
                 You can connect later from your dashboard.
               </Text>
 
@@ -565,7 +568,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
           accessibilityRole="button"
           className="min-h-[44px] items-center justify-center active:opacity-70"
         >
-          <Text className="font-inter-medium text-[13px] text-brand-dark">
+          <Text className="font-inter-medium text-[13px] text-brand-dark dark:text-[#9CE2D0]">
             Connect later
           </Text>
         </Pressable>

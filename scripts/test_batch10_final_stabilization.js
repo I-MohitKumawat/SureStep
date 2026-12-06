@@ -41,8 +41,13 @@ console.log('  ✓ [PASS] 3. AuthContext cross-account race guards, logout clean
 const alertCtx = read('context/AlertContext.tsx');
 assert(alertCtx.includes('}, [authUserId]);'), 'AlertContext must re-bind Socket listeners when authenticated user changes');
 const cgSettings = read('screens/caregiver/CaregiverSettingsScreen.tsx');
+const notifSvc = read('services/notificationService.ts');
 assert(!cgSettings.includes("'/notifications/settings'"), 'CaregiverSettingsScreen must not call retired /notifications/settings');
-assert(cgSettings.includes("'/alerts/settings'"), 'CaregiverSettingsScreen must use canonical /alerts/settings');
+assert(
+  cgSettings.includes("'/alerts/settings'") ||
+    (cgSettings.includes('NotificationSettingsScreen') && notifSvc.includes("'/alerts/settings'")),
+  'CaregiverSettingsScreen must use canonical /alerts/settings or NotificationSettingsScreen',
+);
 const patHome = read('screens/patient/PatientHomeScreen.tsx');
 assert(patHome.includes('locationSharingEnabled === true') && patHome.includes('stopBackgroundTracking()'), 'PatientHomeScreen respects locationSharingEnabled for background task and location:request');
 const dashHome = read('components/caregiver/dashboard/DashboardHomeTab.tsx');

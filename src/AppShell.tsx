@@ -19,13 +19,13 @@
  *   No provider wrapper needed at this level — Firebase is initialized by the
  *   singleton in src/config/firebase.ts, which AuthContext imports directly.
  */
-import React from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import React, { useMemo } from 'react';
+import { ActivityIndicator, Appearance, StatusBar, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 
-import { ThemeProvider }        from './theme/ThemeContext';
+import { ThemeProvider, useTheme } from './theme/ThemeContext';
 import { AuthProvider }         from './context/AuthContext';
 import { CaregiverProvider }    from './context/CaregiverContext';
 import { NotificationProvider, useNotifications } from './context/NotificationContext';
@@ -39,9 +39,30 @@ import { C } from './theme/colors';
 /** Inner shell — reads NotificationContext for the banner. */
 const AppShellInner: React.FC = () => {
   const { banner, dismissBanner, navigationRef } = useNotifications();
+  const { mode, colors } = useTheme();
+  const navTheme = useMemo(() => {
+    const base = mode === 'dark' ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: colors.accent,
+        background: colors.background,
+        card: colors.surface,
+        text: colors.textPrimary,
+        border: colors.borderSubtle,
+        notification: colors.error,
+      },
+    };
+  }, [mode, colors]);
+
   return (
-    <>
-      <NavigationContainer ref={navigationRef}>
+    <View style={[s.root, { backgroundColor: colors.background }]}>
+      <StatusBar
+        barStyle={mode === 'dark' ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.background}
+      />
+      <NavigationContainer ref={navigationRef} theme={navTheme}>
         <RoleNavigator />
       </NavigationContainer>
       <NotificationBanner
@@ -53,7 +74,7 @@ const AppShellInner: React.FC = () => {
         onPress={banner.onPress}
         onDismiss={dismissBanner}
       />
-    </>
+    </View>
   );
 };
 
@@ -62,8 +83,9 @@ const AppShell: React.FC = () => {
 
   // Block render until Inter is loaded to prevent FOUT (Flash of Unstyled Text)
   if (!fontsLoaded) {
+    const systemDark = Appearance.getColorScheme() === 'dark';
     return (
-      <View style={s.splash}>
+      <View style={[s.splash, { backgroundColor: systemDark ? '#121816' : C.bg }]}>
         <ActivityIndicator size="large" color={C.primary} />
       </View>
     );

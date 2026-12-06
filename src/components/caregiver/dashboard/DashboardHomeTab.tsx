@@ -7,8 +7,8 @@ import React, { useMemo, useState } from "react";
 import { ActivityIndicator, Animated, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { Feather, Ionicons } from "@expo/vector-icons";
-import { styles, alertStyles, rSumStyles } from "./dashboardStyles";
-import { C } from "../../../theme/colors";
+import { useDashboardStyles } from "./dashboardStyles";
+import { useScreenColors, type ScreenColors } from '../../../theme/useScreenColors';
 import { F } from "../../../theme/fonts";
 import { DashboardActionSection } from "./DashboardActionSection";
 import type { Task, TaskCategory } from "../../../context/TaskContext";
@@ -51,8 +51,6 @@ type Props = {
   patientState?: ApiPatientState | null;
   onRefreshLocation?: () => Promise<void>;
   relationshipStatus?: string | null;
-  carePlan?: any | null;
-  onNavigateAssessmentView?: () => void;
   onNavigateCareCircle?: () => void;
   familyCount?: number;
   assignedCaregiver?: string;
@@ -75,10 +73,14 @@ export const DashboardHomeTab: React.FC<Props> = ({
   onNavigateManage, onNavigateGeofenceMap,
   patientAge, patientPhoto,
   patientState, onRefreshLocation,
-  relationshipStatus, carePlan, onNavigateAssessmentView, onNavigateCareCircle,
+  relationshipStatus, onNavigateCareCircle,
   familyCount = 0, assignedCaregiver = '—',
   noticeExpiresAt, onRequestEndCare,
 }) => {
+  const C = useScreenColors('CAREGIVER');
+  const localStyles=makeLocalStyles(C);
+  const { styles, alertStyles, rSumStyles } = useDashboardStyles();
+
   const [activeFilter, setActiveFilter] = useState<'missed' | 'pending' | 'completed' | null>(null);
 
   const [refreshing, setRefreshing] = useState(false);
@@ -163,7 +165,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
       ? { backgroundColor: "#065F46", borderColor: "#065F46", titleColor: "#fff", metaColor: "#fff", statusColor: "#fff" }
       : { backgroundColor: "#DC2626", borderColor: "#DC2626", titleColor: "#fff", metaColor: "#fff", statusColor: "#fff" };
     if (idx === activeRoutineIndex) return { backgroundColor: "#0E7A67", borderColor: "#0E7A67", titleColor: "#fff", metaColor: "#fff", statusColor: "#fff" };
-    return { backgroundColor: "#D6DDDD", borderColor: "#D6DDDD", titleColor: "#111827", metaColor: "#6B7280", statusColor: "#6B7280" };
+    return { backgroundColor: C.borderMid, borderColor: C.borderMid, titleColor: C.textPrimary, metaColor: C.textSecondary, statusColor: C.textSecondary };
   };
 
   return (
@@ -181,7 +183,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
             )}
           </Pressable>
           <View style={styles.newHeaderInfo}>
-            <Text style={styles.newHeaderName} numberOfLines={1}>{patientName}</Text>
+            <Text style={styles.newHeaderName} >{patientName}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
               {patientAge ? (
                 <>
@@ -202,7 +204,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
           </View>
         </View>
         <Pressable 
-          style={({ pressed }) => [{ backgroundColor: '#F1F5F9', padding: 8, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0' }, pressed && { opacity: 0.75 }]}
+          style={({ pressed }) => [{ backgroundColor: C.surfaceAlt, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: C.border }, pressed && { opacity: 0.75 }]}
           onPress={onNavigateCareCircle}
         >
           <Feather name="user-plus" size={16} color={C.textPrimary} />
@@ -217,7 +219,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
               ? ['#DC2626', '#B91C1C']
               : patientState?.safety_state === 'APPROACHING'
               ? ['#F59E0B', '#D97706']
-              : ['#1E73E6', '#0F59C8']
+              : ['#256C78', '#184B56']
           }
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
@@ -311,52 +313,6 @@ export const DashboardHomeTab: React.FC<Props> = ({
         </LinearGradient>
       </Pressable>
 
-      {/* ── Care Plan Card ────────────────────────────────────────── */}
-      {relationshipStatus && carePlan && (
-        <View style={localStyles.carePlanCard}>
-          <View style={localStyles.cardInner}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                <Feather name="check-circle" size={16} color="#065F46" style={{ marginRight: 6 }} />
-                <Text style={{ fontFamily: F.bold, fontSize: 13, color: '#065F46' }}>Care Plan</Text>
-              </View>
-              <Text style={{ fontFamily: F.bold, fontSize: 11, color: C.textMuted }}>
-                {carePlan.updated_at ? relativeTime(carePlan.updated_at) : 'Active'}
-              </Text>
-            </View>
-            <Text style={localStyles.cardTitle}>Care Plan & Goals</Text>
-            <Text style={localStyles.careGoalsText} numberOfLines={2}>
-              {carePlan.care_goals || 'No specific goals set.'}
-            </Text>
-
-            <View style={localStyles.riskRow}>
-              {carePlan.risk_profile?.fall_risk && (
-                <View style={[localStyles.riskBadge, carePlan.risk_profile.fall_risk === 'High' ? localStyles.riskHigh : carePlan.risk_profile.fall_risk === 'Medium' ? localStyles.riskMedium : localStyles.riskLow]}>
-                  <Text style={[localStyles.riskBadgeText, carePlan.risk_profile.fall_risk === 'High' ? localStyles.riskHighText : carePlan.risk_profile.fall_risk === 'Medium' ? localStyles.riskMediumText : localStyles.riskLowText]}>Fall: {carePlan.risk_profile.fall_risk}</Text>
-                </View>
-              )}
-              {carePlan.risk_profile?.wandering_risk && (
-                <View style={[localStyles.riskBadge, carePlan.risk_profile.wandering_risk === 'High' ? localStyles.riskHigh : carePlan.risk_profile.wandering_risk === 'Medium' ? localStyles.riskMedium : localStyles.riskLow]}>
-                  <Text style={[localStyles.riskBadgeText, carePlan.risk_profile.wandering_risk === 'High' ? localStyles.riskHighText : carePlan.risk_profile.wandering_risk === 'Medium' ? localStyles.riskMediumText : localStyles.riskLowText]}>Wandering: {carePlan.risk_profile.wandering_risk}</Text>
-                </View>
-              )}
-              {carePlan.risk_profile?.medication_adherence_risk && (
-                <View style={[localStyles.riskBadge, carePlan.risk_profile.medication_adherence_risk === 'High' ? localStyles.riskHigh : carePlan.risk_profile.medication_adherence_risk === 'Medium' ? localStyles.riskMedium : localStyles.riskLow]}>
-                  <Text style={[localStyles.riskBadgeText, carePlan.risk_profile.medication_adherence_risk === 'High' ? localStyles.riskHighText : carePlan.risk_profile.medication_adherence_risk === 'Medium' ? localStyles.riskMediumText : localStyles.riskLowText]}>Med: {carePlan.risk_profile.medication_adherence_risk}</Text>
-                </View>
-              )}
-            </View>
-
-            <Pressable
-              style={({ pressed }) => [localStyles.primaryBtn, pressed && { opacity: 0.85 }, { marginTop: 4 }]}
-              onPress={onNavigateAssessmentView}
-            >
-              <Text style={localStyles.primaryBtnText}>View Detailed Care Plan</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
-
       {/* ── Daily Routine ─────────────────────────────────────────── */}
       {routineItems.length > 0 && (
         <>
@@ -406,8 +362,8 @@ export const DashboardHomeTab: React.FC<Props> = ({
         <View style={styles.routineOuterContainer}>
           <Pressable style={{ alignItems: "center", paddingVertical: 28 }} onPress={onNavigateManage}>
             <Feather name="clipboard" size={36} color="#9CA3AF" style={{ marginBottom: 10 }} />
-            <Text style={{ fontSize: 16, fontWeight: "700", color: "#111827", textAlign: "center" }}>No routines yet</Text>
-            <Text style={{ fontSize: 13, color: "#6B7280", marginTop: 4, textAlign: "center" }}>Tap here to add routines for {patientName}.</Text>
+            <Text style={{ fontSize: 16, fontWeight: "700", color: C.textPrimary, textAlign: "center" }}>No routines yet</Text>
+            <Text style={{ fontSize: 13, color: C.textSecondary, marginTop: 4, textAlign: "center" }}>Tap here to add routines for {patientName}.</Text>
           </Pressable>
         </View>
       ) : (
@@ -460,7 +416,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
               {filteredRoutineItems.length === 0 ? (
                 <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 40 }}>
                   <Feather name="info" size={24} color="#9CA3AF" style={{ marginBottom: 8 }} />
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: "#6B7280" }}>No matching routines today.</Text>
+                  <Text style={{ fontSize: 14, fontWeight: "600", color: C.textSecondary }}>No matching routines today.</Text>
                 </View>
               ) : (
                 filteredRoutineItems.map((item, idx) => {
@@ -547,16 +503,16 @@ export const DashboardHomeTab: React.FC<Props> = ({
   );
 };
 
-const localStyles = StyleSheet.create({
+const makeLocalStyles = (C:ScreenColors) => StyleSheet.create({
   carePlanCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 20,
     marginHorizontal: 16,
     marginTop: 8,
     marginBottom: 16,
     padding: 16,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     shadowColor: '#000',
     shadowOpacity: 0.04,
     shadowOffset: { width: 0, height: 4 },
@@ -610,9 +566,9 @@ const localStyles = StyleSheet.create({
     color: C.primaryText,
   },
   secondaryBtn: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     paddingVertical: 10,
     borderRadius: 12,
     alignItems: 'center',
@@ -629,7 +585,7 @@ const localStyles = StyleSheet.create({
     fontSize: 14,
     color: C.textPrimary,
     lineHeight: 20,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: C.surfaceAlt,
     padding: 10,
     borderRadius: 10,
   },
@@ -669,26 +625,26 @@ const localStyles = StyleSheet.create({
     backgroundColor: '#FFF7ED',
   },
   riskHigh: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: C.dangerBg,
   },
   riskLowText: {
-    color: '#065F46',
+    color: C.safeText,
   },
   riskMediumText: {
     color: '#C2410C',
   },
   riskHighText: {
-    color: '#991B1B',
+    color: C.error,
   },
   careArrangementCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: C.surface,
     borderRadius: 20,
     marginHorizontal: 16,
     marginTop: 10,
     marginBottom: 8,
     padding: 16,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
     shadowColor: '#000',
     shadowOpacity: 0.03,
     shadowOffset: { width: 0, height: 2 },
@@ -734,7 +690,7 @@ const localStyles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
+    borderTopColor: C.surfaceAlt,
   },
   requestEndCareBtn: {
     flexDirection: 'row',
@@ -753,13 +709,13 @@ const localStyles = StyleSheet.create({
     color: '#B45309',
   },
   btnSecondary: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: C.surfaceAlt,
     paddingVertical: 10,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: C.border,
   },
   btnSecondaryText: {
     fontFamily: F.semiBold,
@@ -767,7 +723,7 @@ const localStyles = StyleSheet.create({
     color: C.textPrimary,
   },
   btnDangerOutline: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: C.dangerBg,
     paddingVertical: 10,
     borderRadius: 10,
     alignItems: 'center',
@@ -778,7 +734,7 @@ const localStyles = StyleSheet.create({
   btnDangerOutlineText: {
     fontFamily: F.semiBold,
     fontSize: 13,
-    color: '#DC2626',
+    color: C.error,
   },
 });
 
