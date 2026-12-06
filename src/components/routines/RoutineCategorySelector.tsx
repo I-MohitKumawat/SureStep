@@ -23,6 +23,7 @@ import {
   tryNormalizeRoutineCategory,
   type RoutineCategory,
 } from '../../services/routineService';
+import { ACTIVITY_TYPE_MAP } from '../../services/activityService';
 
 import { useTheme } from '../../theme/ThemeContext';
 
@@ -32,10 +33,16 @@ import type {
 
 export interface RoutineCategorySelectorProps {
   selectedLabel: string;
+  customCategoryLabel?: string;
+  linkedActivityId?: string | null;
+  isOptional?: boolean;
   legacyCategory?: string | null;
   role: RoutineEditorRole;
   showCategoryInput?: boolean;
   onSelectCategory: (label: string) => void;
+  onChangeCustomCategoryLabel?: (value: string) => void;
+  onSelectLinkedActivity?: (activityId: string) => void;
+  onToggleOptional?: (next: boolean) => void;
 }
 
 /* Category icons — presentation only */
@@ -49,16 +56,24 @@ const CATEGORY_ICONS: Record<
   EXERCISE: 'walk-outline',
   HYGIENE: 'water-outline',
   APPOINTMENT: 'calendar-outline',
+  ACTIVITY: 'game-controller-outline',
+  CUSTOM: 'pricetag-outline',
 };
 
 export const RoutineCategorySelector: React.FC<
   RoutineCategorySelectorProps
 > = ({
   selectedLabel,
+  customCategoryLabel = '',
+  linkedActivityId = null,
+  isOptional = false,
   legacyCategory,
   role,
-  showCategoryInput = false,
+  showCategoryInput: _showCategoryInput = true,
   onSelectCategory,
+  onChangeCustomCategoryLabel,
+  onSelectLinkedActivity,
+  onToggleOptional,
 }) => {
 
   const theme = useTheme();
@@ -162,7 +177,7 @@ export const RoutineCategorySelector: React.FC<
                   checked: active,
                   selected: active,
                 }}
-                className="min-h-[62px] flex-row items-center gap-[8px] rounded-[12px] border px-[10px] py-[10px] active:opacity-75"
+                className="min-h-[62px] flex-row items-center gap-[8px] rounded-[12px] border px-[10px] py-[10px]"
                 style={{
                   width: fullWidth
                     ? '100%'
@@ -244,9 +259,9 @@ export const RoutineCategorySelector: React.FC<
 
       </View>
 
-      {/* Existing custom category option */}
+      {/* Custom category label input when CUSTOM selected */}
 
-      {showCategoryInput && (
+      {onChangeCustomCategoryLabel && normalizedSelected === 'CUSTOM' && (
 
         <View className="mt-[14px]">
 
@@ -256,7 +271,7 @@ export const RoutineCategorySelector: React.FC<
               color: theme.colors.textSecondary,
             }}
           >
-            Custom category
+            Custom category label
           </Text>
 
           <View
@@ -281,8 +296,8 @@ export const RoutineCategorySelector: React.FC<
             />
 
             <TextInput
-              value={selectedLabel}
-              onChangeText={onSelectCategory}
+              value={customCategoryLabel}
+              onChangeText={(text) => onChangeCustomCategoryLabel?.(text)}
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
               placeholder="e.g. Hydration, Reading"
@@ -291,6 +306,7 @@ export const RoutineCategorySelector: React.FC<
               }
               accessibilityLabel="Custom category"
               autoCapitalize="sentences"
+              maxLength={60}
               returnKeyType="done"
               className="min-h-[48px] flex-1 font-inter-regular text-[14px] leading-[20px]"
               style={{
@@ -302,6 +318,83 @@ export const RoutineCategorySelector: React.FC<
 
         </View>
 
+      )}
+
+      {/* Existing activity identifier selector when ACTIVITY selected */}
+
+      {normalizedSelected === 'ACTIVITY' && onSelectLinkedActivity && (
+        <View className="mt-[14px]">
+          <Text
+            className="mb-[8px] font-inter-medium text-[13px] leading-[19px]"
+            style={{ color: theme.colors.textSecondary }}
+          >
+            Linked activity
+          </Text>
+          <View className="flex-row flex-wrap gap-[8px]">
+            {Object.entries(ACTIVITY_TYPE_MAP).map(([actId, meta]) => {
+              const chosen = linkedActivityId === actId;
+              return (
+                <Pressable
+                  key={actId}
+                  onPress={() => onSelectLinkedActivity(actId)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: chosen, selected: chosen }}
+                  className="min-h-[40px] flex-row items-center gap-[6px] rounded-[10px] border px-[10px] py-[6px]"
+                  style={{
+                    backgroundColor: chosen ? selectedBackground : softBackground,
+                    borderColor: chosen ? accent : theme.colors.borderSubtle,
+                  }}
+                >
+                  <Text
+                    className="font-inter-medium text-[12px]"
+                    style={{
+                      color: chosen
+                        ? isDark ? '#A7F3D0' : '#0E6650'
+                        : theme.colors.textPrimary,
+                    }}
+                  >
+                    {meta.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {/* Optional vs Required toggle (never available for MEDICATION) */}
+
+      {normalizedSelected && normalizedSelected !== 'MEDICATION' && onToggleOptional && (
+        <Pressable
+          onPress={() => onToggleOptional(!isOptional)}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: isOptional }}
+          className="mt-[14px] min-h-[46px] flex-row items-center gap-[10px] rounded-[12px] border px-[12px] py-[8px]"
+          style={{
+            backgroundColor: isOptional ? selectedBackground : softBackground,
+            borderColor: isOptional ? accent : theme.colors.borderSubtle,
+          }}
+        >
+          <Ionicons
+            name={isOptional ? 'checkbox' : 'square-outline'}
+            size={20}
+            color={isOptional ? accent : theme.colors.textSecondary}
+          />
+          <View className="flex-1">
+            <Text
+              className="font-inter-medium text-[13px]"
+              style={{ color: theme.colors.textPrimary }}
+            >
+              Optional routine
+            </Text>
+            <Text
+              className="font-inter-regular text-[12px]"
+              style={{ color: theme.colors.textSecondary }}
+            >
+              Can be skipped without affecting daily progress.
+            </Text>
+          </View>
+        </Pressable>
       )}
 
     </View>

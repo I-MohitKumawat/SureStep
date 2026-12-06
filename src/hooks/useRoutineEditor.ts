@@ -118,7 +118,38 @@ export function useRoutineEditor({
     setForm((prev) => ({
       ...prev,
       category: resolved,
+      categoryLabel: resolved === 'CUSTOM' ? prev.categoryLabel : '',
+      linkedActivityId: resolved === 'ACTIVITY' ? prev.linkedActivityId : null,
+      isOptional: resolved === 'MEDICATION' ? false : prev.isOptional,
       legacyCategory: null,
+    }));
+    setErrorMessage(null);
+  }, []);
+
+  const setCustomCategoryLabel = useCallback((categoryLabel: string) => {
+    setForm((prev) => ({
+      ...prev,
+      category: 'CUSTOM',
+      categoryLabel,
+      legacyCategory: null,
+    }));
+    setErrorMessage(null);
+  }, []);
+
+  const setLinkedActivityId = useCallback((linkedActivityId: string) => {
+    setForm((prev) => ({
+      ...prev,
+      category: 'ACTIVITY',
+      linkedActivityId,
+      legacyCategory: null,
+    }));
+    setErrorMessage(null);
+  }, []);
+
+  const setIsOptional = useCallback((nextOptional: boolean) => {
+    setForm((prev) => ({
+      ...prev,
+      isOptional: prev.category === 'MEDICATION' ? false : Boolean(nextOptional),
     }));
     setErrorMessage(null);
   }, []);
@@ -469,6 +500,10 @@ export function useRoutineEditor({
         await updateRoutineDefinition(patientId, routine.id, {
           title: payload.title,
           ...(payload.category ? { category: payload.category } : {}),
+          categoryLabel: payload.categoryLabel,
+          linkedActivityId: payload.linkedActivityId,
+          isOptional: payload.isOptional,
+          scheduleTimezone: payload.scheduleTimezone,
           description: payload.description,
           instructions: payload.instructions,
           notes: payload.notes,
@@ -483,6 +518,10 @@ export function useRoutineEditor({
         await createRoutineDefinition(patientId, {
           title: payload.title,
           category: payload.category,
+          categoryLabel: payload.categoryLabel,
+          linkedActivityId: payload.linkedActivityId,
+          isOptional: payload.isOptional,
+          scheduleTimezone: payload.scheduleTimezone,
           description: payload.description,
           instructions: payload.instructions,
           notes: payload.notes,
@@ -553,6 +592,9 @@ export function useRoutineEditor({
     setWebTimeDraft,
     setTitle,
     setCategoryLabel: setCategory,
+    setCustomCategoryLabel,
+    setLinkedActivityId,
+    setIsOptional,
     setFrequency,
     setRecurrencePreset,
     toggleDayOfWeek,

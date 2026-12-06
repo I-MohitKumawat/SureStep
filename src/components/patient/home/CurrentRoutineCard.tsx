@@ -15,6 +15,10 @@ export interface RoutineOccurrence {
   status: 'SCHEDULED' | 'ONGOING' | 'COMPLETED' | 'OVERDUE' | 'CANCELLED';
   title: string;
   category: string;
+  category_label?: string | null;
+  linked_activity_id?: string | null;
+  is_optional?: boolean;
+  schedule_timezone?: string;
   description?: string | null;
   instructions?: RoutineInstruction[] | null;
   notes?: string | null;
@@ -27,6 +31,7 @@ export interface RoutineOccurrence {
 interface CurrentRoutineCardProps {
   occurrence: RoutineOccurrence | null;
   onComplete: (occurrenceId: string) => Promise<void>;
+  onUndo?: (occurrenceId: string) => Promise<void>;
   onViewInstructions: (occurrence: RoutineOccurrence) => void;
   isSubmitting?: boolean;
   loading?: boolean;
@@ -38,13 +43,15 @@ type IconName = React.ComponentProps<typeof Ionicons>['name'];
 const categories: Record<string, { label: string; icon: IconName }> = {
   MEDICATION: { label: 'Medication', icon: 'medkit-outline' },
   MEAL: { label: 'Meals', icon: 'restaurant-outline' },
-  EXERCISE: { label: 'Activity', icon: 'walk-outline' },
+  EXERCISE: { label: 'Exercise', icon: 'walk-outline' },
   HYGIENE: { label: 'Personal care', icon: 'water-outline' },
   APPOINTMENT: { label: 'Appointment', icon: 'calendar-outline' },
+  ACTIVITY: { label: 'Activity', icon: 'game-controller-outline' },
+  CUSTOM: { label: 'Custom', icon: 'pricetag-outline' },
 };
 
 export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
-  occurrence, onComplete, onViewInstructions, isSubmitting = false,
+  occurrence, onComplete, onUndo, onViewInstructions, isSubmitting = false,
   loading = false, error, onRetry,
 }) => {
   const { mode, colors } = useTheme();
@@ -56,7 +63,11 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
   const steps = parsed?.steps ?? [];
   const photo = occurrence?.photo_url || steps.find(s => s.photoUri)?.photoUri;
   const hasInstructions = steps.length > 0 || !!parsed?.notes || !!photo;
-  const visual = categories[occurrence?.category ?? ''] ?? { label: 'Routine', icon: 'calendar-outline' as IconName };
+  const baseVisual = categories[occurrence?.category ?? ''] ?? { label: 'Routine', icon: 'calendar-outline' as IconName };
+  const visual =
+    occurrence?.category === 'CUSTOM' && occurrence?.category_label?.trim()
+      ? { ...baseVisual, label: occurrence.category_label.trim() }
+      : baseVisual;
   const eligible = occurrence?.status === 'SCHEDULED' || occurrence?.status === 'ONGOING';
   const completed = occurrence?.status === 'COMPLETED';
   const statusLabel = occurrence?.status === 'OVERDUE' ? 'Overdue' : occurrence?.status === 'CANCELLED' ? 'Cancelled' : completed ? 'Completed' : occurrence?.status === 'ONGOING' ? 'In progress' : 'Scheduled';
@@ -74,7 +85,7 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
           {!loading && <Text className="font-inter-regular text-sm text-center" style={{ color: colors.textSecondary }}>
             {error ? 'Check your connection and try again.' : 'Your scheduled routines will appear here.'}
           </Text>}
-          {!loading && error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} className="min-h-[48px] rounded-xl px-6 justify-center" style={({pressed}) => ({backgroundColor: mint, opacity: pressed ? 0.75 : 1})}>
+          {!loading && error && onRetry && <Pressable accessibilityRole="button" onPress={onRetry} className="min-h-[48px] rounded-xl px-6 justify-center" style={{backgroundColor: mint, opacity: 1}}>
             <Text className="font-inter-semibold text-base" style={{color: accent}}>Try again</Text>
           </Pressable>}
         </View>
@@ -85,7 +96,9 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
               <Ionicons name={visual.icon} size={29} color={accent} />
             </View>
             <View className="flex-1">
-              <Text className="font-inter-medium text-[13px]" style={{ color: accent }}>{visual.label}</Text>
+              <Text className="font-inter-medium text-[13px]" style={{ color: accent }}>
+                {visual.label}{occurrence.is_optional ? ' · Optional' : ''}
+              </Text>
               <Text className="font-inter-semibold text-[22px] leading-[29px] mt-1" style={{ color: colors.textPrimary }}>{occurrence.title}</Text>
               <View className="flex-row flex-wrap items-center gap-2 mt-2">
                 <Feather name="clock" size={15} color={colors.textSecondary} />
@@ -97,7 +110,7 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
           {!!photo && <View className="mt-4 rounded-xl overflow-hidden" style={{ backgroundColor: soft }}>
             <AuthorizedRoutineImage uri={photo} className="w-full" style={{ aspectRatio: 2 }} resizeMode="contain" accessibilityLabel={`Reference photo for ${occurrence.title}`} />
           </View>}
-          {hasInstructions && <Pressable onPress={() => onViewInstructions(occurrence)} accessibilityRole="button" accessibilityLabel={`View instructions for ${occurrence.title}`} className="mt-4 min-h-[56px] rounded-xl flex-row items-center gap-3 p-3" style={({pressed}) => ({ backgroundColor: soft, opacity: pressed ? 0.75 : 1 })}>
+          {hasInstructions && <Pressable onPress={() => onViewInstructions(occurrence)} accessibilityRole="button" accessibilityLabel={`View instructions for ${occurrence.title}`} className="mt-4 min-h-[56px] rounded-xl flex-row items-center gap-3 p-3" style={{ backgroundColor: soft, opacity: 1 }}>
             <Feather name="book-open" size={23} color={accent} />
             <View className="flex-1">
               <Text className="font-inter-medium text-base" style={{ color: colors.textPrimary }}>View instructions</Text>
@@ -105,12 +118,20 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
             </View>
             <Feather name="chevron-right" size={20} color={colors.textSecondary} />
           </Pressable>}
-          {eligible && <Pressable onPress={() => { if (!isSubmitting) void onComplete(occurrence.id); }} disabled={isSubmitting} accessibilityRole="button" accessibilityLabel={`Mark ${occurrence.title} as done`} accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }} className="mt-4 rounded-full flex-row items-center justify-center gap-3 px-4 py-4" style={({pressed}) => ({ minHeight: 58, width: '100%', backgroundColor: '#0E7A67', opacity: isSubmitting ? 0.65 : pressed ? 0.8 : 1 })}>
+          {eligible && <Pressable onPress={() => { if (!isSubmitting) void onComplete(occurrence.id); }} disabled={isSubmitting} accessibilityRole="button" accessibilityLabel={`Mark ${occurrence.title} as done`} accessibilityState={{ disabled: isSubmitting, busy: isSubmitting }} className="mt-4 rounded-full flex-row items-center justify-center gap-3 px-4 py-4" style={{ minHeight: 58, width: '100%', backgroundColor: '#0E7A67', opacity: isSubmitting ? 0.65 : 1 }}>
             {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Feather name="check-circle" size={23} color="#FFFFFF" />}
             <Text className="font-inter-semibold text-[18px] text-white text-center shrink">{isSubmitting ? 'Saving…' : "I've done this"}</Text>
           </Pressable>}
-          {completed && <View className="mt-4 rounded-xl min-h-[52px] flex-row items-center justify-center gap-2 p-3" style={{backgroundColor: mint}}>
-            <Feather name="check-circle" size={22} color={accent}/><Text className="font-inter-semibold text-base" style={{color:accent}}>Routine completed</Text>
+          {completed && <View className="mt-4 gap-2">
+            <View className="rounded-xl min-h-[52px] flex-row items-center justify-center gap-2 p-3" style={{backgroundColor: mint}}>
+              <Feather name="check-circle" size={22} color={accent}/><Text className="font-inter-semibold text-base" style={{color:accent}}>Routine completed</Text>
+            </View>
+            {onUndo && <Pressable onPress={() => { if (!isSubmitting) void onUndo(occurrence.id); }} disabled={isSubmitting} accessibilityRole="button" accessibilityLabel={`Undo completion for ${occurrence.title}`} className="min-h-[44px] rounded-xl border flex-row items-center justify-center gap-2 px-3" style={{ borderColor: colors.borderSubtle, backgroundColor: soft, opacity: isSubmitting ? 0.65 : 1 }}>
+              <Feather name="rotate-ccw" size={16} color={colors.textSecondary} />
+              <Text className="font-inter-medium text-sm" style={{ color: colors.textSecondary }}>
+                {isSubmitting ? 'Undoing…' : 'Undo completion'}
+              </Text>
+            </Pressable>}
           </View>}
         </>
       )}

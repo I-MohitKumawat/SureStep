@@ -34,6 +34,7 @@ export interface ApiPatientState {
 export const fetchPatientState = async (patientId: string): Promise<ApiPatientState | null> => {
   try {
     const res = await apiClient.get(`/awareness/patient/${patientId}/state`, {
+      timeout: 10_000,
       headers: {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Pragma': 'no-cache',
@@ -47,7 +48,7 @@ export const fetchPatientState = async (patientId: string): Promise<ApiPatientSt
 };
 
 export const requestLocationRefresh = async (patientId: string): Promise<void> => {
-  await apiClient.post(`/location/patient/${patientId}/refresh-request`);
+  await apiClient.post(`/location/patient/${patientId}/refresh-request`, undefined, { timeout: 8_000 });
 };
 
 // ─── FCM Device Token Registration ───────────────────────────────────────────
@@ -58,12 +59,16 @@ export const registerDeviceToken = async (
   deviceName?: string,
   appVersion?: string,
 ): Promise<void> => {
-  await apiClient.post('/alerts/devices/register', {
-    device_token: deviceToken,
-    device_type: deviceType,
-    device_name: deviceName,
-    app_version: appVersion,
-  });
+  await apiClient.post(
+    '/alerts/devices/register',
+    {
+      device_token: deviceToken,
+      device_type: deviceType,
+      device_name: deviceName,
+      app_version: appVersion,
+    },
+    { timeout: 10_000 },
+  );
 };
 
 // ─── SOS Trigger ─────────────────────────────────────────────────────────────
@@ -80,6 +85,6 @@ export interface TriggerSosResult {
 }
 
 export const triggerSOS = async (patientId: string): Promise<TriggerSosResult | null> => {
-  const res = await apiClient.post(`/alerts/sos/patient/${patientId}`);
+  const res = await apiClient.post(`/alerts/sos/patient/${patientId}`, undefined, { timeout: 8_000 });
   return (res.data?.data ?? res.data ?? null) as TriggerSosResult | null;
 };

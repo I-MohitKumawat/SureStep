@@ -45,6 +45,10 @@ export interface RoutineOccurrence {
 
   title: string;
   category: string;
+  category_label?: string | null;
+  linked_activity_id?: string | null;
+  is_optional?: boolean;
+  schedule_timezone?: string;
 
   description?: string | null;
   instructions?: RoutineInstruction[] | null;
@@ -62,6 +66,7 @@ export interface RoutineOccurrenceCardProps {
   canSignOff?: boolean;
   signingOff?: boolean;
   onSignOff?: () => void;
+  onUndo?: () => void;
 
   onComplete?: (
     occurrenceId: string,
@@ -107,7 +112,7 @@ const CATEGORY_VISUALS: Record<
   },
 
   EXERCISE: {
-    label: 'Activity',
+    label: 'Exercise',
     icon: 'walk-outline',
     color: '#15803D',
     background: '#DCFCE7',
@@ -132,6 +137,24 @@ const CATEGORY_VISUALS: Record<
     darkColor: '#C4B5FD',
     darkBackground: '#302942',
   },
+
+  ACTIVITY: {
+    label: 'Activity',
+    icon: 'game-controller-outline',
+    color: '#0E7A67',
+    background: '#E6F5F1',
+    darkColor: '#6EE7B7',
+    darkBackground: '#203E32',
+  },
+
+  CUSTOM: {
+    label: 'Custom',
+    icon: 'pricetag-outline',
+    color: '#475569',
+    background: '#F1F5F9',
+    darkColor: '#CBD5E1',
+    darkBackground: '#27303F',
+  },
 };
 
 const DEFAULT_VISUAL = {
@@ -150,6 +173,7 @@ export const RoutineOccurrenceCard: React.FC<
   canSignOff = true,
   signingOff = false,
   onSignOff,
+  onUndo,
   onComplete,
   onViewInstructions,
   isSubmitting = false,
@@ -198,10 +222,15 @@ export const RoutineOccurrenceCard: React.FC<
       null
     : null;
 
-  const visual =
+  const baseVisual =
     CATEGORY_VISUALS[
       occurrence?.category ?? ''
     ] ?? DEFAULT_VISUAL;
+
+  const visual =
+    occurrence?.category === 'CUSTOM' && occurrence?.category_label?.trim()
+      ? { ...baseVisual, label: occurrence.category_label.trim() }
+      : baseVisual;
 
   const categoryColor = isDark
     ? visual.darkColor
@@ -410,13 +439,13 @@ export const RoutineOccurrenceCard: React.FC<
                 `View instructions for ${occurrence.title}`
               }
               className="mt-[16px] min-h-[58px] flex-row items-center gap-[12px] rounded-[14px] px-[12px] py-[12px]"
-              style={({ pressed }) => ({
+              style={{
                 backgroundColor:
                   softBackground,
 
                 opacity:
-                  pressed ? 0.75 : 1,
-              })}
+                  1,
+              }}
             >
 
               <View
@@ -497,15 +526,13 @@ export const RoutineOccurrenceCard: React.FC<
                 busy: effectiveSubmitting,
               }}
               className="mt-[18px] min-h-[58px] flex-row items-center justify-center gap-[10px] rounded-full px-[16px] py-[14px]"
-              style={({ pressed }) => ({
+              style={{
                 backgroundColor: '#0E7A67',
 
                 opacity: effectiveSubmitting
                   ? 0.65
-                  : pressed
-                    ? 0.8
-                    : 1,
-              })}
+                  : 1,
+              }}
             >
 
               {effectiveSubmitting ? (
@@ -541,28 +568,61 @@ export const RoutineOccurrenceCard: React.FC<
 
           {isCompleted && (
 
-            <View
-              className="mt-[18px] min-h-[54px] flex-row items-center justify-center gap-[10px] rounded-[14px] px-[12px] py-[12px]"
-              style={{
-                backgroundColor:
-                  accentBackground,
-              }}
-            >
+            <View className="mt-[18px] gap-[8px]">
 
-              <Feather
-                name="check-circle"
-                size={23}
-                color={accent}
-              />
-
-              <Text
-                className="font-inter-semibold text-[16px] leading-[23px]"
+              <View
+                className="min-h-[54px] flex-row items-center justify-center gap-[10px] rounded-[14px] px-[12px] py-[12px]"
                 style={{
-                  color: accent,
+                  backgroundColor:
+                    accentBackground,
                 }}
               >
-                Routine completed
-              </Text>
+
+                <Feather
+                  name="check-circle"
+                  size={23}
+                  color={accent}
+                />
+
+                <Text
+                  className="font-inter-semibold text-[16px] leading-[23px]"
+                  style={{
+                    color: accent,
+                  }}
+                >
+                  Routine completed
+                </Text>
+
+              </View>
+
+              {canSignOff && onUndo && (
+                <Pressable
+                  onPress={() => {
+                    if (!effectiveSubmitting) onUndo();
+                  }}
+                  disabled={effectiveSubmitting}
+                  accessibilityRole="button"
+                  accessibilityLabel="Undo completion"
+                  className="min-h-[42px] flex-row items-center justify-center gap-[8px] rounded-[12px] border px-[12px]"
+                  style={{
+                    backgroundColor: softBackground,
+                    borderColor: theme.colors.borderSubtle,
+                    opacity: effectiveSubmitting ? 0.6 : 1,
+                  }}
+                >
+                  <Feather
+                    name="rotate-ccw"
+                    size={16}
+                    color={theme.colors.textSecondary}
+                  />
+                  <Text
+                    className="font-inter-medium text-[13px]"
+                    style={{ color: theme.colors.textSecondary }}
+                  >
+                    {effectiveSubmitting ? 'Undoing…' : 'Undo completion'}
+                  </Text>
+                </Pressable>
+              )}
 
             </View>
 

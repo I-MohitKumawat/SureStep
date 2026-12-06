@@ -50,6 +50,10 @@ export interface RoutineStepDraft {
 export interface RoutineFormState {
   title: string;
   category: RoutineCategory | null;
+  categoryLabel: string;
+  linkedActivityId: string | null;
+  isOptional: boolean;
+  scheduleTimezone: string;
   legacyCategory: string | null;
   frequency: 'DAILY' | 'WEEKLY';
   recurrencePreset: RoutineRecurrencePreset;
@@ -79,6 +83,10 @@ export interface RoutineEditorValidationResult {
 export interface SerializedRoutinePayload {
   title: string;
   category?: RoutineCategory;
+  categoryLabel?: string | null;
+  linkedActivityId?: string | null;
+  isOptional?: boolean;
+  scheduleTimezone?: string;
   description: string | null;
   instructions: RoutineInstruction[];
   notes: string | null;

@@ -25,6 +25,7 @@ import React, {
 import {
   fetchOccurrences,
   signOffOccurrence,
+  undoOccurrenceCompletion,
   type RoutineCategory,
   type RoutineInstruction,
   type RoutineOccurrence,
@@ -32,7 +33,22 @@ import {
 import type { TaskCategory, TaskPriority } from '../types/enums';
 import { useAuth } from './AuthContext';
 import { getSocket } from '../services/socketClient';
-import { formatLocalYYYYMMDD } from '../utils/dateUtils';
+import { formatLocalHHMM, formatLocalYYYYMMDD } from '../utils/dateUtils';
+import { parseStrictHHMM } from '../utils/routineUtils';
+import {
+  getOfflineCacheSessionState,
+  OFFLINE_CACHE_TTLS,
+  purgeOfflineCacheForUser,
+  readEncryptedUserCache,
+  writeEncryptedUserCache,
+} from '../utils/offlineCache';
+import {
+  enqueueOfflineRoutineOperation,
+  generateClientOpId,
+  readOfflineRoutineQueue,
+  reconcileOfflineRoutineQueue,
+  type RejectedOfflineRoutineOp,
+} from '../utils/offlineRoutineQueue';
 
 export type TaskStatus = 'pending' | 'done' | 'overdue' | 'cancelled';
 export type { TaskCategory, TaskPriority };
@@ -48,6 +64,10 @@ export type Task = {
   photo_url?: string | null;
   description?: string;
   category: TaskCategory;
+  categoryLabel?: string | null;
+  linkedActivityId?: string | null;
+  isOptional?: boolean;
+  scheduleTimezone?: string;
   /** Display-only default: canonical routine definitions have no priority. */
   priority: TaskPriority;
   iconName?: string;
@@ -62,6 +82,7 @@ export type Task = {
   completedBy?: string;
   completionSource?: RoutineOccurrence['completion_source'];
   signedOffAt?: string;
+  pendingOfflineSync?: boolean;
   createdAt: string;
   updatedAt: string;
 };
@@ -71,15 +92,23 @@ type TaskContextValue = {
   loading: boolean;
   errorByScope: Record<string, string | null>;
   loadedScopes: Record<string, boolean>;
+  staleAtByScope: Record<string, number | null>;
+  pendingSyncCount: number;
+  syncConflicts: RejectedOfflineRoutineOp[];
+  dismissSyncConflicts: () => void;
   loadTasksForPatient: (
     patientId: string,
     forceRefresh?: boolean,
     date?: string,
   ) => Promise<void>;
-  /** Sign off an occurrence. Only 'done' is valid in V1. */
+  /** Sign off an occurrence. Supports offline queuing for authenticated patients. */
   updateTaskStatus: (taskId: string, status: TaskStatus, notes?: string) => Promise<void>;
+  /** Undo a completed occurrence transactionally and idempotently. */
+  undoTaskStatus: (taskId: string, reason?: string) => Promise<void>;
+  syncOfflineRoutineQueue: () => Promise<void>;
   getTasksForPatient: (patientId: string, date?: string) => Task[];
   getErrorForScope: (patientId: string, date?: string) => string | null;
+  getStaleTimestampForScope: (patientId: string, date?: string) => number | null;
   hasLoadedScope: (patientId: string, date?: string) => boolean;
 };
 
@@ -89,6 +118,8 @@ const CATEGORY_MAP: Record<RoutineCategory, TaskCategory> = {
   EXERCISE: 'exercise',
   HYGIENE: 'hygiene',
   APPOINTMENT: 'appointment',
+  ACTIVITY: 'activity',
+  CUSTOM: 'custom',
 };
 
 const CANONICAL_STATUS_MAP: Record<RoutineOccurrence['status'], TaskStatus> = {
@@ -130,6 +161,10 @@ export function mapOccurrenceToTask(row: RoutineOccurrence): Task {
     photo_url: row.photo_url ?? null,
     description: row.description ?? '',
     category,
+    categoryLabel: row.category_label ?? null,
+    linkedActivityId: row.linked_activity_id ?? null,
+    isOptional: Boolean(row.is_optional),
+    scheduleTimezone: row.schedule_timezone ?? undefined,
     priority: 'medium',
     iconName: category,
     icon: category,
@@ -155,6 +190,9 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(false);
   const [errorByScope, setErrorByScope] = useState<Record<string, string | null>>({});
   const [loadedScopes, setLoadedScopes] = useState<Record<string, boolean>>({});
+  const [staleAtByScope, setStaleAtByScope] = useState<Record<string, number | null>>({});
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [syncConflicts, setSyncConflicts] = useState<RejectedOfflineRoutineOp[]>([]);
 
   const tasksRef = useRef<Task[]>([]);
   const lastFetchedRef = useRef<Record<string, number>>({});
@@ -165,8 +203,9 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
   const signingOffIdsRef = useRef<Set<string>>(new Set());
   const sessionSeqRef = useRef(0);
 
-  const { firebaseUser, status, user } = useAuth();
+  const { firebaseUser, status, user, isOfflineMode, refreshUser } = useAuth();
   const authUserId = status === 'authenticated' ? user?.id : undefined;
+  const authUserRole = status === 'authenticated' ? user?.role : undefined;
 
   useEffect(() => {
     tasksRef.current = tasks;
@@ -186,8 +225,82 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
     setTasks([]);
     setErrorByScope({});
     setLoadedScopes({});
+    setStaleAtByScope({});
+    setPendingSyncCount(0);
+    setSyncConflicts([]);
     setLoading(false);
   }, [authUserId]);
+
+  const dismissSyncConflicts = useCallback(() => {
+    setSyncConflicts([]);
+  }, []);
+
+  const applyQueuedOpsToTasks = useCallback((rows: Task[], queuedOps: Awaited<ReturnType<typeof readOfflineRoutineQueue>>): Task[] => {
+    if (!queuedOps.length) return rows;
+    const opsByOcc = new Map<string, typeof queuedOps[number]>();
+    for (const op of queuedOps) {
+      opsByOcc.set(op.occurrenceId, op);
+    }
+    return rows.map((t) => {
+      const pendingOp = opsByOcc.get(t.id);
+      if (!pendingOp) return t;
+      if (pendingOp.opType === 'COMPLETE') {
+        return {
+          ...t,
+          status: 'done',
+          canonicalStatus: 'COMPLETED',
+          completedAt: pendingOp.queuedAt,
+          signedOffAt: pendingOp.queuedAt,
+          pendingOfflineSync: true,
+        };
+      }
+      const sched = parseStrictHHMM(t.scheduled_time) ?? t.scheduled_time;
+      const nowHHMM = formatLocalHHMM(new Date());
+      const todayStr = formatLocalYYYYMMDD(new Date());
+      const arrived = t.scheduledDate < todayStr || (t.scheduledDate === todayStr && sched <= nowHHMM);
+      return {
+        ...t,
+        status: 'pending',
+        canonicalStatus: arrived ? 'ONGOING' : 'SCHEDULED',
+        completedAt: undefined,
+        signedOffAt: undefined,
+        pendingOfflineSync: true,
+      };
+    });
+  }, []);
+
+  const syncOfflineRoutineQueue = useCallback(async () => {
+    if (!authUserId || authUserRole !== 'PATIENT' || isOfflineMode) return;
+    const expectedSession = sessionSeqRef.current;
+    const result = await reconcileOfflineRoutineQueue(authUserId, {
+      signOff: (occurrenceId, notes, clientOpId) => signOffOccurrence(occurrenceId, notes, clientOpId),
+      undo: (occurrenceId, reason, clientOpId) => undoOccurrenceCompletion(occurrenceId, reason, clientOpId),
+      shouldContinue: () => expectedSession === sessionSeqRef.current,
+    });
+    if (expectedSession !== sessionSeqRef.current) return;
+    setPendingSyncCount(result.remainingCount);
+    if (result.authRevoked) {
+      await purgeOfflineCacheForUser(authUserId);
+      if (expectedSession !== sessionSeqRef.current) return;
+      setTasks([]);
+      setLoadedScopes({});
+      void refreshUser();
+      return;
+    }
+    if (result.rejectedOperations.length > 0) {
+      setSyncConflicts((prev) => {
+        const byId = new Map(prev.map((item) => [item.clientOpId, item]));
+        for (const rej of result.rejectedOperations) {
+          byId.set(rej.clientOpId, rej);
+        }
+        return Array.from(byId.values());
+      });
+    }
+    if (result.syncedCount > 0 || result.droppedCount > 0) {
+      setTasks((prev) => prev.map((t) => ({ ...t, pendingOfflineSync: false })));
+      lastFetchedRef.current = {};
+    }
+  }, [authUserId, authUserRole, isOfflineMode, refreshUser]);
 
   const loadTasksForPatient = useCallback(
     async (patientId: string, forceRefresh = false, date?: string) => {
@@ -196,6 +309,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       const effectiveDate = date || formatLocalYYYYMMDD();
       const cacheKey = `${patientId}:${effectiveDate}`;
       const previousDate = lastDateByPatientRef.current[patientId];
+      const canUsePatientDiskCache = authUserRole === 'PATIENT' && authUserId === patientId;
 
       // Date rolled over or explicit day changed for this patient: discard stale-day tasks immediately
       if (previousDate && previousDate !== effectiveDate) {
@@ -204,13 +318,34 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       }
       lastDateByPatientRef.current[patientId] = effectiveDate;
 
-      const socket = getSocket();
-      if (socket) socket.emit('join:patient', patientId);
-
-      // Reuse existing in-flight request for the exact same patient+date scope
       if (inFlightRef.current[cacheKey] !== undefined) {
         return inFlightRef.current[cacheKey];
       }
+
+      // If offline mode is active, hydrate directly from encrypted account cache without hanging on network
+      if (isOfflineMode && canUsePatientDiskCache) {
+        const expectedOfflineSession = sessionSeqRef.current;
+        const cached = await readEncryptedUserCache<Task[]>(authUserId, `routines:${cacheKey}`);
+        const queuedOps = await readOfflineRoutineQueue(authUserId);
+        if (expectedOfflineSession !== sessionSeqRef.current) return;
+        setPendingSyncCount(queuedOps.length);
+        if (cached?.value) {
+          const merged = applyQueuedOpsToTasks(cached.value, queuedOps);
+          setTasks((prev) => [...prev.filter((t) => t.patientId !== patientId), ...merged]);
+          setLoadedScopes((prev) => ({ ...prev, [cacheKey]: true }));
+          setStaleAtByScope((prev) => ({ ...prev, [cacheKey]: cached.cachedAt }));
+          setErrorByScope((prev) => ({ ...prev, [cacheKey]: null }));
+        } else {
+          setErrorByScope((prev) => ({
+            ...prev,
+            [cacheKey]: 'No saved routines available offline for today.',
+          }));
+        }
+        return;
+      }
+
+      const socket = getSocket();
+      if (socket) socket.emit('join:patient', patientId);
 
       const now = Date.now();
       const lastFetched = lastFetchedRef.current[cacheKey] || 0;
@@ -222,12 +357,17 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       if (hasCachedForDate && !isStale && !forceRefresh) return;
 
       const expectedSession = sessionSeqRef.current;
+      const sessionEpoch = getOfflineCacheSessionState().epoch;
       const reqSeq = (requestSeqByScopeRef.current[cacheKey] || 0) + 1;
       requestSeqByScopeRef.current[cacheKey] = reqSeq;
 
       const promise = (async () => {
         setLoading(true);
         try {
+          if (canUsePatientDiskCache) {
+            await syncOfflineRoutineQueue();
+          }
+
           const rows = await fetchOccurrences(patientId, effectiveDate);
           if (
             expectedSession !== sessionSeqRef.current ||
@@ -237,12 +377,28 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
             return;
           }
 
-          const mapped = rows
+          let mapped = rows
             .filter((row) => {
               const rowDate = normalizeDateKey(row.scheduled_date);
               return !rowDate || rowDate === effectiveDate;
             })
             .map(mapOccurrenceToTask);
+
+          if (canUsePatientDiskCache) {
+            const queuedOps = await readOfflineRoutineQueue(authUserId);
+            if (expectedSession !== sessionSeqRef.current) return;
+            setPendingSyncCount(queuedOps.length);
+            mapped = applyQueuedOpsToTasks(mapped, queuedOps);
+            await writeEncryptedUserCache(
+              authUserId,
+              `routines:${cacheKey}`,
+              mapped,
+              OFFLINE_CACHE_TTLS.ROUTINES_MS,
+              Date.now(),
+              { sessionEpoch },
+            );
+            if (expectedSession !== sessionSeqRef.current) return;
+          }
 
           setTasks((prev) => [
             ...prev.filter((t) => t.patientId !== patientId),
@@ -250,6 +406,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
           ]);
           lastFetchedRef.current[cacheKey] = Date.now();
           setLoadedScopes((prev) => ({ ...prev, [cacheKey]: true }));
+          setStaleAtByScope((prev) => ({ ...prev, [cacheKey]: null }));
           setErrorByScope((prev) => ({ ...prev, [cacheKey]: null }));
         } catch (e: any) {
           if (
@@ -263,6 +420,20 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
             setTasks((prev) => prev.filter((t) => t.patientId !== patientId));
             delete lastFetchedRef.current[cacheKey];
             setLoadedScopes((prev) => ({ ...prev, [cacheKey]: false }));
+            setStaleAtByScope((prev) => ({ ...prev, [cacheKey]: null }));
+            if (canUsePatientDiskCache) {
+              void purgeOfflineCacheForUser(authUserId);
+            }
+          } else if (canUsePatientDiskCache && !tasksRef.current.some((t) => t.patientId === patientId && t.scheduledDate === effectiveDate)) {
+            const cached = await readEncryptedUserCache<Task[]>(authUserId, `routines:${cacheKey}`);
+            if (cached?.value) {
+              const queuedOps = await readOfflineRoutineQueue(authUserId);
+              setPendingSyncCount(queuedOps.length);
+              const merged = applyQueuedOpsToTasks(cached.value, queuedOps);
+              setTasks((prev) => [...prev.filter((t) => t.patientId !== patientId), ...merged]);
+              setLoadedScopes((prev) => ({ ...prev, [cacheKey]: true }));
+              setStaleAtByScope((prev) => ({ ...prev, [cacheKey]: cached.cachedAt }));
+            }
           }
           setErrorByScope((prev) => ({
             ...prev,
@@ -280,7 +451,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       inFlightRef.current[cacheKey] = promise;
       return promise;
     },
-    [authUserId],
+    [authUserId, authUserRole, isOfflineMode, applyQueuedOpsToTasks, syncOfflineRoutineQueue],
   );
 
   // Coalesced real-time updates & access-revocation clearing
@@ -354,9 +525,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
   const updateTaskStatus = useCallback(
     async (taskId: string, nextStatus: TaskStatus, notes?: string) => {
       if (nextStatus !== 'done') {
-        throw new Error(
-          'Routine occurrences only support sign-off. Missed, skipped, unsure, and undo states do not exist in V1.',
-        );
+        throw new Error('Use undoTaskStatus to revert a completed routine occurrence.');
       }
 
       if (signingOffIdsRef.current.has(taskId)) {
@@ -369,34 +538,226 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
 
       signingOffIdsRef.current.add(taskId);
       const expectedSession = sessionSeqRef.current;
+      const sessionEpoch = getOfflineCacheSessionState().epoch;
+      const clientOpId = generateClientOpId();
+      const canQueueOffline =
+        Boolean(authUserId) && authUserRole === 'PATIENT' && authUserId === target.patientId;
 
-      try {
-        await signOffOccurrence(taskId, notes);
+      const applyCompletedLocally = async (queued: boolean) => {
         if (expectedSession !== sessionSeqRef.current) return;
-
         const nowIso = new Date().toISOString();
-        setTasks((prev) =>
-          prev.map((t) =>
+        let updatedForPatient: Task[] = [];
+        setTasks((prev) => {
+          const next = prev.map((t) =>
             t.id === taskId
               ? {
                   ...t,
-                  status: 'done',
-                  canonicalStatus: 'COMPLETED',
+                  status: 'done' as const,
+                  canonicalStatus: 'COMPLETED' as const,
                   completedAt: nowIso,
                   signedOffAt: nowIso,
+                  pendingOfflineSync: queued,
                 }
               : t,
-          ),
-        );
+          );
+          updatedForPatient = next.filter(
+            (t) => t.patientId === target.patientId && t.scheduledDate === target.scheduledDate,
+          );
+          return next;
+        });
+        if (canUseQueueCache(canQueueOffline, target.scheduledDate) && authUserId) {
+          await writeEncryptedUserCache(
+            authUserId,
+            `routines:${target.patientId}:${target.scheduledDate || formatLocalYYYYMMDD()}`,
+            updatedForPatient,
+            OFFLINE_CACHE_TTLS.ROUTINES_MS,
+            Date.now(),
+            { sessionEpoch },
+          );
+        }
+      };
 
+      const canUseQueueCache = (ok: boolean, d: string) => Boolean(ok && d);
+      let attemptedOfflineEnqueue = false;
+
+      try {
+        if (isOfflineMode && canQueueOffline && authUserId) {
+          attemptedOfflineEnqueue = true;
+          const enqueueResult = await enqueueOfflineRoutineOperation({
+            clientOpId,
+            userId: authUserId,
+            patientId: target.patientId,
+            routineId: target.routineId,
+            occurrenceId: target.id,
+            title: target.title,
+            scheduledDate: target.scheduledDate || formatLocalYYYYMMDD(),
+            opType: 'COMPLETE',
+            notes,
+          });
+          if (!enqueueResult.ok) {
+            throw new Error(enqueueResult.message);
+          }
+          if (expectedSession !== sessionSeqRef.current) return;
+          setPendingSyncCount(enqueueResult.queueLength);
+          await applyCompletedLocally(true);
+          return;
+        }
+
+        await signOffOccurrence(taskId, notes, clientOpId);
+        if (expectedSession !== sessionSeqRef.current) return;
+
+        await applyCompletedLocally(false);
         const scopeDate = target.scheduledDate || formatLocalYYYYMMDD();
         lastFetchedRef.current[`${target.patientId}:${scopeDate}`] = 0;
         void loadTasksForPatient(target.patientId, true, scopeDate);
+      } catch (err: any) {
+        const httpStatus = err?.response?.status;
+        if (!attemptedOfflineEnqueue && !httpStatus && canQueueOffline && authUserId) {
+          const enqueueResult = await enqueueOfflineRoutineOperation({
+            clientOpId,
+            userId: authUserId,
+            patientId: target.patientId,
+            routineId: target.routineId,
+            occurrenceId: target.id,
+            title: target.title,
+            scheduledDate: target.scheduledDate || formatLocalYYYYMMDD(),
+            opType: 'COMPLETE',
+            notes,
+          });
+          if (expectedSession !== sessionSeqRef.current) return;
+          if (!enqueueResult.ok) {
+            throw new Error(enqueueResult.message);
+          }
+          setPendingSyncCount(enqueueResult.queueLength);
+          await applyCompletedLocally(true);
+          return;
+        }
+        throw err;
       } finally {
         signingOffIdsRef.current.delete(taskId);
       }
     },
-    [loadTasksForPatient],
+    [authUserId, authUserRole, isOfflineMode, loadTasksForPatient],
+  );
+
+  const undoTaskStatus = useCallback(
+    async (taskId: string, reason?: string) => {
+      if (signingOffIdsRef.current.has(taskId)) {
+        return;
+      }
+
+      const target = tasksRef.current.find((t) => t.id === taskId);
+      if (!target) throw new Error('Routine occurrence not found in the current agenda');
+      if (target.status !== 'done' && target.canonicalStatus !== 'COMPLETED') return;
+
+      signingOffIdsRef.current.add(taskId);
+      const expectedSession = sessionSeqRef.current;
+      const sessionEpoch = getOfflineCacheSessionState().epoch;
+      const clientOpId = generateClientOpId();
+      const canQueueOffline =
+        Boolean(authUserId) && authUserRole === 'PATIENT' && authUserId === target.patientId;
+
+      const applyUndoneLocally = async (queued: boolean, serverNextStatus?: RoutineOccurrence['status']) => {
+        if (expectedSession !== sessionSeqRef.current) return;
+        const sched = parseStrictHHMM(target.scheduled_time) ?? target.scheduled_time;
+        const nowHHMM = formatLocalHHMM(new Date());
+        const todayStr = formatLocalYYYYMMDD(new Date());
+        const arrived =
+          target.scheduledDate < todayStr ||
+          (target.scheduledDate === todayStr && sched <= nowHHMM);
+        const nextCanonical = serverNextStatus ?? (arrived ? 'ONGOING' : 'SCHEDULED');
+
+        let updatedForPatient: Task[] = [];
+        setTasks((prev) => {
+          const next = prev.map((t) =>
+            t.id === taskId
+              ? {
+                  ...t,
+                  status: 'pending' as const,
+                  canonicalStatus: nextCanonical,
+                  completedAt: undefined,
+                  signedOffAt: undefined,
+                  pendingOfflineSync: queued,
+                }
+              : t,
+          );
+          updatedForPatient = next.filter(
+            (t) => t.patientId === target.patientId && t.scheduledDate === target.scheduledDate,
+          );
+          return next;
+        });
+
+        if (canQueueOffline && authUserId) {
+          await writeEncryptedUserCache(
+            authUserId,
+            `routines:${target.patientId}:${target.scheduledDate || formatLocalYYYYMMDD()}`,
+            updatedForPatient,
+            OFFLINE_CACHE_TTLS.ROUTINES_MS,
+            Date.now(),
+            { sessionEpoch },
+          );
+        }
+      };
+
+      let attemptedOfflineEnqueue = false;
+      try {
+        if (isOfflineMode && canQueueOffline && authUserId) {
+          attemptedOfflineEnqueue = true;
+          const enqueueResult = await enqueueOfflineRoutineOperation({
+            clientOpId,
+            userId: authUserId,
+            patientId: target.patientId,
+            routineId: target.routineId,
+            occurrenceId: target.id,
+            title: target.title,
+            scheduledDate: target.scheduledDate || formatLocalYYYYMMDD(),
+            opType: 'UNDO',
+            reason,
+          });
+          if (!enqueueResult.ok) {
+            throw new Error(enqueueResult.message);
+          }
+          if (expectedSession !== sessionSeqRef.current) return;
+          setPendingSyncCount(enqueueResult.queueLength);
+          await applyUndoneLocally(true);
+          return;
+        }
+
+        const res = await undoOccurrenceCompletion(taskId, reason, clientOpId);
+        if (expectedSession !== sessionSeqRef.current) return;
+
+        await applyUndoneLocally(false, res?.occurrence?.status);
+        const scopeDate = target.scheduledDate || formatLocalYYYYMMDD();
+        lastFetchedRef.current[`${target.patientId}:${scopeDate}`] = 0;
+        void loadTasksForPatient(target.patientId, true, scopeDate);
+      } catch (err: any) {
+        const httpStatus = err?.response?.status;
+        if (!attemptedOfflineEnqueue && !httpStatus && canQueueOffline && authUserId) {
+          const enqueueResult = await enqueueOfflineRoutineOperation({
+            clientOpId,
+            userId: authUserId,
+            patientId: target.patientId,
+            routineId: target.routineId,
+            occurrenceId: target.id,
+            title: target.title,
+            scheduledDate: target.scheduledDate || formatLocalYYYYMMDD(),
+            opType: 'UNDO',
+            reason,
+          });
+          if (expectedSession !== sessionSeqRef.current) return;
+          if (!enqueueResult.ok) {
+            throw new Error(enqueueResult.message);
+          }
+          setPendingSyncCount(enqueueResult.queueLength);
+          await applyUndoneLocally(true);
+          return;
+        }
+        throw err;
+      } finally {
+        signingOffIdsRef.current.delete(taskId);
+      }
+    },
+    [authUserId, authUserRole, isOfflineMode, loadTasksForPatient],
   );
 
   const getTasksForPatient = useCallback(
@@ -418,6 +779,15 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
     [errorByScope],
   );
 
+  const getStaleTimestampForScope = useCallback(
+    (patientId: string, date?: string) => {
+      if (!patientId) return null;
+      const scopeKey = `${patientId}:${date || formatLocalYYYYMMDD()}`;
+      return staleAtByScope[scopeKey] ?? null;
+    },
+    [staleAtByScope],
+  );
+
   const hasLoadedScope = useCallback(
     (patientId: string, date?: string) => {
       if (!patientId) return false;
@@ -433,10 +803,17 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       loading,
       errorByScope,
       loadedScopes,
+      staleAtByScope,
+      pendingSyncCount,
+      syncConflicts,
+      dismissSyncConflicts,
       loadTasksForPatient,
       updateTaskStatus,
+      undoTaskStatus,
+      syncOfflineRoutineQueue,
       getTasksForPatient,
       getErrorForScope,
+      getStaleTimestampForScope,
       hasLoadedScope,
     }),
     [
@@ -444,10 +821,17 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       loading,
       errorByScope,
       loadedScopes,
+      staleAtByScope,
+      pendingSyncCount,
+      syncConflicts,
+      dismissSyncConflicts,
       loadTasksForPatient,
       updateTaskStatus,
+      undoTaskStatus,
+      syncOfflineRoutineQueue,
       getTasksForPatient,
       getErrorForScope,
+      getStaleTimestampForScope,
       hasLoadedScope,
     ],
   );

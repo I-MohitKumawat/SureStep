@@ -29,11 +29,17 @@ import {
 export interface RoutineDetailsFieldsProps {
   title: string;
   categoryLabel: string;
+  customCategoryLabel?: string;
+  linkedActivityId?: string | null;
+  isOptional?: boolean;
   legacyCategory?: string | null;
   role: RoutineEditorRole;
   showCategoryInput?: boolean;
   onChangeTitle: (value: string) => void;
   onSelectCategory: (label: string) => void;
+  onChangeCustomCategoryLabel?: (value: string) => void;
+  onSelectLinkedActivity?: (activityId: string) => void;
+  onToggleOptional?: (next: boolean) => void;
 }
 
 export const RoutineDetailsFields: React.FC<
@@ -41,11 +47,17 @@ export const RoutineDetailsFields: React.FC<
 > = ({
   title,
   categoryLabel,
+  customCategoryLabel,
+  linkedActivityId,
+  isOptional,
   legacyCategory,
   role,
   showCategoryInput = false,
   onChangeTitle,
   onSelectCategory,
+  onChangeCustomCategoryLabel,
+  onSelectLinkedActivity,
+  onToggleOptional,
 }) => {
 
   const theme = useTheme();
@@ -182,10 +194,16 @@ export const RoutineDetailsFields: React.FC<
 
       <RoutineCategorySelector
         selectedLabel={categoryLabel}
+        customCategoryLabel={customCategoryLabel}
+        linkedActivityId={linkedActivityId}
+        isOptional={isOptional}
         legacyCategory={legacyCategory}
         role={role}
         showCategoryInput={showCategoryInput}
         onSelectCategory={onSelectCategory}
+        onChangeCustomCategoryLabel={onChangeCustomCategoryLabel}
+        onSelectLinkedActivity={onSelectLinkedActivity}
+        onToggleOptional={onToggleOptional}
       />
 
     </View>

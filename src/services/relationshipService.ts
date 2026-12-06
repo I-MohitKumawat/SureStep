@@ -138,6 +138,7 @@ export function formatRelationship(type: string): string {
 export interface RelationshipFetchOptions {
   patientId?: string;
   throwOnError?: boolean;
+  signal?: AbortSignal;
 }
 
 /**
@@ -149,6 +150,8 @@ export const fetchMyFamily = async (
   try {
     const { data } = await apiClient.get('/relationships/my-family', {
       params: options?.patientId ? { patientId: options.patientId } : undefined,
+      timeout: 10_000,
+      signal: options?.signal,
     });
     const list = data?.data?.family ?? data?.family;
     if (!Array.isArray(list)) {
@@ -172,6 +175,8 @@ export const fetchMyCaregivers = async (
   try {
     const { data } = await apiClient.get('/relationships/my-caregivers', {
       params: options?.patientId ? { patientId: options.patientId } : undefined,
+      timeout: 10_000,
+      signal: options?.signal,
     });
     const rows = data?.data?.caregivers ?? data?.caregivers;
     if (!Array.isArray(rows)) {

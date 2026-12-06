@@ -27,9 +27,11 @@ import {
   type RoutineDefinition,
 } from '../../../services/routineService';
 import { useTasks } from '../../../context/TaskContext';
+import { useAuth } from '../../../hooks/useAuth';
 import { useTheme } from '../../../theme/ThemeContext';
 import type { RoutineListFilter, RoutinePermissions } from '../../../types/routineForm.types';
 import { taskToOccurrenceView } from '../../../utils/routineUtils';
+import { confirmEarlyRoutineCompletionIfNeeded } from '../../../utils/routineConfirmation';
 
 type Props = {
   patientName: string;
@@ -55,7 +57,8 @@ export const DashboardManageTab: React.FC<Props> = ({
   const navigation = useNavigation<any>();
   const theme = useTheme();
   const isDark = theme.mode === 'dark';
-  const { updateTaskStatus } = useTasks();
+  const { suppressEarlyRoutineConfirmation, setSuppressEarlyRoutineConfirmation } = useAuth();
+  const { updateTaskStatus, undoTaskStatus } = useTasks();
 
   const internalPermissions = useRoutinePermissions(externalPermissions ? '' : patientId);
   const perms = externalPermissions ?? internalPermissions;
@@ -93,8 +96,9 @@ export const DashboardManageTab: React.FC<Props> = ({
     [tasks],
   );
 
-  const completedCount = occurrences.filter((o) => o.status === 'COMPLETED').length;
-  const totalTasks = occurrences.length;
+  const requiredOccurrences = occurrences.filter((o) => o.status !== 'CANCELLED' && !o.is_optional);
+  const completedCount = requiredOccurrences.filter((o) => o.status === 'COMPLETED').length;
+  const totalTasks = requiredOccurrences.length;
   const adherenceRate = totalTasks > 0 ? Math.round((completedCount / totalTasks) * 100) : 0;
 
   const handleRefresh = async () => {
@@ -175,14 +179,39 @@ export const DashboardManageTab: React.FC<Props> = ({
 
   const handleSignOff = async (occurrenceId: string) => {
     if (!perms.canSignOffOccurrence) return;
+    const target = occurrences.find((o) => o.id === occurrenceId);
+    if (!target) return;
+    await confirmEarlyRoutineCompletionIfNeeded({
+      occurrence: target,
+      suppressNonMedicationEarlyConfirmation: suppressEarlyRoutineConfirmation,
+      onSuppressFutureNonMedication: () => setSuppressEarlyRoutineConfirmation(true),
+      onConfirmComplete: async () => {
+        setSigningOffId(occurrenceId);
+        try {
+          await updateTaskStatus(occurrenceId, 'done');
+          await onRefresh();
+        } catch (err: any) {
+          Alert.alert(
+            'Sign-off failed',
+            err?.response?.data?.message || err?.message || 'Could not sign off occurrence.',
+          );
+        } finally {
+          setSigningOffId(null);
+        }
+      },
+    });
+  };
+
+  const handleUndo = async (occurrenceId: string) => {
+    if (!perms.canSignOffOccurrence) return;
     setSigningOffId(occurrenceId);
     try {
-      await updateTaskStatus(occurrenceId, 'done');
+      await undoTaskStatus(occurrenceId, 'Undone from caregiver dashboard');
       await onRefresh();
     } catch (err: any) {
       Alert.alert(
-        'Sign-off failed',
-        err?.response?.data?.message || err?.message || 'Could not sign off occurrence.',
+        'Undo failed',
+        err?.response?.data?.message || err?.message || 'Could not undo occurrence completion.',
       );
     } finally {
       setSigningOffId(null);
@@ -370,6 +399,7 @@ export const DashboardManageTab: React.FC<Props> = ({
                 canSignOff={perms.canSignOffOccurrence}
                 signingOff={signingOffId === occ.id}
                 onSignOff={() => void handleSignOff(occ.id)}
+                onUndo={() => void handleUndo(occ.id)}
               />
             ))
           )}

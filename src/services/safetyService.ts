@@ -110,6 +110,7 @@ export async function listCircleSafetyAlerts(
 ): Promise<SafetyAlert[]> {
   const res = await apiClient.get(`/care-circles/${circleId}/alerts`, {
     params: status ? { status } : undefined,
+    timeout: 10_000,
   });
   const rows = res.data?.data?.alerts ?? res.data?.data ?? res.data?.alerts;
   if (!Array.isArray(rows)) {
@@ -146,7 +147,7 @@ export async function respondToAlert(
   alertId: string,
   notes?: string
 ): Promise<any> {
-  const res = await apiClient.post(`/alerts/${alertId}/respond`, { notes });
+  const res = await apiClient.post(`/alerts/${alertId}/respond`, { notes }, { timeout: 10_000 });
   return res.data?.data ?? res.data;
 }
 
@@ -154,14 +155,14 @@ export async function resolveAlert(
   alertId: string,
   notes?: string
 ): Promise<any> {
-  const res = await apiClient.post(`/alerts/${alertId}/resolve`, { notes });
+  const res = await apiClient.post(`/alerts/${alertId}/resolve`, { notes }, { timeout: 10_000 });
   return res.data?.data ?? res.data;
 }
 
 // ─── Telemetry ───────────────────────────────────────────────────────────────
 
 export async function fetchPatientTelemetry(patientId: string): Promise<PatientTelemetry | null> {
-  const res = await apiClient.get(`/location/patient/${patientId}/current`);
+  const res = await apiClient.get(`/location/patient/${patientId}/current`, { timeout: 10_000 });
   const payload = res.data?.data ?? res.data;
   const sharingEnabled =
     payload?.sharing_enabled !== undefined

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '../../hooks/useAuth';
 import { getPatientProfile, updatePatientProfile } from '../../services/userService';
@@ -17,6 +18,9 @@ import {
   SettingsChoice,
   SettingsButton,
   SettingsNotice,
+  SettingsAvatar,
+  SettingsDivider,
+  type SettingsIcon,
   useSettingsPalette,
 } from '../../components/patient/settings/PatientSettingsUI';
 
@@ -116,9 +120,118 @@ function Field({
   );
 }
 
+function displayOption(value: string, options: { id: string; label: string }[]) {
+  return options.find((item) => item.id === value)?.label || value.replace(/_/g, ' ');
+}
+
+function displayDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = new Date(`${value}T00:00:00Z`);
+  if (!Number.isFinite(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+function DetailRow({ icon, label, value }: { icon: SettingsIcon; label: string; value: string }) {
+  const p = useSettingsPalette();
+  return (
+    <View className="flex-row items-center gap-3 py-1">
+      <View className="w-10 h-10 rounded-xl items-center justify-center" style={{ backgroundColor: p.soft }}>
+        <Ionicons name={icon} size={21} color={p.accent} />
+      </View>
+      <View className="flex-1 gap-1">
+        <Text className="font-inter-regular text-[13px]" style={{ color: p.muted }}>{label}</Text>
+        <Text className="font-inter-medium text-[16px] leading-[23px]" style={{ color: value.trim() ? p.text : p.muted }}>
+          {value.trim() || 'Not provided'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function DetailTags({ values, options }: { values: string[]; options: { id: string; label: string }[] }) {
+  const p = useSettingsPalette();
+  if (!values.length) return <SettingsText muted>Not provided</SettingsText>;
+  return (
+    <View className="flex-row flex-wrap gap-2">
+      {Array.from(new Set(values)).map((value) => (
+        <View key={value} className="rounded-xl px-3 py-2" style={{ backgroundColor: p.tint, maxWidth: '100%' }}>
+          <Text className="font-inter-medium text-[14px] leading-[21px]" style={{ color: p.text }}>
+            {displayOption(value, options)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ProfileOverview({ profile, photo, offline, onEdit }: {
+  profile: ProfileForm;
+  photo?: string | null;
+  offline: boolean;
+  onEdit: () => void;
+}) {
+  const p = useSettingsPalette();
+  const hasContact = !!(profile.emergName || profile.emergPhone || profile.emergRel);
+  return (
+    <>
+      {offline && <SettingsNotice message="You're offline. Only previously saved details are available. Connect to the internet to edit your profile." />}
+      <SettingsCard style={{ padding: 20 }}>
+        <View className="items-center gap-3 py-2">
+          <SettingsAvatar name={profile.name || 'Your profile'} uri={photo} size={84} />
+          <Text className="font-inter-semibold text-[23px] leading-[30px] text-center" style={{ color: p.text }}>
+            {profile.name || 'Your profile'}
+          </Text>
+          {!!profile.city && <View className="flex-row items-center gap-1"><Ionicons name="location-outline" size={17} color={p.muted} /><Text className="font-inter-regular text-[14px]" style={{ color: p.muted }}>{profile.city}</Text></View>}
+        </View>
+        <SettingsButton label="Edit details" icon="create-outline" onPress={onEdit} disabled={offline} />
+      </SettingsCard>
+      <SettingsCard>
+        <SettingsHeading>About me</SettingsHeading>
+        <DetailRow icon="calendar-outline" label="Date of birth" value={displayDate(profile.dob)} />
+        <SettingsDivider />
+        <DetailRow icon="person-outline" label="Gender" value={profile.gender} />
+        <SettingsDivider />
+        <DetailRow icon="globe-outline" label="Preferred language" value={displayOption(profile.language, CORE_SUPPORTED_LANGUAGES.map(v => ({ id: v.code, label: v.name })))} />
+      </SettingsCard>
+      {!offline && <>
+        <SettingsCard>
+          <SettingsHeading>Living situation</SettingsHeading>
+          <DetailRow icon="location-outline" label="City" value={profile.city} />
+          <SettingsDivider />
+          <DetailRow icon="home-outline" label="Living arrangement" value={displayOption(profile.living, LIVING_OPTIONS)} />
+        </SettingsCard>
+        <SettingsCard>
+          <SettingsHeading>Care needs</SettingsHeading>
+          <DetailTags values={profile.careNeeds} options={CARE_NEEDS_OPTIONS} />
+        </SettingsCard>
+        <SettingsCard>
+          <SettingsHeading>Safety concerns</SettingsHeading>
+          <DetailTags values={profile.safetyConcerns} options={SAFETY_CONCERNS_OPTIONS} />
+        </SettingsCard>
+      </>}
+      <SettingsCard>
+        <SettingsHeading>Emergency contact</SettingsHeading>
+        {hasContact ? <>
+          <DetailRow icon="person-outline" label="Name" value={profile.emergName} />
+          <SettingsDivider />
+          <DetailRow icon="call-outline" label="Phone number" value={profile.emergPhone} />
+          <SettingsDivider />
+          <DetailRow icon="people-outline" label="Relationship" value={profile.emergRel} />
+        </> : <SettingsText muted>{offline ? 'No cached emergency contact available.' : 'No emergency contact provided.'}</SettingsText>}
+      </SettingsCard>
+    </>
+  );
+}
+
 export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) => {
   const p = useSettingsPalette();
-  const { user, refreshUser } = useAuth();
+  const {
+    user,
+    isOfflineMode,
+    offlineEmergencyContact,
+    cacheEmergencyContactSnapshot,
+    refreshUser,
+  } = useAuth();
   const patientId = user?.id || '';
 
   const [form, setForm] = useState<ProfileForm>(EMPTY);
@@ -141,6 +254,24 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
 
     if (!patientId) {
       setError('Sign in to view your personal details.');
+      setLoading(false);
+      return;
+    }
+
+    if (isOfflineMode) {
+      const offlineForm: ProfileForm = {
+        ...EMPTY,
+        name: user?.name || '',
+        dob: user?.date_of_birth ? String(user.date_of_birth).split('T')[0] : '',
+        gender: user?.gender || '',
+        language: resolveLanguageCode(user?.preferred_language),
+        city: user?.city || '',
+        emergName: offlineEmergencyContact?.emergency_contact_name || '',
+        emergPhone: offlineEmergencyContact?.emergency_contact_phone || '',
+        emergRel: offlineEmergencyContact?.emergency_contact_relation || '',
+      };
+      setForm(offlineForm);
+      setSaved(offlineForm);
       setLoading(false);
       return;
     }
@@ -172,6 +303,11 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
       if (id === seq.current) {
         setForm(next);
         setSaved(next);
+        void cacheEmergencyContactSnapshot({
+          emergency_contact_name: next.emergName || null,
+          emergency_contact_phone: next.emergPhone || null,
+          emergency_contact_relation: next.emergRel || null,
+        });
       }
     } catch {
       if (id === seq.current) {
@@ -182,7 +318,17 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         setLoading(false);
       }
     }
-  }, [patientId, user?.name, user?.city, user?.preferred_language]);
+  }, [
+    patientId,
+    isOfflineMode,
+    user?.name,
+    user?.city,
+    user?.date_of_birth,
+    user?.gender,
+    user?.preferred_language,
+    offlineEmergencyContact,
+    cacheEmergencyContactSnapshot,
+  ]);
 
   useEffect(() => {
     void load();
@@ -210,7 +356,7 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
     });
 
   const save = async () => {
-    if (!saved || !editing || savingRef.current) return;
+    if (!saved || !editing || savingRef.current || isOfflineMode) return;
     if (!form.name.trim()) {
       setError('Enter your full name.');
       return;
@@ -248,6 +394,11 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         living_arrangement: form.living || null,
         care_needs: form.careNeeds,
         safety_concerns: form.safetyConcerns,
+        emergency_contact_name: form.emergName.trim() || null,
+        emergency_contact_phone: cleanEmergPhone || null,
+        emergency_contact_relation: form.emergRel.trim() || null,
+      });
+      await cacheEmergencyContactSnapshot({
         emergency_contact_name: form.emergName.trim() || null,
         emergency_contact_phone: cleanEmergPhone || null,
         emergency_contact_relation: form.emergRel.trim() || null,
@@ -353,9 +504,10 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         if (!saving) navigation.goBack();
       }}
       footer={
-        saved && editing ? (
+        saved && editing && !isOfflineMode ? (
           <View className="gap-2">
-            <SettingsButton label="Save changes" busy={saving} onPress={() => void save()} />
+            {error && <SettingsNotice error message={error} />}
+            <SettingsButton label="Save changes" icon="checkmark-outline" busy={saving} onPress={() => void save()} />
             <SettingsButton
               secondary
               label="Cancel"
@@ -380,17 +532,20 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
           <SettingsNotice error message={error || 'Details unavailable.'} />
           <SettingsButton secondary label="Try again" onPress={() => void load()} />
         </SettingsCard>
+      ) : !editing || isOfflineMode ? (
+        <ProfileOverview
+          profile={saved}
+          photo={user?.photo_url}
+          offline={isOfflineMode}
+          onEdit={() => {
+            if (isOfflineMode) return;
+            setForm(saved);
+            setError(null);
+            setEditing(true);
+          }}
+        />
       ) : (
         <>
-          {!editing && (
-            <SettingsButton
-              label="Edit details"
-              icon="create-outline"
-              secondary
-              onPress={() => setEditing(true)}
-            />
-          )}
-          {error && <SettingsNotice error message={error} />}
           <SettingsCard>
             <SettingsHeading>About me</SettingsHeading>
             {field('name', 'Full name')}

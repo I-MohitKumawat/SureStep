@@ -61,6 +61,7 @@ export interface FetchMemoriesOptions {
   personId?: string;
   /** Opt in to error propagation for retryable memory screens. */
   throwOnError?: boolean;
+  signal?: AbortSignal;
 }
 
 /**
@@ -76,7 +77,11 @@ export async function fetchPatientMemories(
     if (options?.cursor) params.cursor = options.cursor;
     if (options?.personId) params.personId = options.personId;
 
-    const res = await apiClient.get(`/patients/${patientId}/memories`, { params });
+    const res = await apiClient.get(`/patients/${patientId}/memories`, {
+      params,
+      timeout: 10_000,
+      signal: options?.signal,
+    });
     const data = res.data?.data ?? res.data;
     if (!data || !Array.isArray(data.memories)) {
       throw new Error('Malformed memories response');
@@ -105,7 +110,7 @@ export async function fetchMemoryById(
   memoryId: string,
 ): Promise<MemoryItem | null> {
   try {
-    const res = await apiClient.get(`/patients/${patientId}/memories/${memoryId}`);
+    const res = await apiClient.get(`/patients/${patientId}/memories/${memoryId}`, { timeout: 10_000 });
     return res.data?.data?.memory || res.data?.memory || null;
   } catch (err) {
     console.warn('[memoryService] fetchMemoryById failed:', err);
@@ -217,7 +222,7 @@ export async function createPatientMemory(
     associated_person_id?: string | null;
   },
 ): Promise<MemoryItem> {
-  const res = await apiClient.post(`/patients/${patientId}/memories`, dto);
+  const res = await apiClient.post(`/patients/${patientId}/memories`, dto, { timeout: 12_000 });
   return res.data?.data?.memory || res.data?.memory;
 }
 
@@ -236,7 +241,7 @@ export async function updatePatientMemory(
     associated_person_id?: string | null;
   },
 ): Promise<MemoryItem> {
-  const res = await apiClient.patch(`/patients/${patientId}/memories/${memoryId}`, dto);
+  const res = await apiClient.patch(`/patients/${patientId}/memories/${memoryId}`, dto, { timeout: 12_000 });
   return res.data?.data?.memory || res.data?.memory;
 }
 
@@ -247,7 +252,7 @@ export async function deletePatientMemory(
   patientId: string,
   memoryId: string,
 ): Promise<void> {
-  await apiClient.delete(`/patients/${patientId}/memories/${memoryId}`);
+  await apiClient.delete(`/patients/${patientId}/memories/${memoryId}`, { timeout: 10_000 });
 }
 
 /**
@@ -256,7 +261,7 @@ export async function deletePatientMemory(
 export async function fetchUnreadMemoriesStatus(
   patientId: string,
 ): Promise<UnreadMemoriesStatus> {
-  const res = await apiClient.get(`/patients/${patientId}/memories/unread-status`);
+  const res = await apiClient.get(`/patients/${patientId}/memories/unread-status`, { timeout: 8_000 });
   const data = res.data?.data ?? res.data;
   return {
     hasUnread: Boolean(data?.hasUnread),

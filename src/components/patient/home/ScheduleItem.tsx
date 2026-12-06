@@ -29,13 +29,13 @@ export const ScheduleItem: React.FC<ScheduleItemProps> = ({ item, index, totalCo
   const tone = item.status === 'OVERDUE' ? (dark ? '#FCD34D' : '#92400E') : active || item.status === 'COMPLETED' ? accent : colors.textSecondary;
   return (
     <View style={{ borderBottomWidth: index < totalCount - 1 ? 1 : 0, borderBottomColor: colors.borderSubtle }}>
-      <Pressable onPress={() => onPress(item)} accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.timeStr}, ${label}`} className="min-h-[76px] flex-row items-center gap-3 rounded-xl px-3 py-3" style={({pressed}) => ({ backgroundColor: active ? (dark ? '#203E32' : '#E4F3EC') : 'transparent', opacity: pressed ? 0.75 : 1 })}>
+      <Pressable onPress={() => onPress(item)} accessibilityRole="button" accessibilityLabel={`${item.title}, ${item.timeStr}, ${label}`} className="min-h-[76px] flex-row items-center gap-3 rounded-xl px-3 py-3" style={{ backgroundColor: active ? (dark ? '#203E32' : '#E4F3EC') : 'transparent', opacity: 1 }}>
         <View className="h-10 w-10 rounded-xl items-center justify-center" style={{backgroundColor: dark ? '#263630' : '#F0F4F1'}}><Feather name={icon} size={21} color={tone}/></View>
         <View className="flex-1">
           <Text className="font-inter-semibold text-[16px] leading-[23px]" style={{color:colors.textPrimary}}>{item.title}</Text>
           <View className="flex-row flex-wrap items-center gap-2 mt-1">
             <Text className="font-inter-medium text-[13px]" style={{color:colors.textSecondary}}>{item.timeStr}</Text>
-            <Text className="font-inter-medium text-[12px]" style={{color:tone}}>{label}</Text>
+            <Text className="font-inter-medium text-[12px]" style={{color:tone}}>{label}{item.rawItem?.is_optional ? ' · Optional' : ''}</Text>
           </View>
         </View>
         <Feather name="chevron-right" size={20} color={colors.textSecondary}/>

@@ -24,11 +24,19 @@ export const clearFirebaseTokenResolver = () => {
 
 export const getFirebaseToken = async (): Promise<string | null> => {
   if (!_getFirebaseToken) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await _getFirebaseToken();
+    return await Promise.race([
+      _getFirebaseToken(),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 5_000);
+      }),
+    ]);
   } catch (error) {
     console.error('[apiClient] Error resolving Firebase token:', error);
     return null;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 };
 
@@ -45,7 +53,7 @@ export function resolveApiResourceUrl(pathOrUrl: string): string {
 // ─── Axios instance ────────────────────────────────────────────────────────────
 const apiClient: AxiosInstance = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 45_000,
+  timeout: 15_000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -60,13 +68,9 @@ apiClient.interceptors.request.use(async (config: InternalAxiosRequestConfig) =>
   }
 
   if (_getFirebaseToken && config.headers) {
-    try {
-      const token = await _getFirebaseToken();
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-    } catch (error) {
-      console.error('[apiClient] Error resolving Firebase token:', error);
+    const token = await getFirebaseToken();
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
     }
   }
   return config;

@@ -33,6 +33,7 @@ export type TaskCategory =
   | 'medication'
   | 'meal'
   | 'exercise'
+  | 'activity'
   | 'walk'
   | 'appointment'
   | 'cognition'

@@ -162,11 +162,17 @@ export const RoutineEditorForm: React.FC<
           <RoutineDetailsFields
             title={form.title}
             categoryLabel={form.category ?? ''}
+            customCategoryLabel={form.categoryLabel}
+            linkedActivityId={form.linkedActivityId}
+            isOptional={form.isOptional}
             legacyCategory={form.legacyCategory}
             role={adapter.role}
             showCategoryInput={adapter.showCategoryInput}
             onChangeTitle={editor.setTitle}
             onSelectCategory={editor.setCategoryLabel}
+            onChangeCustomCategoryLabel={editor.setCustomCategoryLabel}
+            onSelectLinkedActivity={editor.setLinkedActivityId}
+            onToggleOptional={editor.setIsOptional}
           />
 
           {/* Schedule and recurrence */}
@@ -286,7 +292,7 @@ export const RoutineEditorForm: React.FC<
                 disabled: busy,
                 busy: editor.deleting,
               }}
-              className="min-h-[48px] flex-row items-center justify-center gap-[8px] rounded-[12px] border active:opacity-70"
+              className="min-h-[48px] flex-row items-center justify-center gap-[8px] rounded-[12px] border"
               style={{
                 borderColor: theme.colors.borderSubtle,
                 backgroundColor: theme.colors.surface,
@@ -401,7 +407,7 @@ export const RoutineEditorForm: React.FC<
               disabled: submitDisabled,
               busy: editor.submitting,
             }}
-            className="min-h-[54px] flex-row items-center justify-center gap-[9px] rounded-full px-[16px] py-[12px] active:opacity-80"
+            className="min-h-[54px] flex-row items-center justify-center gap-[9px] rounded-full px-[16px] py-[12px]"
             style={{
               backgroundColor:
                 !canSubmit || editor.deleting

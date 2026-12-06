@@ -28,6 +28,7 @@ export type User = {
   photo_url?:         string;
   role:               UserRoleType;
   is_active:          boolean;
+  suppress_early_routine_confirmation?: boolean;
   last_login_at?:     string;
   created_at:         string;
 };
@@ -52,6 +53,10 @@ export type CareContext = {
     canFindCaregivers?: boolean | null;
     locationSharingEnabled?: boolean | null;
     hasActiveCareCircle?: boolean;
+    profileSubmitted?: boolean;
+  };
+  preferences?: {
+    suppressEarlyRoutineConfirmation: boolean;
   };
 };
 

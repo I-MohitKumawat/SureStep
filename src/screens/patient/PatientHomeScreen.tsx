@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   AppState,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -25,11 +26,7 @@ import type { PatientStackParams } from '../../types/navigation.types';
 import { startBackgroundTracking, stopBackgroundTracking, updateBackgroundTrackingMode } from '../../utils/locationTask';
 import { getBatteryPercentage, getNetworkStatus } from '../../utils/deviceTelemetry';
 import { formatLocalYYYYMMDD } from '../../utils/dateUtils';
-import {
-  formatTimeDisplay,
-  selectCurrentRoutineOccurrence,
-  taskToOccurrenceView,
-} from '../../utils/routineUtils';
+import { formatTimeDisplay, isEarlyOccurrenceCompletion, selectCurrentRoutineOccurrence, taskToOccurrenceView } from '../../utils/routineUtils';
 import { useTheme } from '../../theme/ThemeContext';
 import { fetchUnreadMemoriesStatus } from '../../services/memoryService';
 
@@ -49,7 +46,14 @@ import {
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientHomeScreen'>;
 
 export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { user, status } = useAuth();
+  const {
+    user,
+    status,
+    isOfflineMode,
+    offlineCachedAt,
+    suppressEarlyRoutineConfirmation,
+    setSuppressEarlyRoutineConfirmation,
+  } = useAuth();
   const { mode, colors } = useTheme();
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
@@ -58,9 +62,14 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const {
     tasks,
     loading: tasksLoading,
+    pendingSyncCount,
+    syncConflicts,
+    dismissSyncConflicts,
     loadTasksForPatient,
     updateTaskStatus,
+    undoTaskStatus,
     getErrorForScope,
+    getStaleTimestampForScope,
     hasLoadedScope,
   } = useTasks();
 
@@ -78,6 +87,8 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const [hasNewMemories, setHasNewMemories] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [earlyOccurrence, setEarlyOccurrence] = useState<RoutineOccurrence | null>(null);
+  const [muteEarly, setMuteEarly] = useState(false);
   const [helpOccurrence, setHelpOccurrence] = useState<TaskInstructionData | null>(null);
 
   const scrollViewRef = useRef<ScrollView | null>(null);
@@ -109,6 +120,8 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     memoriesSeqRef.current += 1;
     setSelectedOccurrenceId(null);
     setHelpOccurrence(null);
+    setEarlyOccurrence(null);
+    setMuteEarly(false);
     setSubmittingId(null);
     submittingIdRef.current = null;
     setHasNewMemories(false);
@@ -199,12 +212,15 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   }, [tasks, patientId, todayStr]);
 
   const routineError = patientId ? getErrorForScope(patientId, todayStr) : null;
+  const staleAt = patientId ? getStaleTimestampForScope(patientId, todayStr) : null;
   const loadedForToday = patientId ? hasLoadedScope(patientId, todayStr) : false;
   const loading = Boolean(patientId) && tasksLoading && !loadedForToday && occurrences.length === 0;
 
   // ─── Current Routine Occurrence ─────────────────────────────────────────────
   const currentOccurrence = useMemo(
-    () => selectCurrentRoutineOccurrence(occurrences, nowClock, selectedOccurrenceId),
+    () =>
+      occurrences.find((o) => o.id === selectedOccurrenceId && o.status !== 'CANCELLED') ??
+      selectCurrentRoutineOccurrence(occurrences, nowClock, selectedOccurrenceId),
     [occurrences, nowClock, selectedOccurrenceId],
   );
 
@@ -234,23 +250,22 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     });
   }, [occurrences, currentOccurrence]);
 
-  // ─── Routine Sign-Off ("I've done this") ────────────────────────────────────
-  const handleRoutineComplete = useCallback(
+  // ─── Routine Sign-Off ("I've done this") + Undo + Early Confirmation ─────────
+  const completeRoutine = useCallback(
     async (occurrenceId: string) => {
       if (!patientId || submittingIdRef.current !== null) return;
       submittingIdRef.current = occurrenceId;
       setSubmittingId(occurrenceId);
       try {
         await updateTaskStatus(occurrenceId, 'done', 'Completed by patient');
-        // Release pinned manual selection after sign-off so card advances to next pending routine
-        setSelectedOccurrenceId((prev) => (prev === occurrenceId ? null : prev));
+        setSelectedOccurrenceId(occurrenceId);
       } catch (err: any) {
         console.warn('[PatientHomeScreen] Sign-off error:', err);
         Alert.alert(
           'Notice',
           err?.response?.data?.error?.message ||
             err?.message ||
-            'Could not complete routine. Please check your network connection.',
+            'Could not complete routine. Please try again.',
         );
       } finally {
         submittingIdRef.current = null;
@@ -258,6 +273,48 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       }
     },
     [patientId, updateTaskStatus],
+  );
+
+  const handleRoutineComplete = useCallback(
+    async (occurrenceId: string) => {
+      if (!patientId || submittingIdRef.current !== null || earlyOccurrence) return;
+      const target = occurrences.find((o) => o.id === occurrenceId);
+      if (!target || !['SCHEDULED', 'ONGOING'].includes(target.status)) return;
+      if (
+        isEarlyOccurrenceCompletion(target) &&
+        (target.category === 'MEDICATION' || !suppressEarlyRoutineConfirmation)
+      ) {
+        setMuteEarly(false);
+        setEarlyOccurrence(target);
+        return;
+      }
+      await completeRoutine(occurrenceId);
+    },
+    [patientId, occurrences, earlyOccurrence, suppressEarlyRoutineConfirmation, completeRoutine],
+  );
+
+  const handleRoutineUndo = useCallback(
+    async (occurrenceId: string) => {
+      if (!patientId || submittingIdRef.current !== null) return;
+      submittingIdRef.current = occurrenceId;
+      setSubmittingId(occurrenceId);
+      try {
+        await undoTaskStatus(occurrenceId, 'Corrected by patient');
+        setSelectedOccurrenceId(occurrenceId);
+      } catch (err: any) {
+        console.warn('[PatientHomeScreen] Undo error:', err);
+        Alert.alert(
+          'Notice',
+          err?.response?.data?.error?.message ||
+            err?.message ||
+            'Could not undo routine completion.',
+        );
+      } finally {
+        submittingIdRef.current = null;
+        setSubmittingId(null);
+      }
+    },
+    [patientId, undoTaskStatus],
   );
 
   // ─── View Instructions Action ───────────────────────────────────────────────
@@ -317,7 +374,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const locationSubRef = useRef<Location.LocationSubscription | null>(null);
 
   useEffect(() => {
-    if (!patientId || locationSharingEnabled === false) {
+    if (!patientId || locationSharingEnabled !== true) {
       if (locationSubRef.current) {
         locationSubRef.current.remove();
         locationSubRef.current = null;
@@ -416,6 +473,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     };
 
     const handleStateChange = (data: any) => {
+      if (locationSharingEnabled !== true) return;
       const inEmergency =
         data?.safety_status === 'WANDERING' ||
         data?.safety_status === 'CRITICAL' ||
@@ -449,7 +507,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       socket.off('memory:updated', handleMemoryUpdate);
       socket.off('memory:deleted', handleMemoryUpdate);
     };
-  }, [patientId, reloadCaregiver, fetchMemoriesAvailability]);
+  }, [patientId, locationSharingEnabled, reloadCaregiver, fetchMemoriesAvailability]);
 
   // ─── Render ─────────────────────────────────────────────────────────────────
   const screenBg = colors.background;
@@ -496,20 +554,64 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
             displayName={displayName}
             photoUrl={photoUrl}
             hasNewMemories={hasNewMemories}
-            onPressProfile={() => navigation.navigate('PatientSettingsScreen')}
             onPressMemories={() => navigation.navigate('PatientMemoriesScreen')}
           />
 
           <Text className="font-inter-semibold text-[20px] leading-[27px] mb-3" style={{ color: colors.textPrimary }}>
             Current routine
           </Text>
-          {!!routineError && occurrences.length > 0 && (
+          {syncConflicts.length > 0 && (
+            <View
+              accessibilityRole="alert"
+              className="mb-3 rounded-xl border p-3 gap-2"
+              style={{
+                borderColor: mode === 'dark' ? '#92400E' : '#F59E0B',
+                backgroundColor: mode === 'dark' ? '#3B2506' : '#FEF3C7',
+              }}
+            >
+              <Text
+                className="font-inter-semibold text-sm"
+                style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+              >
+                {syncConflicts.length} offline routine change(s) could not sync
+              </Text>
+              {syncConflicts.slice(0, 3).map((conflict) => (
+                <Text
+                  key={conflict.clientOpId}
+                  className="font-inter-regular text-xs"
+                  style={{ color: mode === 'dark' ? '#FCD34D' : '#78350F' }}
+                >
+                  • {conflict.title || 'Routine'}: {conflict.reason}
+                </Text>
+              ))}
+              <Pressable
+                onPress={dismissSyncConflicts}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss sync notices"
+                className="self-start min-h-[36px] justify-center px-1"
+              >
+                <Text
+                  className="font-inter-semibold text-xs"
+                  style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+                >
+                  Dismiss
+                </Text>
+              </Pressable>
+            </View>
+          )}
+          {(isOfflineMode || Boolean(routineError && occurrences.length > 0) || staleAt !== null || pendingSyncCount > 0) && (
             <View
               className="mb-3 rounded-xl border p-3 flex-row items-center gap-3"
               style={{ borderColor: colors.borderSubtle, backgroundColor: colors.surface }}
             >
               <Text className="flex-1 font-inter-regular text-sm" style={{ color: colors.textSecondary }}>
-                Could not refresh. Showing previous routines.
+                {isOfflineMode
+                  ? `Offline mode${staleAt || offlineCachedAt ? ` · Saved ${new Date(staleAt ?? offlineCachedAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}${pendingSyncCount > 0 ? ` · ${pendingSyncCount} pending sync` : ''}`
+                  : routineError
+                    ? 'Could not refresh. Showing cached routines.'
+                    : pendingSyncCount > 0
+                      ? `${pendingSyncCount} routine change(s) queued to sync.`
+                      : `Showing cached routines saved ${new Date(staleAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
               </Text>
               <Pressable
                 onPress={() => void fetchHomeData(true)}
@@ -518,7 +620,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
                 accessibilityLabel="Retry refreshing routines"
                 accessibilityState={{ disabled: isBusy, busy: isBusy }}
                 className="min-h-[44px] justify-center px-2"
-                style={({ pressed }) => ({ opacity: pressed || isBusy ? 0.65 : 1 })}
+                style={{ opacity: isBusy ? 0.65 : 1 }}
               >
                 <Text className="font-inter-semibold text-sm" style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}>
                   Retry
@@ -530,6 +632,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
           <CurrentRoutineCard
             occurrence={currentOccurrence}
             onComplete={handleRoutineComplete}
+            onUndo={handleRoutineUndo}
             onViewInstructions={handleViewInstructions}
             loading={loading}
             error={routineError}
@@ -549,6 +652,46 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         </View>
       </ScrollView>
 
+      <Modal visible={!!earlyOccurrence} transparent animationType="fade" onRequestClose={() => setEarlyOccurrence(null)}>
+        <View className="flex-1 justify-center px-5" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+            <View accessibilityViewIsModal className="rounded-[24px] p-5 gap-4 w-full max-w-[440px] self-center" style={{ backgroundColor: colors.surface }}>
+              <Text accessibilityRole="header" className="font-inter-semibold text-[24px]" style={{ color: colors.textPrimary }}>Finished early?</Text>
+              <Text className="font-inter-regular text-base" style={{ color: colors.textSecondary }}>
+                {earlyOccurrence?.title} is scheduled for {formatTimeDisplay(earlyOccurrence?.scheduled_time || '')}. Have you already finished it?
+              </Text>
+              {earlyOccurrence?.category !== 'MEDICATION' && !isOfflineMode && (
+                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: muteEarly }} onPress={() => setMuteEarly((v) => !v)} className="min-h-[48px] flex-row items-center gap-3">
+                  <Text className="text-[24px]" style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}>{muteEarly ? '☑' : '☐'}</Text>
+                  <Text className="flex-1 font-inter-medium text-[15px]" style={{ color: colors.textPrimary }}>Don't ask again for non-medication routines</Text>
+                </Pressable>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                className="min-h-[54px] rounded-[14px] items-center justify-center p-3"
+                style={{ backgroundColor: '#0E7A67' }}
+                onPress={() => {
+                  const target = earlyOccurrence;
+                  setEarlyOccurrence(null);
+                  if (!target || target.patient_id !== patientId || submittingIdRef.current !== null || !occurrences.some((o) => o.id === target.id && ['SCHEDULED', 'ONGOING'].includes(o.status))) return;
+                  if (muteEarly && target.category !== 'MEDICATION' && !isOfflineMode) void setSuppressEarlyRoutineConfirmation(true).catch(() => {});
+                  void completeRoutine(target.id);
+                }}
+              >
+                <Text className="font-inter-semibold text-base text-white">Yes, mark as done</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setEarlyOccurrence(null)}
+                className="min-h-[48px] items-center justify-center rounded-[14px]"
+                style={{ backgroundColor: mode === 'dark' ? '#203E32' : '#E4F3EC' }}
+              >
+                <Text className="font-inter-semibold text-base" style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}>Not yet</Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
       {/* Task Instructions Modal */}
       <TaskInstructionsModal
         visible={helpOccurrence !== null}

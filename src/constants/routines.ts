@@ -59,7 +59,7 @@ export const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
   {
     id: 'EXERCISE',
     label: 'Exercise',
-    familyLabel: 'Activity',
+    familyLabel: 'Exercise',
     category: 'EXERCISE',
     emoji: '🚶',
     icon: 'sun',
@@ -89,6 +89,28 @@ export const ROUTINE_CATEGORY_OPTIONS: ReadonlyArray<RoutineCategoryOption> = [
     softBg: '#EDE9FE',
     softBorder: '#C4B5FD',
   },
+  {
+    id: 'ACTIVITY',
+    label: 'Activity',
+    familyLabel: 'Activity',
+    category: 'ACTIVITY',
+    emoji: '🧩',
+    icon: 'compass',
+    accentColor: '#0E7A67',
+    softBg: '#E6F5F1',
+    softBorder: '#A7DDD0',
+  },
+  {
+    id: 'CUSTOM',
+    label: 'Custom',
+    familyLabel: 'Custom',
+    category: 'CUSTOM',
+    emoji: '🏷️',
+    icon: 'tag',
+    accentColor: '#475569',
+    softBg: '#F1F5F9',
+    softBorder: '#CBD5E1',
+  },
 ];
 
 export const CATEGORY_THEME_MAP: Record<
@@ -97,9 +119,11 @@ export const CATEGORY_THEME_MAP: Record<
 > = {
   MEDICATION: { emoji: '💊', label: 'Medication', accentColor: '#0E7A67', softBg: '#E6F5F1' },
   MEAL: { emoji: '🍽️', label: 'Meals', accentColor: '#B45309', softBg: '#FEF3C7' },
-  EXERCISE: { emoji: '🚶', label: 'Activity', accentColor: '#15803D', softBg: '#DCFCE7' },
+  EXERCISE: { emoji: '🚶', label: 'Exercise', accentColor: '#15803D', softBg: '#DCFCE7' },
   HYGIENE: { emoji: '🧼', label: 'Personal care', accentColor: '#0369A1', softBg: '#E0F2FE' },
   APPOINTMENT: { emoji: '📅', label: 'Appointment', accentColor: '#6D28D9', softBg: '#EDE9FE' },
+  ACTIVITY: { emoji: '🧩', label: 'Activity', accentColor: '#0E7A67', softBg: '#E6F5F1' },
+  CUSTOM: { emoji: '🏷️', label: 'Custom', accentColor: '#475569', softBg: '#F1F5F9' },
 };
 
 const UNIVERSAL_ADAPTER_DEFAULTS = {
@@ -109,8 +133,7 @@ const UNIVERSAL_ADAPTER_DEFAULTS = {
   allowStepPhotos: true,
   showFamilyNotes: true,
   requireStepTitle: false,
-  // Backend only persists the 5 canonical categories; disable unsupported free-text creation
-  showCategoryInput: false,
+  showCategoryInput: true,
   allowDeleteInEditMode: true,
 } as const;
 

@@ -10,6 +10,7 @@ export type TaskCategory =
   | 'medication'
   | 'meal'
   | 'exercise'
+  | 'activity'
   | 'walk'
   | 'appointment'
   | 'cognition'
@@ -42,6 +43,7 @@ export const getCategoryIcon = (category?: string): string => {
     case 'medication':  return 'activity';
     case 'meal':        return 'coffee';
     case 'exercise':    return 'zap';
+    case 'activity':    return 'compass';
     case 'walk':        return 'compass';
     case 'appointment': return 'calendar';
     case 'cognition':   return 'award';

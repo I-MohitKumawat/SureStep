@@ -17,10 +17,11 @@ const locationService = {
     source?: string;
     recorded_at: string;
     consent_granted?: boolean;
-  }) => apiClient.post('/location/ping', ping),
+  }) => apiClient.post('/location/ping', ping, { timeout: 8_000 }),
 
   getCurrentLocation: (patientId: string) =>
     apiClient.get(`/location/patient/${patientId}/current`, {
+      timeout: 10_000,
       headers: {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
         'Pragma': 'no-cache',
@@ -31,10 +32,11 @@ const locationService = {
   getTrail: (patientId: string, limit = 20, cursor?: string) =>
     apiClient.get(`/location/patient/${patientId}/trail`, {
       params: { limit, cursor },
+      timeout: 10_000,
     }),
 
   batchSync: (pings: any[]) =>
-    apiClient.post('/location/pings/sync', pings),
+    apiClient.post('/location/pings/sync', pings, { timeout: 12_000 }),
 };
 
 export default locationService;

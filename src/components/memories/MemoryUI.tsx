@@ -7,6 +7,14 @@ import { fetchPatientMemories, type MemoryItem } from '../../services/memoryServ
 import type { ConnectedPerson } from '../../services/relationshipService';
 import { classifyMemoryMediaUri } from '../../utils/routineMediaUri';
 import { AuthorizedMemoryImage } from './AuthorizedMemoryMedia';
+import { withUiRequestTimeout } from '../../utils/uiRequestTimeout';
+import { useAuth } from '../../hooks/useAuth';
+import {
+  OFFLINE_CACHE_TTLS,
+  purgeOfflineCacheForUser,
+  readEncryptedUserCache,
+  writeEncryptedUserCache,
+} from '../../utils/offlineCache';
 
 export function useMemoryColors(family = false) {
   const { mode } = useTheme();
@@ -48,34 +56,65 @@ export const remoteMedia = (value?: string | null) => {
 };
 
 export function useMemoryPage(patientId: string, personId?: string, limit = 24, enabled = true) {
-  const scope = JSON.stringify([patientId, personId]);
+  const { user, isOfflineMode } = useAuth();
+  const canUseCache = Boolean(user?.id && user.role === 'PATIENT' && user.id === patientId && !personId);
+  const cacheScope = `memory_meta:${patientId}`;
+  const scope = JSON.stringify([user?.id, patientId, personId]);
   const [page, setPage] = useState<{ scope: string; items: MemoryItem[]; cursor: string | null }>({ scope, items: [], cursor: null });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [moreLoading, setMoreLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [staleAt, setStaleAt] = useState<number | null>(null);
   const seq = useRef(0);
+  const activeUserIdRef = useRef<string | null>(user?.id ?? null);
+  activeUserIdRef.current = user?.id ?? null;
   const items = page.scope === scope ? page.items : [];
   const cursor = page.scope === scope ? page.cursor : null;
   const load = useCallback(async (refresh = false, next?: string) => {
     const id = ++seq.current;
+    const capturedUserId = user?.id ?? null;
     if (!patientId || !enabled) {
       setLoading(false);
       setRefreshing(false);
       setMoreLoading(false);
       return;
     }
+
+    if (isOfflineMode && canUseCache && capturedUserId && !next) {
+      const cached = await readEncryptedUserCache<MemoryItem[]>(capturedUserId, cacheScope);
+      if (seq.current !== id || activeUserIdRef.current !== capturedUserId) return;
+      if (cached?.value) {
+        setPage({ scope, items: cached.value, cursor: null });
+        setStaleAt(cached.cachedAt);
+        setError(false);
+      } else {
+        setPage({ scope, items: [], cursor: null });
+        setStaleAt(null);
+        setError(true);
+      }
+      setLoading(false);
+      setRefreshing(false);
+      setMoreLoading(false);
+      return;
+    }
+
     setError(false);
     setLoading(!refresh && !next);
     setRefreshing(refresh);
     setMoreLoading(Boolean(next));
     try {
-      const res = await fetchPatientMemories(patientId, { limit, personId, cursor: next, throwOnError: true });
-      if (seq.current !== id) return;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const res = await withUiRequestTimeout(
+        fetchPatientMemories(patientId, { limit, personId, cursor: next, throwOnError: true, signal: controller?.signal }),
+        10_000,
+        () => controller?.abort(),
+      );
+      if (seq.current !== id || activeUserIdRef.current !== capturedUserId) return;
+      const incoming = res.memories.filter(
+        (m) => m.patient_id === patientId && (!personId || m.creator_id === personId || m.associated_person_id === personId),
+      );
       setPage((old) => {
-        const incoming = res.memories.filter(
-          (m) => m.patient_id === patientId && (!personId || m.creator_id === personId || m.associated_person_id === personId),
-        );
         const all = next && old.scope === scope ? [...old.items, ...incoming] : incoming;
         return {
           scope,
@@ -83,7 +122,28 @@ export function useMemoryPage(patientId: string, personId?: string, limit = 24, 
           cursor: res.has_more && res.next_cursor !== next ? res.next_cursor : null,
         };
       });
-    } catch {
+      setStaleAt(null);
+      if (canUseCache && !next && capturedUserId && activeUserIdRef.current === capturedUserId) {
+        void writeEncryptedUserCache(capturedUserId, cacheScope, incoming.slice(0, 24), OFFLINE_CACHE_TTLS.MEMORY_META_MS);
+      }
+    } catch (e: any) {
+      if (seq.current !== id || activeUserIdRef.current !== capturedUserId) return;
+      const httpStatus = e?.response?.status;
+      if ((httpStatus === 401 || httpStatus === 403) && capturedUserId) {
+        setPage({ scope, items: [], cursor: null });
+        setStaleAt(null);
+        void purgeOfflineCacheForUser(capturedUserId);
+      } else if (canUseCache && capturedUserId && !next) {
+        const cached = await readEncryptedUserCache<MemoryItem[]>(capturedUserId, cacheScope);
+        if (seq.current === id && activeUserIdRef.current === capturedUserId && cached?.value?.length) {
+          setPage((old) =>
+            old.scope === scope && old.items.length > 0
+              ? old
+              : { scope, items: cached.value, cursor: null },
+          );
+          setStaleAt(cached.cachedAt);
+        }
+      }
       if (seq.current === id) setError(true);
     } finally {
       if (seq.current === id) {
@@ -92,20 +152,22 @@ export function useMemoryPage(patientId: string, personId?: string, limit = 24, 
         setMoreLoading(false);
       }
     }
-  }, [patientId, personId, limit, scope, enabled]);
+  }, [patientId, personId, limit, scope, enabled, isOfflineMode, canUseCache, user?.id, cacheScope]);
   useEffect(() => {
     void load();
     return () => {
       seq.current++;
     };
   }, [load]);
+  const reload = useCallback(() => load(true), [load]);
   return {
     items,
     loading,
     refreshing,
     moreLoading,
     error,
-    reload: () => load(true),
+    staleAt,
+    reload,
     loadMore: () => {
       if (cursor && !moreLoading && !loading && !refreshing) void load(false, cursor);
     },
@@ -171,7 +233,7 @@ export function Action({
       disabled={disabled}
       onPress={onPress}
       className="min-h-[48px] flex-row items-center justify-center gap-2 rounded-[14px] px-3 py-3"
-      style={({ pressed }) => ({ backgroundColor: primary ? colors.primary : colors.soft, opacity: disabled ? 0.45 : pressed ? 0.7 : 1 })}
+      style={{ backgroundColor: primary ? colors.primary : colors.soft, opacity: disabled ? 0.45 : 1 }}
     >
       {icon && <Ionicons name={icon} size={20} color={primary ? '#FFFFFF' : colors.accent} />}
       <Text className="font-inter-semibold text-[15px] leading-[21px] text-center" style={{ color: primary ? '#FFFFFF' : colors.accent, flexShrink: 1 }}>
@@ -188,7 +250,7 @@ export function Back({ onPress, colors }: { onPress: () => void; colors: MemoryC
       accessibilityLabel="Go back"
       onPress={onPress}
       className="min-h-[44px] flex-row items-center gap-1 self-start"
-      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      style={{ opacity: 1 }}
     >
       <Ionicons name="chevron-back" size={23} color={colors.text} />
       <Text className="font-inter-medium text-[15px]" style={{ color: colors.text }}>Back</Text>
@@ -244,7 +306,7 @@ export function MemoryTile({
   const video = memory.media_type === 'VIDEO';
   return (
     <View className="rounded-[18px] border overflow-hidden" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${memory.title}, ${authorOf(memory)}`} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.75 : 1 })}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${memory.title}, ${authorOf(memory)}`} onPress={onPress} style={{ opacity: 1 }}>
         {photo ? (
           <AuthorizedMemoryImage
             uri={memory.media_key}
@@ -287,11 +349,11 @@ export function MemoryTile({
               accessibilityLabel={`Edit ${memory.title}`}
               onPress={onEdit}
               className="flex-1 min-h-[44px] flex-row items-center justify-center gap-1.5"
-              style={({ pressed }) => ({
+              style={{
                 borderRightWidth: onRemove ? 1 : 0,
                 borderRightColor: colors.border,
-                opacity: pressed ? 0.7 : 1,
-              })}
+                opacity: 1,
+              }}
             >
               <Ionicons name="create-outline" size={16} color={colors.accent} />
               <Text className="font-inter-medium text-[13px]" style={{ color: colors.accent }}>Edit</Text>
@@ -303,7 +365,7 @@ export function MemoryTile({
               accessibilityLabel={`Remove ${memory.title}`}
               onPress={onRemove}
               className="flex-1 min-h-[44px] flex-row items-center justify-center gap-1.5"
-              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+              style={{ opacity: 1 }}
             >
               <Ionicons name="trash-outline" size={16} color={colors.danger} />
               <Text className="font-inter-medium text-[13px]" style={{ color: colors.danger }}>Remove</Text>

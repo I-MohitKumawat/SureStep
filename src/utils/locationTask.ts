@@ -87,9 +87,13 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
   const altitudeM  = loc.coords.altitude  ?? undefined;
 
   try {
-    if (!(await getPersistedLocationSharingConsent())) return;
     const inEmergency  = (await AsyncStorage.getItem(EMERGENCY_STATE_KEY)) === 'true';
     const minIntervalMs = adaptiveIntervalMs(speedMs, inEmergency);
+
+    // ── Resolve patient ID ──────────────────────────────────────────────────
+    const patientId = await AsyncStorage.getItem(PATIENT_ID_KEY);
+    if (!patientId) return;
+    if (!(await getPersistedLocationSharingConsent(patientId))) return;
 
     // ── Rate-limit pings to adaptive interval ──────────────────────────────
     const lastPingStr = await AsyncStorage.getItem(LAST_PING_KEY);
@@ -97,10 +101,6 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
     const now         = Date.now();
     if (now - lastPingTs < minIntervalMs) return;
     await AsyncStorage.setItem(LAST_PING_KEY, String(now));
-
-    // ── Resolve patient ID ──────────────────────────────────────────────────
-    const patientId = await AsyncStorage.getItem(PATIENT_ID_KEY);
-    if (!patientId) return;
 
     // Fetch telemetry data (safe inside try-catch block of the task)
     const [batteryPct, networkStatus] = await Promise.all([
@@ -164,6 +164,10 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
  */
 export async function updateBackgroundTrackingMode(patientId: string, inEmergency: boolean): Promise<boolean> {
   try {
+    if (!patientId || !(await getPersistedLocationSharingConsent(patientId))) {
+      await stopBackgroundTracking();
+      return false;
+    }
     await AsyncStorage.setItem(PATIENT_ID_KEY, patientId);
     await AsyncStorage.setItem(EMERGENCY_STATE_KEY, inEmergency ? 'true' : 'false');
 
@@ -214,6 +218,10 @@ export async function updateBackgroundTrackingMode(patientId: string, inEmergenc
  */
 export async function startBackgroundTracking(patientId: string): Promise<boolean> {
   try {
+    if (!patientId || !(await getPersistedLocationSharingConsent(patientId))) {
+      await stopBackgroundTracking();
+      return false;
+    }
     const { status: fg } = await Location.requestForegroundPermissionsAsync();
     if (fg !== 'granted') return false;
 

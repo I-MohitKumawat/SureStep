@@ -19,7 +19,9 @@ export type RoutineCategory =
   | 'MEAL'
   | 'EXERCISE'
   | 'HYGIENE'
-  | 'APPOINTMENT';
+  | 'APPOINTMENT'
+  | 'ACTIVITY'
+  | 'CUSTOM';
 
 export type RoutineStatus = 'SCHEDULED' | 'ONGOING' | 'COMPLETED' | 'OVERDUE' | 'CANCELLED';
 
@@ -50,6 +52,10 @@ export interface RoutineDefinition {
   patient_id: string;
   title: string;
   category: RoutineCategory;
+  category_label?: string | null;
+  linked_activity_id?: string | null;
+  is_optional?: boolean;
+  schedule_timezone?: string;
   description: string | null;
   instructions?: RoutineInstruction[] | null;
   notes?: string | null;
@@ -66,6 +72,10 @@ export interface RoutineOccurrence {
   patient_id: string;
   title: string;
   category: RoutineCategory;
+  category_label?: string | null;
+  linked_activity_id?: string | null;
+  is_optional?: boolean;
+  schedule_timezone?: string;
   description: string | null;
   instructions?: RoutineInstruction[] | null;
   notes?: string | null;
@@ -79,12 +89,32 @@ export interface RoutineOccurrence {
   completion_source?: 'PATIENT_SELF' | 'CAREGIVER_ASSISTED' | 'FAMILY' | null;
   completion_notes?: string | null;
   signed_off_at?: string | null;
+  completion_event_count?: number;
   created_at: string;
+}
+
+export interface RoutineCompletionEventRecord {
+  id: string;
+  occurrence_id: string;
+  routine_id: string;
+  patient_id: string;
+  event_type: 'COMPLETED' | 'UNDONE';
+  actor_id: string;
+  actor_role: string;
+  actor_name?: string | null;
+  completion_source?: string | null;
+  reason?: string | null;
+  client_op_id?: string | null;
+  occurred_at: string;
 }
 
 export interface CreateRoutineDTO {
   title: string;
   category: RoutineCategory;
+  categoryLabel?: string | null;
+  linkedActivityId?: string | null;
+  isOptional?: boolean;
+  scheduleTimezone?: string;
   description?: string | null;
   instructions?: RoutineInstruction[] | null;
   notes?: string | null;
@@ -94,6 +124,10 @@ export interface CreateRoutineDTO {
 export interface UpdateRoutineDTO {
   title?: string;
   category?: RoutineCategory;
+  categoryLabel?: string | null;
+  linkedActivityId?: string | null;
+  isOptional?: boolean;
+  scheduleTimezone?: string;
   description?: string | null;
   instructions?: RoutineInstruction[] | null;
   notes?: string | null;
@@ -109,6 +143,7 @@ export async function fetchRoutineDefinitions(
 ): Promise<RoutineDefinition[]> {
   const res = await apiClient.get(`/patients/${patientId}/routines`, {
     params: includeInactive ? { includeInactive: 'true' } : undefined,
+    timeout: 10_000,
   });
   const routines: RoutineDefinition[] = res.data?.data?.routines ?? res.data?.routines ?? [];
   return includeInactive ? routines : routines.filter((r) => r.is_active !== false);
@@ -118,7 +153,9 @@ export async function getRoutineDefinition(
   patientId: string,
   routineId: string
 ): Promise<RoutineDefinition | null> {
-  const res = await apiClient.get(`/patients/${patientId}/routines/${routineId}`);
+  const res = await apiClient.get(`/patients/${patientId}/routines/${routineId}`, {
+    timeout: 10_000,
+  });
   return res.data?.data?.routine ?? res.data?.routine ?? null;
 }
 
@@ -126,7 +163,9 @@ export async function createRoutineDefinition(
   patientId: string,
   dto: CreateRoutineDTO
 ): Promise<RoutineDefinition> {
-  const res = await apiClient.post(`/patients/${patientId}/routines`, dto);
+  const res = await apiClient.post(`/patients/${patientId}/routines`, dto, {
+    timeout: 12_000,
+  });
   return res.data?.data?.routine ?? res.data?.routine;
 }
 
@@ -135,7 +174,9 @@ export async function updateRoutineDefinition(
   routineId: string,
   dto: UpdateRoutineDTO
 ): Promise<RoutineDefinition> {
-  const res = await apiClient.patch(`/patients/${patientId}/routines/${routineId}`, dto);
+  const res = await apiClient.patch(`/patients/${patientId}/routines/${routineId}`, dto, {
+    timeout: 12_000,
+  });
   return res.data?.data?.routine ?? res.data?.routine;
 }
 
@@ -143,7 +184,7 @@ export async function deleteRoutineDefinition(
   patientId: string,
   routineId: string
 ): Promise<void> {
-  await apiClient.delete(`/patients/${patientId}/routines/${routineId}`);
+  await apiClient.delete(`/patients/${patientId}/routines/${routineId}`, { timeout: 10_000 });
 }
 
 export async function uploadRoutineInstructionImage(
@@ -214,6 +255,7 @@ export async function fetchOccurrences(
 ): Promise<RoutineOccurrence[]> {
   const res = await apiClient.get(`/patients/${patientId}/routines/occurrences`, {
     params: date ? { date } : undefined,
+    timeout: 10_000,
   });
   const payload = res?.data?.data ?? res?.data;
   if (!payload || !Array.isArray(payload.occurrences)) {
@@ -225,9 +267,43 @@ export async function fetchOccurrences(
 /** @deprecated Use fetchOccurrences(patientId, date); kept as a named convenience. */
 export const fetchTodayOccurrences = (patientId: string) => fetchOccurrences(patientId);
 
-export async function signOffOccurrence(occurrenceId: string, notes?: string): Promise<any> {
-  const res = await apiClient.post(`/routines/occurrences/${occurrenceId}/sign-off`, { notes });
+export async function signOffOccurrence(
+  occurrenceId: string,
+  notes?: string,
+  clientOpId?: string,
+): Promise<any> {
+  const res = await apiClient.post(
+    `/routines/occurrences/${occurrenceId}/sign-off`,
+    { notes, ...(clientOpId ? { clientOpId } : {}) },
+    { timeout: 10_000 },
+  );
   return res.data?.data ?? res.data;
+}
+
+export async function undoOccurrenceCompletion(
+  occurrenceId: string,
+  reason?: string,
+  clientOpId?: string,
+): Promise<any> {
+  const res = await apiClient.post(
+    `/routines/occurrences/${occurrenceId}/undo`,
+    {
+      ...(reason ? { reason } : {}),
+      ...(clientOpId ? { clientOpId } : {}),
+    },
+    { timeout: 10_000 },
+  );
+  return res.data?.data ?? res.data;
+}
+
+export async function fetchOccurrenceHistory(
+  occurrenceId: string,
+): Promise<RoutineCompletionEventRecord[]> {
+  const res = await apiClient.get(`/routines/occurrences/${occurrenceId}/history`, {
+    timeout: 10_000,
+  });
+  const payload = res?.data?.data ?? res?.data;
+  return Array.isArray(payload?.events) ? payload.events : [];
 }
 
 // ─── Display Helpers ──────────────────────────────────────────────────────────
@@ -241,12 +317,15 @@ const CATEGORY_ALIASES: Record<string, RoutineCategory> = {
   NUTRITION: 'MEAL',
   NUTRITION_MEALS: 'MEAL',
   EXERCISE: 'EXERCISE',
-  ACTIVITY: 'EXERCISE',
   WALK: 'EXERCISE',
   HYGIENE: 'HYGIENE',
   PERSONAL_CARE: 'HYGIENE',
   APPOINTMENT: 'APPOINTMENT',
   THERAPY: 'APPOINTMENT',
+  ACTIVITY: 'ACTIVITY',
+  GAMES: 'ACTIVITY',
+  RELAXING: 'ACTIVITY',
+  CUSTOM: 'CUSTOM',
 };
 
 /**

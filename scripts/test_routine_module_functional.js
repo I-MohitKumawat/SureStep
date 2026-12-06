@@ -40,10 +40,25 @@ function loadTsModule(relPath) {
   const origLoad = Module._load;
   Module._load = function (request, parent, isMain) {
     if (request === 'react-native') {
-      return { Platform: { OS: 'android' } };
+      return { Platform: { OS: 'android' }, Alert: { alert: () => {} } };
     }
     if (request === './apiClient' || request.endsWith('/apiClient')) {
-      return { __esModule: true, default: {} };
+      return { __esModule: true, default: {}, API_BASE_URL: 'https://api.surestep.test/api/v1' };
+    }
+    if (request === '@react-native-async-storage/async-storage') {
+      return { __esModule: true, default: { getItem: async () => null, setItem: async () => {}, removeItem: async () => {}, getAllKeys: async () => [] } };
+    }
+    if (request === 'expo-secure-store') {
+      return { isAvailableAsync: async () => false };
+    }
+    if (request === 'expo-crypto') {
+      const crypto = require('node:crypto');
+      return {
+        randomUUID: () => crypto.randomUUID(),
+        getRandomBytesAsync: async (n) => crypto.randomBytes(n),
+        digest: async (_alg, data) => crypto.createHash('sha256').update(Buffer.from(data)).digest(),
+        CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+      };
     }
     if (request.startsWith('.')) {
       const base = path.resolve(path.dirname(parent.filename), request);
@@ -90,7 +105,7 @@ test('Adapters enable full universal scheduling and private step photos across r
     assert.strictEqual(adapter.showFamilyNotes, true, `${role} must allow notes`);
     assert.strictEqual(adapter.allowDeleteInEditMode, true, `${role} must allow delete in edit mode`);
     assert.strictEqual(adapter.allowStepPhotos, true, `${role} must allow optional private step photos`);
-    assert.strictEqual(adapter.showCategoryInput, false, `${role} must restrict categories to canonical options`);
+    assert.strictEqual(adapter.showCategoryInput, true, `${role} enables custom category input when CUSTOM is selected`);
   }
 });
 
@@ -150,8 +165,8 @@ test('Edit initial form state preserves multi-time, weekly custom days, structur
   assert.strictEqual(form.familyNotes, 'Bring phone and water bottle.');
 });
 
-test('tryNormalizeRoutineCategory strictly accepts 5 canonical categories and preserves legacy on edit', () => {
-  for (const cat of ['MEDICATION', 'MEAL', 'EXERCISE', 'HYGIENE', 'APPOINTMENT']) {
+test('tryNormalizeRoutineCategory strictly accepts 7 canonical categories and preserves legacy on edit', () => {
+  for (const cat of ['MEDICATION', 'MEAL', 'EXERCISE', 'HYGIENE', 'APPOINTMENT', 'ACTIVITY', 'CUSTOM']) {
     assert.strictEqual(serviceMod.tryNormalizeRoutineCategory(cat), cat);
     assert.strictEqual(serviceMod.tryNormalizeRoutineCategory(cat.toLowerCase()), cat);
   }

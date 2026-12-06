@@ -246,7 +246,7 @@ export async function writeLocationPing(params: {
       if (pings.length > 0) {
         try {
           const { default: apiClient } = await import('./apiClientImport');
-          await apiClient.post('/location/pings/sync', pings);
+          await apiClient.post('/location/pings/sync', pings, { timeout: 12_000 });
           await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY);
         } catch (_) { /* sync failed — will retry next time */ }
       }

@@ -27,6 +27,7 @@ import { useRoutinePermissions } from '../../hooks/useRoutinePermissions';
 import type { RoutineDefinition } from '../../services/routineService';
 import { useTheme } from '../../theme/ThemeContext';
 import { taskToOccurrenceView } from '../../utils/routineUtils';
+import { confirmEarlyRoutineCompletionIfNeeded } from '../../utils/routineConfirmation';
 
 type ScreenTab = 'daily_flow' | 'care_plan';
 
@@ -41,13 +42,13 @@ type Props = {
 };
 
 export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route }) => {
-  const { user } = useAuth();
+  const { user, suppressEarlyRoutineConfirmation, setSuppressEarlyRoutineConfirmation } = useAuth();
   const theme = useTheme();
   const patientId = route.params?.patientId || user?.id || '';
   const patientName = route.params?.patientName || user?.name || 'Patient';
 
   const perms = useRoutinePermissions(patientId);
-  const { tasks: contextTasks, loadTasksForPatient, updateTaskStatus } = useTasks();
+  const { tasks: contextTasks, loadTasksForPatient, updateTaskStatus, undoTaskStatus } = useTasks();
   const {
     filteredRoutines,
     loading: templatesLoading,
@@ -115,19 +116,52 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
   const handleSignOff = useCallback(
     async (occurrenceId: string) => {
       if (!perms.canSignOffOccurrence) return;
+      const target = occurrences.find((o) => o.id === occurrenceId);
+      if (!target) return;
+      await confirmEarlyRoutineCompletionIfNeeded({
+        occurrence: target,
+        suppressNonMedicationEarlyConfirmation: suppressEarlyRoutineConfirmation,
+        onSuppressFutureNonMedication: () => setSuppressEarlyRoutineConfirmation(true),
+        onConfirmComplete: async () => {
+          setSigningOffId(occurrenceId);
+          try {
+            await updateTaskStatus(occurrenceId, 'done');
+          } catch (err: any) {
+            Alert.alert(
+              'Sign-off failed',
+              err?.response?.data?.message || err?.message || 'Could not sign off this routine.',
+            );
+          } finally {
+            setSigningOffId(null);
+          }
+        },
+      });
+    },
+    [
+      occurrences,
+      perms.canSignOffOccurrence,
+      setSuppressEarlyRoutineConfirmation,
+      suppressEarlyRoutineConfirmation,
+      updateTaskStatus,
+    ],
+  );
+
+  const handleUndo = useCallback(
+    async (occurrenceId: string) => {
+      if (!perms.canSignOffOccurrence) return;
       setSigningOffId(occurrenceId);
       try {
-        await updateTaskStatus(occurrenceId, 'done');
+        await undoTaskStatus(occurrenceId, 'Undone from routine list');
       } catch (err: any) {
         Alert.alert(
-          'Sign-off failed',
-          err?.response?.data?.message || err?.message || 'Could not sign off this routine.',
+          'Undo failed',
+          err?.response?.data?.message || err?.message || 'Could not undo routine completion.',
         );
       } finally {
         setSigningOffId(null);
       }
     },
-    [perms.canSignOffOccurrence, updateTaskStatus],
+    [perms.canSignOffOccurrence, undoTaskStatus],
   );
 
   const editorScreenName =
@@ -154,8 +188,9 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
     });
   };
 
-  const doneCount = occurrences.filter((o) => o.status === 'COMPLETED').length;
-  const totalCount = occurrences.length;
+  const requiredOccurrences = occurrences.filter((o) => o.status !== 'CANCELLED' && !o.is_optional);
+  const doneCount = requiredOccurrences.filter((o) => o.status === 'COMPLETED').length;
+  const totalCount = requiredOccurrences.length;
 
   return (
     <SafeAreaView
@@ -311,6 +346,7 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
                 canSignOff={perms.canSignOffOccurrence}
                 signingOff={signingOffId === occ.id}
                 onSignOff={() => void handleSignOff(occ.id)}
+                onUndo={() => void handleUndo(occ.id)}
               />
             ))
           )}

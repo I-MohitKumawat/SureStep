@@ -68,6 +68,8 @@ const CATEGORY_ICONS: Record<
   EXERCISE: 'walk-outline',
   HYGIENE: 'water-outline',
   APPOINTMENT: 'calendar-outline',
+  ACTIVITY: 'game-controller-outline',
+  CUSTOM: 'pricetag-outline',
 };
 
 /* Accessible category colors for dark mode */
@@ -99,6 +101,14 @@ const DARK_CATEGORY_COLORS: Record<
     foreground: '#C4B5FD',
     background: '#302942',
   },
+  ACTIVITY: {
+    foreground: '#6EE7B7',
+    background: '#203E32',
+  },
+  CUSTOM: {
+    foreground: '#CBD5E1',
+    background: '#27303F',
+  },
 };
 
 export const RoutineCard: React.FC<
@@ -128,7 +138,7 @@ export const RoutineCard: React.FC<
     width < 360 || fontScale > 1.3;
 
   const visual =
-    getCategoryVisual(routine.category);
+    getCategoryVisual(routine.category, routine.category_label);
 
   const times =
     getRoutineTimes(routine);

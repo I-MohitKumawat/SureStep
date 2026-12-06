@@ -20,6 +20,7 @@ import {
   type RoutineInstruction,
   type RoutineOccurrence,
 } from '../services/routineService';
+import { ACTIVITY_TYPE_MAP } from '../services/activityService';
 import type {
   RoutineEditorValidationResult,
   RoutineFormState,
@@ -142,8 +143,14 @@ export function getRoutineTimes(routine?: Partial<RoutineDefinition> | null): st
   return [];
 }
 
-export function getCategoryVisual(category?: string | null) {
+export function getCategoryVisual(category?: string | null, categoryLabel?: string | null) {
   const normalized = tryNormalizeRoutineCategory(category);
+  if (normalized === 'CUSTOM' && categoryLabel && categoryLabel.trim()) {
+    return {
+      ...CATEGORY_THEME_MAP.CUSTOM,
+      label: categoryLabel.trim(),
+    };
+  }
   if (normalized) return CATEGORY_THEME_MAP[normalized];
   if (category && category.trim()) {
     return {
@@ -159,12 +166,26 @@ export function getCategoryVisual(category?: string | null) {
 export function getCategoryLabelForRole(
   category: RoutineCategory,
   role: 'patient' | 'family' | 'caregiver',
+  categoryLabel?: string | null,
 ): string {
+  if (category === 'CUSTOM' && categoryLabel && categoryLabel.trim()) {
+    return categoryLabel.trim();
+  }
   const option = ROUTINE_CATEGORY_OPTIONS.find((opt) => opt.category === category);
   if (option) {
     return role === 'family' && option.familyLabel ? option.familyLabel : option.label;
   }
   return CATEGORY_THEME_MAP[category]?.label ?? category;
+}
+
+export function resolveDeviceTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz && tz.trim()) return tz.trim();
+  } catch {
+    // Fallback below
+  }
+  return 'Asia/Kolkata';
 }
 
 export interface ParsedRoutineContent {
@@ -374,6 +395,19 @@ export function buildInitialRoutineFormState(
   return {
     title: routine?.title ?? '',
     category: parsedCategory,
+    categoryLabel:
+      parsedCategory === 'CUSTOM' && typeof routine?.category_label === 'string'
+        ? routine.category_label
+        : '',
+    linkedActivityId:
+      parsedCategory === 'ACTIVITY' && typeof routine?.linked_activity_id === 'string'
+        ? routine.linked_activity_id
+        : null,
+    isOptional: parsedCategory === 'MEDICATION' ? false : Boolean(routine?.is_optional),
+    scheduleTimezone:
+      typeof routine?.schedule_timezone === 'string' && routine.schedule_timezone.trim()
+        ? routine.schedule_timezone.trim()
+        : resolveDeviceTimezone(),
     legacyCategory,
     frequency,
     recurrencePreset: isEditing ? inferRecurrencePreset(frequency, daysOfWeek) : 'DAILY',
@@ -398,6 +432,33 @@ export function validateRoutineForm(
     return {
       valid: false,
       message: 'Please select a routine category.',
+    };
+  }
+
+  if (form.category === 'CUSTOM') {
+    const labelLen = (form.categoryLabel ?? '').trim().length;
+    if (labelLen < 2 || labelLen > 60) {
+      return {
+        valid: false,
+        message: 'Please enter a custom category label between 2 and 60 characters.',
+      };
+    }
+  }
+
+  if (form.category === 'ACTIVITY') {
+    const actId = (form.linkedActivityId ?? '').trim();
+    if (!actId || !ACTIVITY_TYPE_MAP[actId]) {
+      return {
+        valid: false,
+        message: 'Please choose an existing activity to link with this routine.',
+      };
+    }
+  }
+
+  if (form.category === 'MEDICATION' && form.isOptional) {
+    return {
+      valid: false,
+      message: 'Medication routines cannot be marked optional.',
     };
   }
 
@@ -502,10 +563,15 @@ export function serializeRoutineForm(
       : null;
 
   const trimmedNotes = form.familyNotes.trim();
+  const trimmedLabel = (form.categoryLabel ?? '').trim();
 
   return {
     title: form.title.trim(),
     ...(form.category ? { category: form.category } : {}),
+    categoryLabel: form.category === 'CUSTOM' ? (trimmedLabel || null) : null,
+    linkedActivityId: form.category === 'ACTIVITY' ? (form.linkedActivityId || null) : null,
+    isOptional: form.category === 'MEDICATION' ? false : Boolean(form.isOptional),
+    scheduleTimezone: (form.scheduleTimezone || resolveDeviceTimezone()).trim(),
     description: descriptionText,
     instructions,
     notes: trimmedNotes ? trimmedNotes : null,
@@ -518,7 +584,7 @@ export function serializeRoutineForm(
   };
 }
 
-import { formatLocalHHMM } from './dateUtils';
+import { formatLocalHHMM, formatLocalYYYYMMDD } from './dateUtils';
 
 /**
  * Selects the current focused occurrence for Patient Home.
@@ -610,6 +676,10 @@ export function taskToOccurrenceView(task: any): RoutineOccurrence {
     patient_id: task.patientId ?? task.patient_id ?? '',
     title: task.title ?? '',
     category,
+    category_label: task.categoryLabel ?? task.category_label ?? null,
+    linked_activity_id: task.linkedActivityId ?? task.linked_activity_id ?? null,
+    is_optional: Boolean(task.isOptional ?? task.is_optional),
+    schedule_timezone: task.scheduleTimezone ?? task.schedule_timezone ?? undefined,
     description:
       task.instructionsMd ??
       task.instructions_md ??
@@ -627,4 +697,60 @@ export function taskToOccurrenceView(task: any): RoutineOccurrence {
     completion_source: task.completionSource ?? null,
     created_at: task.createdAt ?? '',
   };
+}
+
+function getDateAndTimeInZone(date: Date, timeZone: string): { dateStr: string; timeStr: string } {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).formatToParts(date);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    const rawHour = get('hour');
+    const hh = rawHour === '24' ? '00' : rawHour.padStart(2, '0');
+    return {
+      dateStr: `${get('year')}-${get('month')}-${get('day')}`,
+      timeStr: `${hh}:${get('minute').padStart(2, '0')}:${get('second').padStart(2, '0')}`,
+    };
+  } catch {
+    return {
+      dateStr: formatLocalYYYYMMDD(date),
+      timeStr: `${formatLocalHHMM(date)}:00`,
+    };
+  }
+}
+
+/**
+ * Returns true if the occurrence is being completed strictly ahead of its
+ * scheduled date/time in the routine's timezone.
+ */
+export function isEarlyOccurrenceCompletion(
+  occurrence: {
+    scheduled_date?: string | null;
+    scheduled_time?: string | null;
+    schedule_timezone?: string | null;
+    status?: string | null;
+  },
+  now: Date = new Date(),
+): boolean {
+  if (!occurrence || occurrence.status === 'COMPLETED' || occurrence.status === 'CANCELLED') {
+    return false;
+  }
+  const schedDate = String(occurrence.scheduled_date || '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1];
+  const timeMatch = String(occurrence.scheduled_time || '')
+    .trim()
+    .match(/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/);
+  if (!schedDate || !timeMatch) return false;
+  const schedTime = `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}:${timeMatch[3] ?? '00'}`;
+  const tz = occurrence.schedule_timezone?.trim() || resolveDeviceTimezone();
+  const { dateStr: nowDate, timeStr: nowTime } = getDateAndTimeInZone(now, tz);
+  if (schedDate > nowDate) return true;
+  if (schedDate === nowDate && schedTime > nowTime) return true;
+  return false;
 }

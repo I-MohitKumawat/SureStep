@@ -1,5 +1,7 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, RefreshControl, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useAuth } from '../../hooks/useAuth';
@@ -19,6 +21,8 @@ import {
   SettingsPage,
   SettingsCard,
   SettingsHeading,
+  SettingsDivider,
+  type SettingsIcon,
   SettingsText,
   SettingsAvatar,
   SettingsButton,
@@ -39,7 +43,7 @@ const INITIAL_JOIN_CAPABILITIES: RetainedCapabilities = {
 
 export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   const p = useSettingsPalette();
-  const { user, refreshUser } = useAuth();
+  const { user, isOfflineMode, refreshUser } = useAuth();
   const {
     careMode,
     canManageOwnRoutines,
@@ -67,6 +71,8 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
 
   const [editingCaps, setEditingCaps] = useState(false);
   const [draftCaps, setDraftCaps] = useState<RetainedCapabilities>(INITIAL_JOIN_CAPABILITIES);
+  const [initialCaps, setInitialCaps] = useState<RetainedCapabilities>(INITIAL_JOIN_CAPABILITIES);
+  const capsLock = useRef(false);
   const [savingCaps, setSavingCaps] = useState(false);
   const [capsError, setCapsError] = useState<string | null>(null);
 
@@ -87,6 +93,12 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       setCircleId(null);
       setCircleName(null);
       setPendingReq(null);
+      setLoading(false);
+      return;
+    }
+
+    if (isOfflineMode) {
+      setLoadError('Care Circle details and membership changes require an active internet connection.');
       setLoading(false);
       return;
     }
@@ -114,7 +126,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
         setLoading(false);
       }
     }
-  }, [patientId, refreshUser]);
+  }, [patientId, isOfflineMode, refreshUser]);
 
   useFocusEffect(
     useCallback(() => {
@@ -128,6 +140,10 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   );
 
   const verify = async () => {
+    if (isOfflineMode) {
+      setError('Joining a Care Circle requires an active internet connection.');
+      return;
+    }
     if (!/^\d{6}$/.test(code) || checking || submitting) return;
     const seq = ++validationSeq.current;
     setChecking(true);
@@ -155,6 +171,9 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const canSubmitJoin =
+    !isOfflineMode &&
+    !pendingReq &&
+    !hasActiveCareCircle &&
     Boolean(invite) &&
     ack &&
     verifiedCode === code &&
@@ -166,6 +185,10 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
     family.length === 0;
 
   const join = async () => {
+    if (isOfflineMode) {
+      setError('Joining a Care Circle requires an active internet connection.');
+      return;
+    }
     if (!canSubmitJoin || requestRef.current || !patientId) return;
     requestRef.current = true;
     setSubmitting(true);
@@ -200,21 +223,40 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
 
   const openEditCapabilities = () => {
     setCapsError(null);
-    setDraftCaps({
-      manageOwnRoutines: canManageOwnRoutines,
-      findCaregivers: canFindCaregivers,
-    });
+    const current = { manageOwnRoutines: canManageOwnRoutines, findCaregivers: canFindCaregivers };
+    setDraftCaps(current);
+    setInitialCaps(current);
     setEditingCaps(true);
   };
 
+  const capsChanged = draftCaps.manageOwnRoutines !== initialCaps.manageOwnRoutines ||
+    draftCaps.findCaregivers !== initialCaps.findCaregivers;
+  const closePreferences = () => {
+    if (capsLock.current) return;
+    const close = () => { setEditingCaps(false); setCapsError(null); };
+    if (!capsChanged) { close(); return; }
+    Alert.alert('Discard changes?', 'Your new preferences have not been saved.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard changes', style: 'destructive', onPress: close },
+    ]);
+  };
+
   const saveCapabilities = async () => {
+    if (isOfflineMode) {
+      setCapsError('Preference and permission changes require an active internet connection.');
+      return;
+    }
     if (
-      savingCaps ||
+      capsLock.current ||
+      !capsChanged ||
+      onboardingSource === 'FAMILY' ||
+      careMode === null ||
       draftCaps.manageOwnRoutines === null ||
       draftCaps.findCaregivers === null
     ) {
       return;
     }
+    capsLock.current = true;
     setSavingCaps(true);
     setCapsError(null);
     try {
@@ -230,11 +272,16 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
           'Could not save your preferences. Please try again.',
       );
     } finally {
+      capsLock.current = false;
       setSavingCaps(false);
     }
   };
 
   const confirmLeaveCircle = async () => {
+    if (isOfflineMode) {
+      setLeaveError('Leaving a Care Circle requires an active internet connection.');
+      return;
+    }
     if (!circleId || leaving) return;
     setLeaving(true);
     setLeaveError(null);
@@ -252,13 +299,24 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const joined = Boolean(circleId || circleName || family.length > 0 || hasActiveCareCircle);
-  const canSelfUpdateCapabilities = onboardingSource !== 'FAMILY';
+  const canSelfUpdateCapabilities = !isOfflineMode && onboardingSource !== 'FAMILY';
+  const infoRow = (icon: SettingsIcon, label: string, value: string) => (
+    <View className="flex-row items-center gap-3 py-1">
+      <View className="w-[46px] h-[46px] rounded-[14px] items-center justify-center" style={{ backgroundColor: p.tint }}>
+        <Ionicons name={icon} size={23} color={p.accent} />
+      </View>
+      <View className="flex-1 gap-1">
+        <Text className="font-inter-medium text-[13px]" style={{color:p.muted}}>{label}</Text>
+        <Text className="font-inter-semibold text-[16px] leading-[23px]" style={{color:p.text}}>{value}</Text>
+      </View>
+    </View>
+  );
 
   return (
     <>
       <SettingsPage
         title="Care Circle"
-        subtitle="Connect with the people supporting you and choose what you manage yourself."
+        subtitle="Your support network, your choices."
         patientId={patientId}
         onBack={() => {
           if (!submitting && !savingCaps && !leaving) navigation.goBack();
@@ -273,7 +331,15 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
         }
       >
         <SettingsCard>
-          <SettingsHeading>{circleName || 'Your connections'}</SettingsHeading>
+          <View className="flex-row items-center gap-3">
+            <View className="w-[58px] h-[58px] rounded-[18px] items-center justify-center" style={{backgroundColor:p.tint}}>
+              <Ionicons name="people-outline" size={29} color={p.accent}/>
+            </View>
+            <View className="flex-1 gap-1">
+              <SettingsHeading>{loading || loadError ? 'Your connections' : joined ? circleName || 'Your Care Circle' : pendingReq ? 'Request sent' : 'Independent care'}</SettingsHeading>
+              <SettingsText muted>{loading ? 'Checking your connection…' : loadError ? 'Status unavailable' : joined ? 'Connected to a Care Circle' : pendingReq ? 'Waiting for approval' : 'Not connected to a Care Circle'}</SettingsText>
+            </View>
+          </View>
           {loading ? (
             <ActivityIndicator color={p.accent} />
           ) : loadError ? (
@@ -283,7 +349,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
             </>
           ) : joined ? (
             <>
-              <SettingsText muted>Connected care network</SettingsText>
+              <SettingsDivider />
               {family.length === 0 ? (
                 <SettingsText muted>
                   You belong to {circleName || 'a Care Circle'}. No other members are listed yet.
@@ -306,21 +372,11 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                 label="View my people"
                 onPress={() => navigation.navigate('PatientTabs', { screen: 'FamilyTab' })}
               />
-              {circleId && (
-                <SettingsButton
-                  secondary
-                  danger
-                  label="Leave Care Circle"
-                  onPress={() => {
-                    setLeaveError(null);
-                    setLeaveConfirmOpen(true);
-                  }}
-                />
-              )}
+
             </>
           ) : (
             <SettingsText muted>
-              You are currently using SureStep independently with no active Care Circle.
+              You can connect with family or a caregiver whenever you are ready.
             </SettingsText>
           )}
         </SettingsCard>
@@ -331,51 +387,12 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
             <SettingsText muted>Care management status unavailable.</SettingsText>
           ) : (
             <>
-              <SettingsText>
-                Routines:{' '}
-                {canManageOwnRoutines
-                  ? "I manage my own routines"
-                  : 'Managed by my care circle'}
-              </SettingsText>
-              <SettingsText>
-                Caregiver discovery:{' '}
-                {canFindCaregivers
-                  ? 'I can search for caregivers'
-                  : 'Managed by my care circle'}
-              </SettingsText>
-              <SettingsText muted>
-                You can always view and complete your daily routines.
-              </SettingsText>
-              {canSelfUpdateCapabilities && !editingCaps && (
-                <SettingsButton
-                  secondary
-                  label="Change my preferences"
-                  onPress={openEditCapabilities}
-                />
-              )}
-              {editingCaps && (
-                <View className="gap-3 pt-1">
-                  <RetainedCapabilitiesFields
-                    value={draftCaps}
-                    onChange={setDraftCaps}
-                    disabled={savingCaps}
-                  />
-                  {capsError && <SettingsNotice error message={capsError} />}
-                  <SettingsButton
-                    label="Save preferences"
-                    busy={savingCaps}
-                    onPress={() => void saveCapabilities()}
-                  />
-                  <SettingsButton
-                    secondary
-                    label="Cancel"
-                    disabled={savingCaps}
-                    onPress={() => {
-                      setEditingCaps(false);
-                      setCapsError(null);
-                    }}
-                  />
-                </View>
+              {infoRow('calendar-outline', 'My routines', canManageOwnRoutines ? 'I manage my routines' : 'Managed by my care network')}
+              <SettingsDivider />
+              {infoRow('search-outline', 'Finding caregivers', canFindCaregivers ? 'I can find caregivers' : 'Managed by my care network')}
+              <SettingsText muted>You can still view and complete your daily routines.</SettingsText>
+              {canSelfUpdateCapabilities && (
+                <SettingsButton secondary icon="options-outline" label="Change my preferences" onPress={openEditCapabilities} />
               )}
             </>
           )}
@@ -386,7 +403,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
           !joined &&
           (pendingReq ? (
             <SettingsCard>
-              <SettingsHeading>Request pending approval</SettingsHeading>
+              <View className="flex-row items-center gap-2"><Ionicons name="time-outline" size={24} color={p.accent}/><SettingsHeading>Waiting for approval</SettingsHeading></View>
               <SettingsText>
                 You asked to join {pendingReq.circle_name}
                 {pendingReq.owner_name ? ` (organizer: ${pendingReq.owner_name})` : ''}. The circle
@@ -410,7 +427,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
             </SettingsCard>
           ) : (
             <SettingsCard>
-              <SettingsHeading>Join a Care Circle</SettingsHeading>
+              <View className="flex-row items-center gap-2"><Ionicons name="key-outline" size={24} color={p.accent}/><SettingsHeading>Join a Care Circle</SettingsHeading></View>
               <SettingsText muted>
                 Ask your family member or caregiver for their six-digit invitation code.
               </SettingsText>
@@ -427,25 +444,25 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                   setJoinCaps(INITIAL_JOIN_CAPABILITIES);
                   setError(null);
                 }}
-                editable={!submitting}
+                editable={!submitting && !isOfflineMode}
                 keyboardType="number-pad"
                 maxLength={6}
-                placeholder="000000"
+                placeholder="– – – – – –"
                 placeholderTextColor={p.muted}
                 className="min-h-[60px] text-center font-inter-semibold text-[24px] tracking-widest border rounded-[14px] px-3"
                 style={{ backgroundColor: p.soft, borderColor: p.border, color: p.text }}
               />
               <SettingsButton
                 label="Check code"
-                secondary
-                disabled={code.length !== 6 || submitting}
+                icon="arrow-forward-outline"
+                disabled={code.length !== 6 || submitting || isOfflineMode}
                 busy={checking}
                 onPress={() => void verify()}
               />
               {error && <SettingsNotice error message={error} />}
               {invite && (
                 <View className="gap-3">
-                  <SettingsNotice message="Joining a Care Circle adds support from people you invite and approve. Your routines, memories, and chosen independence settings stay yours." />
+                  <SettingsNotice message="Joining a Care Circle connects you with a support network after approval. Review the organizer and choose your preferences before requesting to join." />
                   <SettingsHeading>{invite.circleName || 'Care Circle'}</SettingsHeading>
                   <SettingsText muted>
                     Organizer: {invite.ownerName || 'Name not provided'}
@@ -475,7 +492,34 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
               )}
             </SettingsCard>
           ))}
+        {!loading && !loadError && !isOfflineMode && joined && circleId && (
+          <SettingsCard>
+            <SettingsHeading>Membership</SettingsHeading>
+            <SettingsText muted>You can leave your Care Circle if your care arrangements change.</SettingsText>
+            <SettingsButton secondary danger icon="log-out-outline" label="Leave Care Circle" onPress={() => { setLeaveError(null); setLeaveConfirmOpen(true); }} />
+          </SettingsCard>
+        )}
       </SettingsPage>
+
+      <Modal visible={editingCaps} animationType="slide" presentationStyle="fullScreen" onRequestClose={closePreferences}>
+        <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1, backgroundColor:p.bg}}>
+          <View className="px-4 py-4 gap-2" style={{borderBottomWidth:1,borderColor:p.border}}>
+            <Text accessibilityRole="header" className="font-inter-semibold text-[26px] leading-[34px]" style={{color:p.text}}>My preferences</Text>
+            <SettingsText muted>Choose what you want to manage yourself.</SettingsText>
+          </View>
+          <ScrollView style={{flex:1}} contentContainerStyle={{padding:16,gap:16,width:'100%',maxWidth:640,alignSelf:'center'}} showsVerticalScrollIndicator={false}>
+            <RetainedCapabilitiesFields value={draftCaps} onChange={setDraftCaps} disabled={savingCaps || isOfflineMode || !canSelfUpdateCapabilities} />
+            {isOfflineMode && <SettingsNotice message="Reconnect to save your preferences." />}
+          </ScrollView>
+          <View style={{backgroundColor:p.surface,borderTopWidth:1,borderColor:p.border,padding:16}}>
+            <View className="gap-2" style={{width:'100%',maxWidth:640,alignSelf:'center'}}>
+              {capsError && <SettingsNotice error message={capsError}/>}
+              <SettingsButton icon="checkmark-outline" label="Save preferences" busy={savingCaps} disabled={!capsChanged || !canSelfUpdateCapabilities || careMode === null || draftCaps.manageOwnRoutines === null || draftCaps.findCaregivers === null} onPress={() => void saveCapabilities()} />
+              <SettingsButton secondary label="Cancel" disabled={savingCaps} onPress={closePreferences} />
+            </View>
+          </View>
+        </SafeAreaView>
+      </Modal>
 
       <Modal
         transparent

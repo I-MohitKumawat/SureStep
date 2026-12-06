@@ -14,6 +14,8 @@ import React, {
   createContext, useCallback, useContext, useEffect,
   useMemo, useRef, useState, type ReactNode,
 } from 'react';
+import { AppState } from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import { getAuth, onAuthStateChanged, signOut, getIdToken, type FirebaseAuthTypes } from '@react-native-firebase/auth';
 import * as Location from 'expo-location';
 import * as Battery from 'expo-battery';
@@ -22,7 +24,7 @@ import type { CareContext } from '../types/api.types';
 import { resolveLanguageCode } from '../constants/languages';
 import { setFirebaseTokenResolver, clearFirebaseTokenResolver } from '../services/apiClient';
 import { connectSocket, disconnectSocket, getSocket, setSocketTokenResolver } from '../services/socketClient';
-import { getMe } from '../services/userService';
+import { getMe, getPatientProfile, updateMyPreferences } from '../services/userService';
 import { bootstrapFcmToken } from '../services/fcmTokenService';
 import { bootstrapExpoPushToken } from '../services/expoPushService';
 import locationService from '../services/locationService';
@@ -37,6 +39,19 @@ import {
   stopBackgroundLocationUpdates,
 } from '../services/backgroundLocationService';
 import { stopBackgroundTracking } from '../utils/locationTask';
+import {
+  getEligibleOfflineAuthSnapshot,
+  OFFLINE_CACHE_TTLS,
+  purgeAllOfflineCaches,
+  purgeOfflineCacheForUser,
+  readEncryptedUserCache,
+  saveOfflineAuthSnapshot,
+  setOfflineCacheActiveUser,
+  updateOfflineAuthSnapshotFields,
+  writeEncryptedUserCache,
+  type OfflineAuthSnapshot,
+  type OfflineCachedEmergencyContact,
+} from '../utils/offlineCache';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -57,6 +72,7 @@ export type AuthUser = {
   city?:               string;
   date_of_birth?:      string;
   gender?:             string;
+  suppress_early_routine_confirmation?: boolean;
 };
 
 export type RefreshUserResult = {
@@ -73,8 +89,16 @@ type AuthContextValue = {
   networkError:         boolean;
   networkErrorMessage?: string | null;
   isRetrying:           boolean;
+  isOfflineMode:        boolean;
+  offlineAvailable:     boolean;
+  offlineCachedAt:      number | null;
+  offlineEmergencyContact: OfflineCachedEmergencyContact | null;
+  suppressEarlyRoutineConfirmation: boolean;
   retryAuth:            () => Promise<void>;
   refreshUser:          () => Promise<RefreshUserResult>;
+  enterOfflineMode:     () => Promise<boolean>;
+  setSuppressEarlyRoutineConfirmation: (value: boolean) => Promise<void>;
+  cacheEmergencyContactSnapshot: (contact: Partial<OfflineCachedEmergencyContact>) => Promise<void>;
   login:                (user: AuthUser, careCtx?: CareContext, role?: UserRoleType) => void;
   logout:               () => void;
   setStatus:            (s: AuthStatus) => void;
@@ -90,6 +114,13 @@ export const AuthContext = createContext<AuthContextValue | undefined>(undefined
 const isKnownAppRole = (role: unknown): role is UserRoleType =>
   role === 'PATIENT' || role === 'FAMILY' || role === 'CAREGIVER';
 
+const REVOKED_FIREBASE_CODES = new Set([
+  'auth/user-disabled',
+  'auth/user-not-found',
+  'auth/user-token-expired',
+  'auth/invalid-user-token',
+]);
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [status,              setStatus]              = useState<AuthStatus>('loading');
   const [user,                setUser]                = useState<AuthUser | null>(null);
@@ -99,7 +130,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [networkError,        setNetworkError]        = useState(false);
   const [networkErrorMessage, setNetworkErrorMessage] = useState<string | null>(null);
   const [isRetrying,          setIsRetrying]          = useState(false);
+  const [isOfflineMode,       setIsOfflineMode]       = useState(false);
+  const [offlineAvailable,    setOfflineAvailable]    = useState(false);
+  const [offlineCachedAt,     setOfflineCachedAt]     = useState<number | null>(null);
+  const [offlineEmergencyContact, setOfflineEmergencyContact] = useState<OfflineCachedEmergencyContact | null>(null);
   const resolutionSeq = useRef(0);
+  const offlineSnapshotRef = useRef<OfflineAuthSnapshot | null>(null);
+  const lastResolvedUserIdRef = useRef<string | null>(null);
+  const lastFirebaseUidRef = useRef<string | null>(null);
 
   const resolveSession = useCallback(async (fbUser: FirebaseAuthTypes.User): Promise<RefreshUserResult> => {
     const currentSeq = ++resolutionSeq.current;
@@ -113,13 +151,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       const resActiveRole = resData?.activeRole || dbUser?.role;
       const resCareContext = resData?.careContext || null;
 
+      // Account switched on device: invalidate session cache fence and purge prior user's caches cleanly
+      if (lastResolvedUserIdRef.current && dbUser?.id && lastResolvedUserIdRef.current !== dbUser.id) {
+        setOfflineCacheActiveUser(null);
+        void purgeOfflineCacheForUser(lastResolvedUserIdRef.current, lastFirebaseUidRef.current);
+      }
+
       // Fail closed for missing user row or unknown/malformed role
       const roleCandidate =
         resActiveRole && resActiveRole !== 'NEW_USER' ? resActiveRole : dbUser?.role;
       if (!dbUser?.id || !isKnownAppRole(roleCandidate)) {
+        setOfflineCacheActiveUser(null);
+        void purgeOfflineCacheForUser(dbUser?.id ?? lastResolvedUserIdRef.current, fbUser.uid);
+        offlineSnapshotRef.current = null;
         setUser(null);
         setCareContext(null);
         setActiveRole(null);
+        setIsOfflineMode(false);
+        setOfflineAvailable(false);
+        setOfflineCachedAt(null);
+        setOfflineEmergencyContact(null);
         setNetworkError(false);
         setNetworkErrorMessage(null);
         console.log('[AUTH] Status transition -> no_role');
@@ -141,16 +192,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         Boolean(dbUser.name && String(dbUser.name).trim()) &&
         (dbUser.onboarding_complete !== false || Boolean(profiles.profileSubmitted));
 
+      const suppressEarly = Boolean(
+        resCareContext?.preferences?.suppressEarlyRoutineConfirmation ??
+          dbUser.suppress_early_routine_confirmation,
+      );
+
       if (!isProfileComplete) {
+        setOfflineCacheActiveUser(null);
+        void purgeOfflineCacheForUser(dbUser.id, fbUser.uid);
+        offlineSnapshotRef.current = null;
         setUser({
           id:        dbUser.id,
           phone:     dbUser.phone || fbUser.phoneNumber || '',
           name:      dbUser.name || '',
           role:      roleCandidate,
           photo_url: dbUser.photo_url || undefined,
+          suppress_early_routine_confirmation: suppressEarly,
         });
         setCareContext(resCareContext);
         setActiveRole(roleCandidate);
+        setIsOfflineMode(false);
+        setOfflineAvailable(false);
+        setOfflineCachedAt(null);
+        setOfflineEmergencyContact(null);
         setNetworkError(false);
         setNetworkErrorMessage(null);
         console.log('[AUTH] Status transition -> no_profile');
@@ -168,12 +232,84 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         city:                dbUser.city || undefined,
         date_of_birth:       dbUser.date_of_birth || undefined,
         gender:              dbUser.gender || undefined,
+        suppress_early_routine_confirmation: suppressEarly,
       };
+      lastResolvedUserIdRef.current = resolvedUser.id;
+      lastFirebaseUidRef.current = fbUser.uid;
       setUser(resolvedUser);
       setCareContext(resCareContext);
       setActiveRole(roleCandidate);
       setNetworkError(false);
       setNetworkErrorMessage(null);
+      setIsOfflineMode(false);
+      setOfflineAvailable(false);
+      setOfflineCachedAt(null);
+
+      // Persist limited encrypted offline session & emergency contact strictly for authenticated PATIENTs
+      if (resolvedUser.role === 'PATIENT') {
+        const sessionEpoch = setOfflineCacheActiveUser(resolvedUser.id);
+        const verifiedAtMs = Date.now();
+        void (async () => {
+          if (currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) return;
+          const cachedContact =
+            (await readEncryptedUserCache<OfflineCachedEmergencyContact>(resolvedUser.id, 'emergency_contact'))?.value ??
+            offlineEmergencyContact;
+          if (currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) return;
+          await saveOfflineAuthSnapshot(
+            {
+              firebaseUid: fbUser.uid,
+              user: {
+                ...resolvedUser,
+                role: 'PATIENT',
+              },
+              careContext: resCareContext,
+              emergencyContact: cachedContact ?? null,
+              verifiedAt: verifiedAtMs,
+            },
+            verifiedAtMs,
+            { sessionEpoch },
+          );
+
+          try {
+            const profRes = await getPatientProfile(resolvedUser.id);
+            const prof = profRes?.data?.data?.profile ?? profRes?.data?.profile ?? profRes?.data?.data;
+            if (prof && currentSeq === resolutionSeq.current && getAuth().currentUser?.uid === fbUser.uid) {
+              const contactSnapshot: OfflineCachedEmergencyContact = {
+                emergency_contact_name: prof.emergency_contact_name || null,
+                emergency_contact_phone: prof.emergency_contact_phone || null,
+                emergency_contact_relation: prof.emergency_contact_relation || null,
+                updatedAt: new Date().toISOString(),
+              };
+              setOfflineEmergencyContact(contactSnapshot);
+              await writeEncryptedUserCache(
+                resolvedUser.id,
+                'emergency_contact',
+                contactSnapshot,
+                OFFLINE_CACHE_TTLS.EMERGENCY_PROFILE_MS,
+                Date.now(),
+                { sessionEpoch },
+              );
+              await updateOfflineAuthSnapshotFields(
+                fbUser.uid,
+                resolvedUser.id,
+                (prev) => ({
+                  ...prev,
+                  emergencyContact: contactSnapshot,
+                }),
+                Date.now(),
+                { sessionEpoch },
+              );
+            }
+          } catch {
+            // Preserve existing cached contact on failure
+          }
+        })();
+      } else {
+        setOfflineCacheActiveUser(null);
+        offlineSnapshotRef.current = null;
+        setOfflineEmergencyContact(null);
+        void purgeOfflineCacheForUser(resolvedUser.id, fbUser.uid);
+      }
 
       // Connect socket (re-check session generation and Firebase identity after async token retrieval)
       try {
@@ -221,38 +357,177 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       return { status: 'authenticated' };
     } catch (err: any) {
       if (currentSeq !== resolutionSeq.current) return { status: null };
-      if (err.response?.status === 404) {
-        // True 404: Authenticated with Firebase, but no SureStep user account yet.
-        console.log('[AuthContext] User not in DB (404) — directing to onboarding');
+      const httpStatus = err?.response?.status;
+      const errCode = String(err?.code || '');
+      const backendCode = String(err?.response?.data?.error?.code || '');
+
+      // True 404: Firebase user exists, but no DB user account exists anymore
+      if (httpStatus === 404) {
+        console.log('[AuthContext] User not in DB (404) — purging offline cache & directing to onboarding');
+        setOfflineCacheActiveUser(null);
+        void purgeOfflineCacheForUser(lastResolvedUserIdRef.current, fbUser.uid);
+        offlineSnapshotRef.current = null;
+        setUser(null);
+        setCareContext(null);
+        setActiveRole(null);
+        setIsOfflineMode(false);
+        setOfflineAvailable(false);
+        setOfflineCachedAt(null);
+        setOfflineEmergencyContact(null);
         setNetworkError(false);
         setNetworkErrorMessage(null);
         setStatus('no_role');
         return { status: 'no_role' };
-      } else {
-        const httpStatus = err.response?.status;
-        const errCode = err.code;
-        const errMsg = err.response?.data?.error?.message || err.message || 'Unknown error';
-        console.warn(`[AUTH] GET /users/me failed: status=${httpStatus}, code=${errCode}, message=${errMsg}`);
-
-        // Transient network or server failure (e.g. Render cold start or 500 error)
-        let errorMsg = 'Could not connect to SureStep server.';
-        if (err.response?.status) {
-          errorMsg = `Server error (${err.response.status}).`;
-        } else if (err.code === 'ECONNABORTED' || err.message?.includes('timeout')) {
-          errorMsg = 'Connection timed out.';
-        } else if (err.message) {
-          errorMsg = err.message;
-        }
-
-        console.warn('[AuthContext] getMe failed with network/server error:', errorMsg);
-        setNetworkError(true);
-        setNetworkErrorMessage(errorMsg);
-        // Do not log user out! If already authenticated, maintain state. Otherwise stay in loading and allow retry.
-        setStatus((prev) => (prev === 'authenticated' ? 'authenticated' : 'loading'));
-        return { status: 'loading', error: errorMsg };
       }
+
+      // Invalid credentials or revoked access (401 / 403 / Firebase token revoked/disabled)
+      if (
+        httpStatus === 401 ||
+        httpStatus === 403 ||
+        REVOKED_FIREBASE_CODES.has(errCode) ||
+        backendCode === 'UNAUTHENTICATED' ||
+        backendCode === 'ACCOUNT_DELETED' ||
+        backendCode === 'ACCESS_DENIED'
+      ) {
+        console.warn(`[AUTH] Credentials rejected or revoked (http=${httpStatus}, code=${errCode}/${backendCode}) — purging private caches`);
+        setOfflineCacheActiveUser(null);
+        void purgeOfflineCacheForUser(lastResolvedUserIdRef.current, fbUser.uid);
+        void clearPersistedLocationSharingContext();
+        void stopBackgroundLocationUpdates();
+        void stopBackgroundTracking();
+        clearFirebaseTokenResolver();
+        disconnectSocket();
+        offlineSnapshotRef.current = null;
+        setUser(null);
+        setCareContext(null);
+        setActiveRole(null);
+        setIsOfflineMode(false);
+        setOfflineAvailable(false);
+        setOfflineCachedAt(null);
+        setOfflineEmergencyContact(null);
+        setNetworkError(false);
+        setNetworkErrorMessage(null);
+        try {
+          if (getAuth().currentUser) {
+            await signOut(getAuth());
+          }
+        } catch {}
+        setStatus('unauthenticated');
+        return { status: 'unauthenticated', error: 'Your session expired or access was revoked. Please sign in again.' };
+      }
+
+      // Distinguish transient network / server failures from credential rejection
+      const errMsg = err?.response?.data?.error?.message || err?.message || 'Unknown error';
+      console.warn(`[AUTH] GET /users/me network/server failure: status=${httpStatus}, code=${errCode}, message=${errMsg}`);
+
+      let errorMsg = 'Could not connect to SureStep server.';
+      if (httpStatus) {
+        errorMsg = `Server error (${httpStatus}).`;
+      } else if (errCode === 'ECONNABORTED' || errMsg?.includes('timeout')) {
+        errorMsg = 'Connection timed out.';
+      } else if (errMsg) {
+        errorMsg = errMsg;
+      }
+
+      setNetworkError(true);
+      setNetworkErrorMessage(errorMsg);
+
+      // Check encrypted offline eligibility for previously authenticated PATIENT
+      const eligibleSnap = await getEligibleOfflineAuthSnapshot(fbUser.uid);
+      if (currentSeq !== resolutionSeq.current) return { status: null };
+      offlineSnapshotRef.current = eligibleSnap;
+      setOfflineAvailable(Boolean(eligibleSnap));
+
+      // Keep authenticated patients in limited offline mode if already active; otherwise allow Retry or Use Offline
+      setStatus((prev) => {
+        if (prev === 'authenticated') {
+          setIsOfflineMode(true);
+          return 'authenticated';
+        }
+        return 'loading';
+      });
+      return { status: 'loading', error: errorMsg };
     }
+  }, [offlineEmergencyContact]);
+
+  const enterOfflineMode = useCallback(async (): Promise<boolean> => {
+    const authInstance = getAuth();
+    const fbUser = authInstance.currentUser;
+    if (!fbUser) return false;
+
+    const snap = offlineSnapshotRef.current ?? (await getEligibleOfflineAuthSnapshot(fbUser.uid));
+    if (!snap || snap.firebaseUid !== fbUser.uid || snap.user.role !== 'PATIENT') {
+      setOfflineAvailable(false);
+      return false;
+    }
+
+    lastResolvedUserIdRef.current = snap.user.id;
+    lastFirebaseUidRef.current = fbUser.uid;
+    setOfflineCacheActiveUser(snap.user.id);
+    setUser(snap.user);
+    setCareContext(snap.careContext as CareContext);
+    setActiveRole('PATIENT');
+    setOfflineCachedAt(snap.verifiedAt);
+    setOfflineEmergencyContact(snap.emergencyContact ?? null);
+    setIsOfflineMode(true);
+    setNetworkError(true);
+    const sharingEnabled = snap.careContext?.profiles?.locationSharingEnabled === true;
+    void setPersistedLocationSharingConsent(sharingEnabled, snap.user.id);
+    if (!sharingEnabled) {
+      void stopBackgroundLocationUpdates();
+      void stopBackgroundTracking();
+    }
+    setStatus('authenticated');
+    return true;
   }, []);
+
+  const setSuppressEarlyRoutineConfirmation = useCallback(async (nextVal: boolean) => {
+    setUser((prev) => (prev ? { ...prev, suppress_early_routine_confirmation: nextVal } : prev));
+    setCareContext((prev) =>
+      prev
+        ? {
+            ...prev,
+            preferences: { suppressEarlyRoutineConfirmation: nextVal },
+          }
+        : prev,
+    );
+    const fbUid = getAuth().currentUser?.uid;
+    if (user?.id && user.role === 'PATIENT' && fbUid && careContext) {
+      void updateOfflineAuthSnapshotFields(fbUid, user.id, (prev) => ({
+        ...prev,
+        user: { ...prev.user, role: 'PATIENT', suppress_early_routine_confirmation: nextVal },
+        careContext: {
+          ...prev.careContext,
+          preferences: { suppressEarlyRoutineConfirmation: nextVal },
+        },
+        emergencyContact: offlineEmergencyContact ?? prev.emergencyContact,
+      }));
+    }
+    try {
+      await updateMyPreferences({ suppressEarlyRoutineConfirmation: nextVal });
+    } catch (err) {
+      console.warn('[AuthContext] Failed syncing confirmation preference to server:', err);
+    }
+  }, [user, careContext, offlineEmergencyContact]);
+
+  const cacheEmergencyContactSnapshot = useCallback(async (contact: Partial<OfflineCachedEmergencyContact>) => {
+    if (!user?.id || user.role !== 'PATIENT') return;
+    const next: OfflineCachedEmergencyContact = {
+      emergency_contact_name: contact.emergency_contact_name ?? null,
+      emergency_contact_phone: contact.emergency_contact_phone ?? null,
+      emergency_contact_relation: contact.emergency_contact_relation ?? null,
+      updatedAt: new Date().toISOString(),
+    };
+    setOfflineEmergencyContact(next);
+    await writeEncryptedUserCache(user.id, 'emergency_contact', next, OFFLINE_CACHE_TTLS.EMERGENCY_PROFILE_MS);
+    const fbUid = getAuth().currentUser?.uid;
+    if (fbUid) {
+      void updateOfflineAuthSnapshotFields(fbUid, user.id, (prev) => ({
+        ...prev,
+        emergencyContact: next,
+      }));
+    }
+  }, [user?.id, user?.role]);
 
   const retryAuth = useCallback(async () => {
     const authInstance = getAuth();
@@ -281,7 +556,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const unsubscribe = onAuthStateChanged(authInstance, async (fbUser) => {
       if (!fbUser) {
         resolutionSeq.current++;
-        // Signed out — clear everything and stop background patient location context
+        setOfflineCacheActiveUser(null);
+        // Signed out — purge private encrypted caches and stop background patient location context
+        const prevUserId = lastResolvedUserIdRef.current;
+        const prevUid = lastFirebaseUidRef.current;
+        lastResolvedUserIdRef.current = null;
+        lastFirebaseUidRef.current = null;
+        offlineSnapshotRef.current = null;
         clearFirebaseTokenResolver();
         disconnectSocket();
         setFirebaseUser(null);
@@ -291,12 +572,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setNetworkError(false);
         setNetworkErrorMessage(null);
         setIsRetrying(false);
+        setIsOfflineMode(false);
+        setOfflineAvailable(false);
+        setOfflineCachedAt(null);
+        setOfflineEmergencyContact(null);
         setStatus('unauthenticated');
+        void (prevUserId || prevUid ? purgeOfflineCacheForUser(prevUserId, prevUid) : purgeAllOfflineCaches());
         void clearPersistedLocationSharingContext();
         void stopBackgroundLocationUpdates();
         void stopBackgroundTracking();
         return;
       }
+
+      if (lastFirebaseUidRef.current && lastFirebaseUidRef.current !== fbUser.uid) {
+        setOfflineCacheActiveUser(null);
+        void purgeOfflineCacheForUser(lastResolvedUserIdRef.current, lastFirebaseUidRef.current);
+      }
+      lastFirebaseUidRef.current = fbUser.uid;
 
       // Signed in — wire up the Axios token resolver so every request carries
       // a fresh Firebase ID token automatically.
@@ -338,6 +630,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = useCallback(async () => {
     resolutionSeq.current++;
+    setOfflineCacheActiveUser(null);
+    const userIdToPurge = user?.id ?? lastResolvedUserIdRef.current;
+    const uidToPurge = firebaseUser?.uid ?? lastFirebaseUidRef.current;
     try {
       const authInstance = getAuth();
       if (authInstance.currentUser) {
@@ -346,6 +641,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (err) {
       console.error('[AuthContext] Sign out error:', err);
     } finally {
+      lastResolvedUserIdRef.current = null;
+      lastFirebaseUidRef.current = null;
+      offlineSnapshotRef.current = null;
       clearFirebaseTokenResolver();
       disconnectSocket();
       setFirebaseUser(null);
@@ -355,13 +653,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setNetworkError(false);
       setNetworkErrorMessage(null);
       setIsRetrying(false);
+      setIsOfflineMode(false);
+      setOfflineAvailable(false);
+      setOfflineCachedAt(null);
+      setOfflineEmergencyContact(null);
       setStatus('unauthenticated');
+      // Purge all private encrypted caches on explicit logout
+      void (userIdToPurge || uidToPurge
+        ? purgeOfflineCacheForUser(userIdToPurge, uidToPurge)
+        : purgeAllOfflineCaches());
       // Stop patient background location and clear persisted consent context on logout
       void clearPersistedLocationSharingContext();
       void stopBackgroundLocationUpdates();
       void stopBackgroundTracking();
     }
-  }, []);
+  }, [user?.id, firebaseUser?.uid]);
 
   const updateUser = useCallback((patch: Partial<AuthUser>) => {
     setUser((prev) => {
@@ -395,6 +701,38 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       events.forEach((ev) => socket.off(ev, handleCapabilitySync));
     };
   }, [status, user?.id, user?.role, refreshUser]);
+
+  // Automatically revalidate identity & permissions when connectivity returns during offline mode
+  useEffect(() => {
+    if (!isOfflineMode || !firebaseUser) return;
+
+    const triggerRevalidation = () => {
+      const currentFb = getAuth().currentUser;
+      if (currentFb && !isRetrying) {
+        void resolveSession(currentFb);
+      }
+    };
+
+    const unsubNet = NetInfo.addEventListener((netState) => {
+      if (netState.isConnected && netState.isInternetReachable !== false) {
+        triggerRevalidation();
+      }
+    });
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void NetInfo.fetch().then((s) => {
+          if (s.isConnected && s.isInternetReachable !== false) {
+            triggerRevalidation();
+          }
+        });
+      }
+    });
+
+    return () => {
+      unsubNet();
+      appSub.remove();
+    };
+  }, [isOfflineMode, firebaseUser, isRetrying, resolveSession]);
 
   // Caregiver and Family location watching — strictly requires explicit per-account opt-in consent
   useEffect(() => {
@@ -468,6 +806,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [status, user?.id, user?.role]);
 
+  const suppressEarlyRoutineConfirmation = Boolean(
+    careContext?.preferences?.suppressEarlyRoutineConfirmation ??
+      user?.suppress_early_routine_confirmation,
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       status,
@@ -478,8 +821,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       networkError,
       networkErrorMessage,
       isRetrying,
+      isOfflineMode,
+      offlineAvailable,
+      offlineCachedAt,
+      offlineEmergencyContact,
+      suppressEarlyRoutineConfirmation,
       retryAuth,
       refreshUser,
+      enterOfflineMode,
+      setSuppressEarlyRoutineConfirmation,
+      cacheEmergencyContactSnapshot,
       login,
       logout,
       setStatus,
@@ -494,8 +845,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       networkError,
       networkErrorMessage,
       isRetrying,
+      isOfflineMode,
+      offlineAvailable,
+      offlineCachedAt,
+      offlineEmergencyContact,
+      suppressEarlyRoutineConfirmation,
       retryAuth,
       refreshUser,
+      enterOfflineMode,
+      setSuppressEarlyRoutineConfirmation,
+      cacheEmergencyContactSnapshot,
       login,
       logout,
       updateUser,

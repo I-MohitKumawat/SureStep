@@ -88,6 +88,10 @@ export async function requestBackgroundLocationPermission(): Promise<boolean> {
  */
 export async function startBackgroundLocationUpdates(): Promise<void> {
   try {
+    if (!(await getPersistedLocationSharingConsent())) {
+      await stopBackgroundLocationUpdates();
+      return;
+    }
     const isRegistered = await TaskManager.isTaskRegisteredAsync(BACKGROUND_LOCATION_TASK);
     if (isRegistered) {
       console.log('[BackgroundLocation] Task already registered');

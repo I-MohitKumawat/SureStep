@@ -1,143 +1,166 @@
-import React, { useState } from 'react';
-import { Alert, Linking, Pressable, Text, View, ActivityIndicator } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { triggerSOS } from '../../../services/geofenceService';
 import { getPatientProfile } from '../../../services/userService';
+import { useAuth } from '../../../hooks/useAuth';
+import { usePatientCareMode } from '../../../hooks/usePatientCareMode';
 import { useTheme } from '../../../theme/ThemeContext';
+import { resolveCountryEmergencyNumber, sanitizeDialablePhone } from '../../../utils/emergencyUtils';
 
 interface HomeHeaderProps {
   patientId: string | null;
-
   showSettings?: boolean;
   onSettings?: () => void;
 }
+type Contact = { name: string; phone: string };
+type DispatchState = 'idle' | 'sending' | 'sent' | 'unconfirmed';
 
-export const HomeHeader: React.FC<HomeHeaderProps> = ({
-  patientId, showSettings=false, onSettings,
-}) => {
-  const { mode } = useTheme();
-  const isDark = mode === 'dark';
+// Remount emergency UI on an account change; never carry contact details across accounts.
+export const HomeHeader: React.FC<HomeHeaderProps> = (props) => {
+  const { user } = useAuth();
+  return <EmergencyHeader key={`${user?.id ?? 'none'}:${props.patientId ?? 'none'}`} {...props} />;
+};
 
-  const [triggering, setTriggering] = useState(false);
+function EmergencyHeader({ patientId, showSettings = false, onSettings }: HomeHeaderProps) {
+  const { mode, colors } = useTheme();
+  const { user, isOfflineMode, offlineEmergencyContact } = useAuth();
+  const { hasActiveCareCircle } = usePatientCareMode();
+  const dark = mode === 'dark';
+  const ownPatient = Boolean(patientId && patientId === user?.id && user?.role === 'PATIENT');
+  const canNotify = ownPatient && hasActiveCareCircle && !isOfflineMode;
+  const red = dark ? '#FCA5A5' : '#B91C1C';
+  const redTint = dark ? '#381D20' : '#FEF2F2';
+  const accent = dark ? '#6EE7B7' : '#0E7A67';
+  const tint = dark ? '#203E32' : '#E4F3EC';
+  const [visible, setVisible] = useState(false);
+  const [contact, setContact] = useState<Contact | null>(null);
+  const [contactLoading, setContactLoading] = useState(false);
+  const [contactNote, setContactNote] = useState<string | null>(null);
+  const [dispatch, setDispatch] = useState<DispatchState>('idle');
+  const [dialError, setDialError] = useState<string | null>(null);
+  const [dialing, setDialing] = useState(false);
+  const dispatchLock = useRef(false);
+  const dialLock = useRef(false);
+  const seq = useRef(0);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; seq.current++; }; }, []);
 
-  const sosColor = isDark ? '#FCA5A5' : '#DC2626';
-
-  const handleSosPress = () => {
-    if (triggering) return;
-
-    if (!patientId) {
-      Alert.alert(
-        'Unable to send SOS',
-        'Please ensure you are signed in.'
-      );
-      return;
-    }
-
-    Alert.alert(
-      'Emergency SOS',
-      'Are you sure you want to send an emergency alert to your emergency contacts?',
-      [
-        {
-          text: 'Cancel',
-          style: 'cancel',
-        },
-        {
-          text: 'Send SOS',
-          style: 'destructive',
-          onPress: async () => {
-            setTriggering(true);
-
-            try {
-              const sosResult = await triggerSOS(patientId);
-              const notified = sosResult?.delivery?.emergency_notified === true;
-
-              if (notified) {
-                Alert.alert(
-                  'SOS Sent',
-                  'Your emergency alert has been sent.',
-                );
-              } else {
-                try {
-                  const profRes = await getPatientProfile(patientId);
-                  const prof = profRes?.data?.data?.profile ?? profRes?.data?.profile ?? profRes?.data?.data;
-                  const emergPhone = String(prof?.emergency_contact_phone || '').trim();
-                  const emergName = String(prof?.emergency_contact_name || '').trim() || 'emergency contact';
-                  const cleanTel = emergPhone.replace(/[^+\d]/g, '');
-                  if (cleanTel.length >= 7) {
-                    Alert.alert(
-                      'No Care Circle Alert Delivered',
-                      `No Care Circle emergency notification was delivered. Would you like to open your phone dialer to call ${emergName} directly?`,
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: `Call ${emergName}`, onPress: () => { void Linking.openURL(`tel:${cleanTel}`).catch(() => {}); } },
-                      ],
-                    );
-                    return;
-                  }
-                } catch {
-                  // Fall through to generic direct-dial notice
-                }
-                Alert.alert(
-                  'No Care Circle Alert Delivered',
-                  'Your SOS could not reach any Care Circle members or caregivers. Please call your emergency contact or local emergency services directly.',
-                );
-              }
-            } catch (err: any) {
-              console.warn('[HomeHeader] SOS trigger failed:', err);
-              const errCode = err?.response?.data?.error?.code;
-              if (errCode === 'NO_ACTIVE_CIRCLE' && patientId) {
-                try {
-                  const profRes = await getPatientProfile(patientId);
-                  const prof = profRes?.data?.data?.profile ?? profRes?.data?.profile ?? profRes?.data?.data;
-                  const emergPhone = String(prof?.emergency_contact_phone || '').trim();
-                  const emergName = String(prof?.emergency_contact_name || '').trim() || 'emergency contact';
-                  const cleanTel = emergPhone.replace(/[^+\d]/g, '');
-                  if (cleanTel.length >= 7) {
-                    Alert.alert(
-                      'No Active Care Circle',
-                      `Automatic circle alerts require joining a Care Circle. Would you like to call ${emergName} directly?`,
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        { text: `Call ${emergName}`, onPress: () => { void Linking.openURL(`tel:${cleanTel}`).catch(() => {}); } },
-                      ],
-                    );
-                    return;
-                  }
-                } catch {
-                  // Fall through to generic direct-dial notice
-                }
-                Alert.alert(
-                  'No Active Care Circle',
-                  'You are not in an active Care Circle and no server alert was dispatched. Please call your emergency contact or local emergency services directly.',
-                );
-                return;
-              }
-
-              Alert.alert(
-                'SOS Notice',
-                'SOS signal could not be sent to server. Please dial emergency services directly.'
-              );
-            } finally {
-              setTriggering(false);
-            }
-          },
-        },
-      ]
-    );
+  // The existing utility estimates country; show the actual number, not a promise
+  // that the phone is currently in that country. Never infer it from a contact.
+  const { countryCode, emergencyNumber } = resolveCountryEmergencyNumber({ userPhone: user?.phone });
+  const close = () => { seq.current++; setVisible(false); setContactLoading(false); };
+  const open = () => {
+    const request = ++seq.current;
+    setVisible(true);
+    if (!dispatchLock.current) setDispatch('idle');
+    setDialError(null);
+    setContactNote(null);
+    const cachedPhone = ownPatient ? sanitizeDialablePhone(offlineEmergencyContact?.emergency_contact_phone) : null;
+    const cached = cachedPhone ? { phone: cachedPhone, name: String(offlineEmergencyContact?.emergency_contact_name || '').trim() || 'emergency contact' } : null;
+    setContact(cached);
+    setContactLoading(ownPatient && !isOfflineMode);
+    if (cached) setContactNote('Saved contact details');
+    if (!ownPatient || !patientId || isOfflineMode) return;
+    // Open the sheet immediately. A slow profile call must never block dialing.
+    void (async () => {
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const response = await Promise.race([
+          getPatientProfile(patientId),
+          new Promise<never>((_, reject) => { timeout = setTimeout(() => reject(new Error('Contact lookup timed out')), 5000); }),
+        ]);
+        if (!alive.current || request !== seq.current) return;
+        const profile = response?.data?.data?.profile ?? response?.data?.profile ?? response?.data?.data ?? response?.data;
+        if (!profile || typeof profile !== 'object' || Array.isArray(profile)) throw new Error('Invalid profile');
+        const phone = sanitizeDialablePhone(profile.emergency_contact_phone);
+        setContact(phone ? { phone, name: String(profile.emergency_contact_name || '').trim() || 'emergency contact' } : null);
+        setContactNote(null); // A removed contact must not survive a successful refresh.
+      } catch (error: any) {
+        if (!alive.current || request !== seq.current) return;
+        const status = error?.response?.status;
+        if (status === 401 || status === 403 || status === 404) { setContact(null); setContactNote(null); }
+        else setContactNote(cached ? 'Saved contact · could not refresh' : 'Could not check your emergency contact.');
+      } finally {
+        if (timeout !== undefined) clearTimeout(timeout);
+        if (alive.current && request === seq.current) setContactLoading(false);
+      }
+    })();
   };
 
-  return (
-    <View className="flex-row items-center justify-between gap-3 pb-4 pt-2">
-      <View className="flex-1 flex-row items-center gap-3">
-        <View className="h-11 w-11 rounded-[14px] items-center justify-center" style={{backgroundColor: isDark ? '#203E32' : '#0E7A67'}}>
-          <Ionicons name="pulse-outline" size={27} color={isDark ? '#6EE7B7' : '#FFFFFF'}/>
+  const dial = async (number: string) => {
+    if (dialLock.current) return;
+    dialLock.current = true;
+    setDialing(true);
+    setDialError(null);
+    try { await Linking.openURL(`tel:${number}`); }
+    catch { if (alive.current) setDialError(`Could not open the phone app. Dial ${number} manually or ask someone nearby for help.`); }
+    finally { dialLock.current = false; if (alive.current) setDialing(false); }
+  };
+
+  const send = async () => {
+    if (!canNotify || !patientId || dispatchLock.current || dispatch !== 'idle') return;
+    dispatchLock.current = true;
+    setDispatch('sending');
+    try {
+      const response = await triggerSOS(patientId);
+      if (alive.current) setDispatch(response?.delivery?.emergency_notified === true ? 'sent' : 'unconfirmed');
+    } catch { if (alive.current) setDispatch('unconfirmed'); }
+    finally { dispatchLock.current = false; }
+  };
+
+  const action = (label: string, icon: React.ComponentProps<typeof Ionicons>['name'], onPress: () => void, kind: 'danger' | 'secondary' | 'neutral', disabled = false) => {
+    const solid = kind === 'danger';
+    const fg = solid ? '#FFFFFF' : kind === 'secondary' ? accent : colors.textPrimary;
+    return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+      className="min-h-[56px] rounded-[16px] flex-row items-center justify-center gap-3 px-4 py-3"
+      style={{ backgroundColor: solid ? '#B91C1C' : kind === 'secondary' ? tint : colors.surface, borderWidth: kind === 'neutral' ? 1 : 0, borderColor: colors.borderSubtle, opacity: disabled ? 0.55 : 1 }}>
+      <Ionicons name={icon} size={24} color={fg}/><Text className="font-inter-semibold text-[16px] leading-[23px] text-center shrink" style={{color: fg}}>{label}</Text>
+    </Pressable>;
+  };
+
+  return <>
+    <View className="flex-row flex-wrap items-center justify-between gap-2 pb-4 pt-2">
+      <View className="flex-1 flex-row items-center gap-2" style={{minWidth: 126}}>
+        <View className="h-11 w-11 rounded-[14px] items-center justify-center" style={{backgroundColor: dark ? tint : '#0E7A67'}}>
+          <Ionicons name="pulse-outline" size={27} color={dark ? accent : '#FFFFFF'}/>
         </View>
-        <Text className="flex-1 font-inter-bold text-[23px] leading-[30px]" style={{color:isDark ? '#F0FDF4' : '#124C3C'}}>SureStep</Text>
+        <Text className="font-inter-bold text-[22px] leading-[30px] shrink" style={{color: dark ? '#F0FDF4' : '#124C3C'}}>SureStep</Text>
       </View>
-      {showSettings && onSettings ? <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} className="h-12 w-12 rounded-[14px] border items-center justify-center" style={{borderColor:isDark?'#30453B':'#E0E8E2',backgroundColor:isDark?'#1C2422':'#FFFFFF'}}><Ionicons name="settings-outline" size={24} color={isDark?'#6EE7B7':'#0E7A67'}/></Pressable>:null}
-      <Pressable onPress={handleSosPress} disabled={triggering} accessibilityRole="button" accessibilityLabel="Emergency SOS" accessibilityHint="Opens emergency alert confirmation" accessibilityState={{disabled:triggering,busy:triggering}} className="min-h-[48px] min-w-[88px] flex-row gap-2 items-center justify-center rounded-full border px-4 py-2" style={({pressed}) => ({backgroundColor:isDark ? '#381D20' : '#FEF2F2',borderColor:isDark ? '#642C30' : '#FECACA',opacity:triggering ? 0.6 : pressed ? 0.75 : 1})}>
-        {triggering ? <ActivityIndicator color={sosColor}/> : <><Ionicons name="call-outline" size={20} color={sosColor}/><Text className="font-inter-bold text-base" style={{color:sosColor}}>SOS</Text></>}
-      </Pressable>
+      <View className="flex-row items-center gap-2">
+        {showSettings && onSettings ? <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} className="h-12 w-12 rounded-[14px] border items-center justify-center" style={{borderColor: colors.borderSubtle, backgroundColor: colors.surface}}><Ionicons name="settings-outline" size={24} color={accent}/></Pressable> : null}
+        <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={canNotify ? 'Emergency SOS' : 'Get help'} accessibilityHint="Opens emergency assistance options" className="min-h-[48px] flex-row gap-1 items-center justify-center rounded-full border px-3 py-2" style={{backgroundColor: redTint, borderColor: dark ? '#642C30' : '#FECACA'}}>
+          <Ionicons name="call-outline" size={20} color={red}/><Text className="font-inter-bold text-[15px]" style={{color: red}}>{canNotify ? 'SOS' : 'Get help'}</Text>
+        </Pressable>
+      </View>
     </View>
-  );
-};
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={close}>
+      <SafeAreaView style={{flex: 1, backgroundColor: 'rgba(0,0,0,0.56)', justifyContent: 'center', padding: 16}}>
+        <View accessibilityViewIsModal style={{width: '100%', maxWidth: 440, maxHeight: '100%', alignSelf: 'center', backgroundColor: colors.surface, borderRadius: 24, overflow: 'hidden'}}>
+          <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding: 20, gap: 16}}>
+            <View className="items-center gap-3">
+              <View className="h-[64px] w-[64px] rounded-full items-center justify-center" style={{backgroundColor: redTint}}><Ionicons name="call-outline" size={32} color={red}/></View>
+              <Text accessibilityRole="header" className="font-inter-bold text-[25px] text-center" style={{color: colors.textPrimary}}>Do you need help?</Text>
+              <Text className="font-inter-regular text-[15px] leading-[23px] text-center" style={{color: colors.textSecondary}}>{canNotify ? 'Call emergency services or send an alert to your Care Circle.' : isOfflineMode ? 'You are offline. Care Circle alerts are unavailable, but you can still open the phone dialer.' : 'You can call for help directly. Automatic alerts require an active Care Circle.'}</Text>
+            </View>
+            {action(`Call emergency services · ${emergencyNumber}`, 'call-outline', () => void dial(emergencyNumber), 'danger', dialing)}
+            <Text className="font-inter-regular text-[13px] leading-[19px]" style={{color: colors.textSecondary}}>Suggested number for {countryCode === 'IN' ? 'India' : countryCode}. Check that it matches your current country. A call requires available phone service.</Text>
+            {canNotify && dispatch === 'idle' && action('Alert my Care Circle', 'notifications-outline', () => void send(), 'secondary')}
+            {dispatch !== 'idle' && <View accessibilityLiveRegion="polite" className="rounded-[14px] p-3 gap-2" style={{backgroundColor: dispatch === 'sent' ? tint : redTint}}>
+              <View className="flex-row items-center gap-2">{dispatch === 'sending' ? <ActivityIndicator color={red}/> : <Ionicons name={dispatch === 'sent' ? 'checkmark-circle-outline' : 'alert-circle-outline'} size={24} color={dispatch === 'sent' ? accent : red}/>}<Text className="flex-1 font-inter-semibold text-[16px]" style={{color: dispatch === 'sent' ? accent : red}}>{dispatch === 'sending' ? 'Sending alert…' : dispatch === 'sent' ? 'Care Circle alert sent' : 'Alert delivery not confirmed'}</Text></View>
+              <Text className="font-inter-regular text-[14px] leading-[21px]" style={{color: colors.textPrimary}}>{dispatch === 'sending' ? 'You can still call for help now.' : dispatch === 'sent' ? 'The server reports a notification was sent. This does not confirm someone has seen it or is coming to help.' : 'Please call emergency services or your emergency contact directly.'}</Text>
+            </View>}
+            {contact && action(`Call ${contact.name}`, 'person-outline', () => void dial(contact.phone), 'neutral', dialing)}
+            {contactLoading && <Text className="font-inter-regular text-[13px]" style={{color: colors.textSecondary}}>Checking your emergency contact…</Text>}
+            {contactNote && <Text className="font-inter-regular text-[13px]" style={{color: colors.textSecondary}}>{contactNote}</Text>}
+            {dialError && <Text accessibilityRole="alert" className="font-inter-medium text-[14px] leading-[21px]" style={{color: red}}>{dialError}</Text>}
+          </ScrollView>
+          <View className="px-5 py-3 border-t" style={{borderColor: colors.borderSubtle}}>
+            {action(dispatch === 'idle' ? 'Cancel' : 'Close', 'close-outline', close, 'neutral')}
+          </View>
+        </View>
+      </SafeAreaView>
+    </Modal>
+  </>;
+}

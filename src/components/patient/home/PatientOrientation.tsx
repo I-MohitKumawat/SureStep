@@ -6,10 +6,9 @@ interface PatientOrientationProps {
   displayName: string;
   photoUrl?: string | null;
   hasNewMemories?: boolean;
-  onPressProfile?: () => void;
   onPressMemories?: () => void;
 }
-export const PatientOrientation: React.FC<PatientOrientationProps> = ({ displayName, photoUrl, hasNewMemories = false, onPressProfile, onPressMemories }) => {
+export const PatientOrientation: React.FC<PatientOrientationProps> = ({ displayName, photoUrl, hasNewMemories = false, onPressMemories }) => {
   const {colors,mode} = useTheme();
   const dark = mode === 'dark';
   const accent = dark ? '#6EE7B7' : '#0E7A67';
@@ -25,9 +24,9 @@ export const PatientOrientation: React.FC<PatientOrientationProps> = ({ displayN
   return (
     <View className="mb-5 gap-3">
       <View className="flex-row items-center gap-3">
-        <Pressable onPress={onPressProfile} disabled={!onPressProfile} accessibilityRole="button" accessibilityLabel="Profile and settings" className="h-[64px] w-[64px] rounded-full overflow-hidden items-center justify-center" style={{backgroundColor:mint}}>
+        <View className="h-[64px] w-[64px] rounded-full overflow-hidden items-center justify-center" style={{backgroundColor:mint}}>
           {photoUrl&&!imageError?<Image source={{uri:photoUrl}} className="h-full w-full" onError={()=>setImageError(true)} accessibilityLabel="Profile photo"/>:<Text className="font-inter-semibold text-[24px]" style={{color:accent}}>{initials}</Text>}
-        </Pressable>
+        </View>
         <View className="flex-1 gap-1"><Text className="font-inter-medium text-[14px]" style={{color:colors.textSecondary}}>{greeting}</Text><Text className="font-inter-bold text-[25px] leading-[33px]" style={{color:colors.textPrimary}}>{displayName.trim()||'Friend'}</Text></View>
       </View>
       <View className="flex-row items-center gap-2 rounded-[16px] px-4 py-3" style={{backgroundColor:mint}}><Ionicons name="calendar-outline" size={23} color={accent}/><Text className="flex-1 font-inter-semibold text-[17px]" style={{color:colors.textPrimary}}>{date}</Text></View>
