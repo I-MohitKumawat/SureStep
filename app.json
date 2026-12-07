@@ -41,6 +41,7 @@
       "@react-native-firebase/auth"
     ],
     "android": {
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",

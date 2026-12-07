@@ -1,5 +1,5 @@
 import React, { type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View, type ViewStyle, type StyleProp } from 'react-native';
+import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type ViewStyle, type StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '../../shared/ScreenContainer';
 import { useTheme } from '../../../theme/ThemeContext';
@@ -13,13 +13,15 @@ export function useSettingsPalette() {
 export function SettingsPage({ title, subtitle, patientId, onBack, children, refreshControl, footer }: { title: string; subtitle?: string; patientId: string | null; onBack?: () => void; children: ReactNode; refreshControl?: React.ReactElement<any>; footer?: ReactNode }) {
   const p = useSettingsPalette();
   return <ScreenContainer edges={['top', 'left', 'right', 'bottom']} style={{ backgroundColor: p.bg, paddingHorizontal: 0, paddingVertical: 0 }}>
-    <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={refreshControl} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
+    <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <ScrollView style={{flex:1}} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} refreshControl={refreshControl} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24, width: '100%', maxWidth: 640, alignSelf: 'center' }}>
       <HomeHeader patientId={patientId} showSettings={false} />
       {onBack && <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} className="self-start min-h-[44px] flex-row items-center gap-1 mb-2" android_ripple={{ color: p.border }}><Ionicons name="chevron-back" size={23} color={p.accent} /><Text className="font-inter-medium text-[14px]" style={{ color: p.accent }}>Back</Text></Pressable>}
       <Text accessibilityRole="header" className="font-inter-semibold text-[27px] leading-[35px]" style={{ color: p.text }}>{title}</Text>
       {!!subtitle && <Text className="font-inter-regular text-[14px] leading-[21px] mt-1" style={{ color: p.muted }}>{subtitle}</Text>}
       <View className="gap-4 mt-5">{children}</View>
     </ScrollView>{footer && <View className="px-4 py-3 border-t" style={{ backgroundColor: p.surface, borderColor: p.border }}>{footer}</View>}
+    </KeyboardAvoidingView>
   </ScreenContainer>;
 }
 export function SettingsCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) { const p = useSettingsPalette(); return <View className="rounded-[20px] border p-4 gap-3" style={[{ backgroundColor: p.surface, borderColor: p.border }, style]}>{children}</View>; }

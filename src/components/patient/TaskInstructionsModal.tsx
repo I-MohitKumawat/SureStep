@@ -52,7 +52,7 @@ export const TaskInstructionsModal: React.FC<Props> = ({visible,task,onClose}) =
               <Text className="font-inter-semibold text-[23px] leading-[31px] mt-1" style={{color:colors.textPrimary}}>{task.title}</Text>
               {!!time && <Text className="font-inter-medium text-sm mt-2" style={{color:colors.textSecondary}}>{time}</Text>}
             </View>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" className="h-[44px] w-[44px] items-center justify-center rounded-xl" style={({pressed}) => ({backgroundColor:soft,opacity:pressed ? 0.75 : 1})}><Feather name="x" size={24} color={colors.textPrimary}/></Pressable>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" android_ripple={{color:soft}} className="h-[44px] w-[44px] items-center justify-center rounded-xl" style={{backgroundColor:soft}}><Feather name="x" size={24} color={colors.textPrimary}/></Pressable>
           </View>
           <ScrollView className="flex-1" contentContainerStyle={{paddingHorizontal:20,paddingVertical:12,paddingBottom:20}}>
             {!!overallPhoto && <AuthorizedRoutineImage uri={overallPhoto} className="w-full rounded-xl mb-4" style={{aspectRatio:16/10}} resizeMode="contain" accessibilityLabel={`Reference image for ${task.title}`}/>}
@@ -67,7 +67,7 @@ export const TaskInstructionsModal: React.FC<Props> = ({visible,task,onClose}) =
             {!!parsed.notes && <View className="rounded-xl p-4 gap-2" style={{backgroundColor:mint}}><Text className="font-inter-semibold text-base" style={{color:accent}}>Care notes</Text><Text className="font-inter-regular text-[16px] leading-[24px]" style={{color:colors.textPrimary}}>{parsed.notes}</Text></View>}
             {!steps.length && !parsed.notes && !overallPhoto && <Text className="font-inter-regular text-base text-center py-8" style={{color:colors.textSecondary}}>No additional instructions.</Text>}
           </ScrollView>
-          <View className="border-t px-5 pt-3" style={{borderColor:colors.borderSubtle}}><Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close instructions" className="min-h-[54px] rounded-full items-center justify-center px-4" style={({pressed}) => ({backgroundColor:'#0E7A67',opacity:pressed ? 0.8 : 1})}><Text className="font-inter-semibold text-[17px] text-white">Got it</Text></Pressable></View>
+          <View className="border-t px-5 pt-3" style={{borderColor:colors.borderSubtle}}><Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close instructions" android_ripple={{color:'rgba(255,255,255,0.22)'}} className="min-h-[54px] rounded-full items-center justify-center px-4" style={{backgroundColor:'#0E7A67'}}><Text className="font-inter-semibold text-[17px] text-white" style={{color:'#FFFFFF'}}>Got it</Text></Pressable></View>
         </View>
       </View>
     </Modal>

@@ -122,13 +122,13 @@ function EmergencyHeader({ patientId, showSettings = false, onSettings }: HomeHe
 
   return <>
     <View className="flex-row flex-wrap items-center justify-between gap-2 pb-4 pt-2">
-      <View className="flex-1 flex-row items-center gap-2" style={{minWidth: 126}}>
+      <View className="flex-row items-center gap-2" style={{flexGrow:1,flexShrink:0,minWidth:150}}>
         <View className="h-11 w-11 rounded-[14px] items-center justify-center" style={{backgroundColor: dark ? tint : '#0E7A67'}}>
           <Ionicons name="pulse-outline" size={27} color={dark ? accent : '#FFFFFF'}/>
         </View>
-        <Text className="font-inter-bold text-[22px] leading-[30px] shrink" style={{color: dark ? '#F0FDF4' : '#124C3C'}}>SureStep</Text>
+        <Text className="font-inter-bold text-[22px] leading-[30px]" style={{color: dark ? '#F0FDF4' : '#124C3C'}}>SureStep</Text>
       </View>
-      <View className="flex-row items-center gap-2">
+      <View className="flex-row flex-wrap items-center gap-2" style={{flexShrink:1,justifyContent:'flex-end'}}>
         {showSettings && onSettings ? <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={onSettings} className="h-12 w-12 rounded-[14px] border items-center justify-center" style={{borderColor: colors.borderSubtle, backgroundColor: colors.surface}}><Ionicons name="settings-outline" size={24} color={accent}/></Pressable> : null}
         <Pressable onPress={open} accessibilityRole="button" accessibilityLabel={canNotify ? 'Emergency SOS' : 'Get help'} accessibilityHint="Opens emergency assistance options" className="min-h-[48px] flex-row gap-1 items-center justify-center rounded-full border px-3 py-2" style={{backgroundColor: redTint, borderColor: dark ? '#642C30' : '#FECACA'}}>
           <Ionicons name="call-outline" size={20} color={red}/><Text className="font-inter-bold text-[15px]" style={{color: red}}>{canNotify ? 'SOS' : 'Get help'}</Text>

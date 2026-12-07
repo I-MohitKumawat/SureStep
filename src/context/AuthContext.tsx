@@ -95,7 +95,7 @@ type AuthContextValue = {
   offlineEmergencyContact: OfflineCachedEmergencyContact | null;
   suppressEarlyRoutineConfirmation: boolean;
   retryAuth:            () => Promise<void>;
-  refreshUser:          () => Promise<RefreshUserResult>;
+  refreshUser:          (force?: boolean) => Promise<RefreshUserResult>;
   enterOfflineMode:     () => Promise<boolean>;
   setSuppressEarlyRoutineConfirmation: (value: boolean) => Promise<void>;
   cacheEmergencyContactSnapshot: (contact: Partial<OfflineCachedEmergencyContact>) => Promise<void>;
@@ -121,6 +121,31 @@ const REVOKED_FIREBASE_CODES = new Set([
   'auth/invalid-user-token',
 ]);
 
+const sameEmergencyContact = (
+  a: OfflineCachedEmergencyContact | null,
+  b: OfflineCachedEmergencyContact | null,
+): boolean =>
+  a === b ||
+  Boolean(
+    a &&
+      b &&
+      (a.emergency_contact_name ?? null) === (b.emergency_contact_name ?? null) &&
+      (a.emergency_contact_phone ?? null) === (b.emergency_contact_phone ?? null) &&
+      (a.emergency_contact_relation ?? null) === (b.emergency_contact_relation ?? null),
+  );
+
+const sameJsonValue = <T,>(prev: T, next: T): boolean => {
+  if (prev === next) return true;
+  if (!prev || !next) return false;
+  try {
+    return JSON.stringify(prev) === JSON.stringify(next);
+  } catch {
+    return false;
+  }
+};
+
+const SESSION_COALESCE_MS = 2500;
+
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [status,              setStatus]              = useState<AuthStatus>('loading');
   const [user,                setUser]                = useState<AuthUser | null>(null);
@@ -138,9 +163,39 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const offlineSnapshotRef = useRef<OfflineAuthSnapshot | null>(null);
   const lastResolvedUserIdRef = useRef<string | null>(null);
   const lastFirebaseUidRef = useRef<string | null>(null);
+  const userRef = useRef<AuthUser | null>(null);
+  const careContextRef = useRef<CareContext | null>(null);
+  const offlineEmergencyContactRef = useRef<OfflineCachedEmergencyContact | null>(null);
+  const isRetryingRef = useRef(false);
+  const inFlightResolveRef = useRef<{ uid: string; promise: Promise<RefreshUserResult> } | null>(null);
+  const lastResolveResultRef = useRef<{ uid: string; at: number; result: RefreshUserResult } | null>(null);
+  const mountedRef = useRef(true);
 
-  const resolveSession = useCallback(async (fbUser: FirebaseAuthTypes.User): Promise<RefreshUserResult> => {
+  userRef.current = user;
+  careContextRef.current = careContext;
+  offlineEmergencyContactRef.current = offlineEmergencyContact;
+  isRetryingRef.current = isRetrying;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      resolutionSeq.current++;
+      inFlightResolveRef.current = null;
+    };
+  }, []);
+
+  const resolveSession = useCallback(async (fbUser: FirebaseAuthTypes.User, force = false): Promise<RefreshUserResult> => {
+    if (!force && inFlightResolveRef.current?.uid === fbUser.uid) {
+      return inFlightResolveRef.current.promise;
+    }
+    const recent = lastResolveResultRef.current;
+    if (!force && recent && recent.uid === fbUser.uid && Date.now() - recent.at < SESSION_COALESCE_MS) {
+      return recent.result;
+    }
+
     const currentSeq = ++resolutionSeq.current;
+    const run = (async (): Promise<RefreshUserResult> => {
     try {
       console.log('[AUTH] GET /users/me started');
       const response = await getMe();
@@ -236,9 +291,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       };
       lastResolvedUserIdRef.current = resolvedUser.id;
       lastFirebaseUidRef.current = fbUser.uid;
-      setUser(resolvedUser);
-      setCareContext(resCareContext);
-      setActiveRole(roleCandidate);
+      if (!mountedRef.current) return { status: null };
+      setUser((prev) => (sameJsonValue(prev, resolvedUser) ? prev : resolvedUser));
+      setCareContext((prev) => (sameJsonValue(prev, resCareContext) ? prev : resCareContext));
+      setActiveRole((prev) => (prev === roleCandidate ? prev : roleCandidate));
       setNetworkError(false);
       setNetworkErrorMessage(null);
       setIsOfflineMode(false);
@@ -250,11 +306,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         const sessionEpoch = setOfflineCacheActiveUser(resolvedUser.id);
         const verifiedAtMs = Date.now();
         void (async () => {
-          if (currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) return;
+          if (!mountedRef.current || currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) return;
           const cachedContact =
             (await readEncryptedUserCache<OfflineCachedEmergencyContact>(resolvedUser.id, 'emergency_contact'))?.value ??
-            offlineEmergencyContact;
-          if (currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) return;
+            offlineEmergencyContactRef.current;
+          if (!mountedRef.current || currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) return;
           await saveOfflineAuthSnapshot(
             {
               firebaseUid: fbUser.uid,
@@ -273,14 +329,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           try {
             const profRes = await getPatientProfile(resolvedUser.id);
             const prof = profRes?.data?.data?.profile ?? profRes?.data?.profile ?? profRes?.data?.data;
-            if (prof && currentSeq === resolutionSeq.current && getAuth().currentUser?.uid === fbUser.uid) {
+            if (prof && mountedRef.current && currentSeq === resolutionSeq.current && getAuth().currentUser?.uid === fbUser.uid) {
               const contactSnapshot: OfflineCachedEmergencyContact = {
                 emergency_contact_name: prof.emergency_contact_name || null,
                 emergency_contact_phone: prof.emergency_contact_phone || null,
                 emergency_contact_relation: prof.emergency_contact_relation || null,
                 updatedAt: new Date().toISOString(),
               };
-              setOfflineEmergencyContact(contactSnapshot);
+              setOfflineEmergencyContact((prev) =>
+                sameEmergencyContact(prev, contactSnapshot) ? prev : contactSnapshot,
+              );
               await writeEncryptedUserCache(
                 resolvedUser.id,
                 'emergency_contact',
@@ -307,7 +365,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       } else {
         setOfflineCacheActiveUser(null);
         offlineSnapshotRef.current = null;
-        setOfflineEmergencyContact(null);
+        setOfflineEmergencyContact((prev) => (prev === null ? prev : null));
         void purgeOfflineCacheForUser(resolvedUser.id, fbUser.uid);
       }
 
@@ -448,7 +506,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       });
       return { status: 'loading', error: errorMsg };
     }
-  }, [offlineEmergencyContact]);
+    })();
+    inFlightResolveRef.current = { uid: fbUser.uid, promise: run };
+    try {
+      const result = await run;
+      if (result.status !== null && currentSeq === resolutionSeq.current && mountedRef.current) {
+        lastResolveResultRef.current = { uid: fbUser.uid, at: Date.now(), result };
+      }
+      return result;
+    } finally {
+      if (inFlightResolveRef.current?.promise === run) {
+        inFlightResolveRef.current = null;
+      }
+    }
+  }, []);
 
   const enterOfflineMode = useCallback(async (): Promise<boolean> => {
     const authInstance = getAuth();
@@ -492,15 +563,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         : prev,
     );
     const fbUid = getAuth().currentUser?.uid;
-    if (user?.id && user.role === 'PATIENT' && fbUid && careContext) {
-      void updateOfflineAuthSnapshotFields(fbUid, user.id, (prev) => ({
+    const currentUser = userRef.current;
+    const currentCareCtx = careContextRef.current;
+    if (currentUser?.id && currentUser.role === 'PATIENT' && fbUid && currentCareCtx) {
+      void updateOfflineAuthSnapshotFields(fbUid, currentUser.id, (prev) => ({
         ...prev,
         user: { ...prev.user, role: 'PATIENT', suppress_early_routine_confirmation: nextVal },
         careContext: {
           ...prev.careContext,
           preferences: { suppressEarlyRoutineConfirmation: nextVal },
         },
-        emergencyContact: offlineEmergencyContact ?? prev.emergencyContact,
+        emergencyContact: offlineEmergencyContactRef.current ?? prev.emergencyContact,
       }));
     }
     try {
@@ -508,7 +581,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (err) {
       console.warn('[AuthContext] Failed syncing confirmation preference to server:', err);
     }
-  }, [user, careContext, offlineEmergencyContact]);
+  }, []);
 
   const cacheEmergencyContactSnapshot = useCallback(async (contact: Partial<OfflineCachedEmergencyContact>) => {
     if (!user?.id || user.role !== 'PATIENT') return;
@@ -534,17 +607,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (authInstance.currentUser) {
       setIsRetrying(true);
       try {
-        await resolveSession(authInstance.currentUser);
+        await resolveSession(authInstance.currentUser, true);
       } finally {
-        setIsRetrying(false);
+        if (mountedRef.current) setIsRetrying(false);
       }
     }
   }, [resolveSession]);
 
-  const refreshUser = useCallback(async (): Promise<RefreshUserResult> => {
+  const refreshUser = useCallback(async (force = false): Promise<RefreshUserResult> => {
     const authInstance = getAuth();
     if (authInstance.currentUser) {
-      return await resolveSession(authInstance.currentUser);
+      return await resolveSession(authInstance.currentUser, force);
     }
     return { status: null, error: 'No active Firebase session.' };
   }, [resolveSession]);
@@ -554,8 +627,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // and then whenever sign-in / sign-out happens.
     const authInstance = getAuth();
     const unsubscribe = onAuthStateChanged(authInstance, async (fbUser) => {
+      if (!mountedRef.current) return;
       if (!fbUser) {
         resolutionSeq.current++;
+        inFlightResolveRef.current = null;
+        lastResolveResultRef.current = null;
         setOfflineCacheActiveUser(null);
         // Signed out — purge private encrypted caches and stop background patient location context
         const prevUserId = lastResolvedUserIdRef.current;
@@ -643,6 +719,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } finally {
       lastResolvedUserIdRef.current = null;
       lastFirebaseUidRef.current = null;
+      inFlightResolveRef.current = null;
+      lastResolveResultRef.current = null;
       offlineSnapshotRef.current = null;
       clearFirebaseTokenResolver();
       disconnectSocket();
@@ -686,7 +764,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     if (!socket) return;
 
     const handleCapabilitySync = () => {
-      void refreshUser();
+      void refreshUser(true);
     };
 
     const events = [
@@ -703,13 +781,14 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [status, user?.id, user?.role, refreshUser]);
 
   // Automatically revalidate identity & permissions when connectivity returns during offline mode
+  const offlineUid = firebaseUser?.uid ?? null;
   useEffect(() => {
-    if (!isOfflineMode || !firebaseUser) return;
+    if (!isOfflineMode || !offlineUid) return;
 
     const triggerRevalidation = () => {
       const currentFb = getAuth().currentUser;
-      if (currentFb && !isRetrying) {
-        void resolveSession(currentFb);
+      if (currentFb && !isRetryingRef.current) {
+        void resolveSession(currentFb, true);
       }
     };
 
@@ -732,7 +811,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       unsubNet();
       appSub.remove();
     };
-  }, [isOfflineMode, firebaseUser, isRetrying, resolveSession]);
+  }, [isOfflineMode, offlineUid, resolveSession]);
 
   // Caregiver and Family location watching — strictly requires explicit per-account opt-in consent
   useEffect(() => {

@@ -36,10 +36,16 @@ export const PatientCareScreen: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const seq = useRef(0);
+  const familyCountRef = useRef(0);
+  familyCountRef.current = family.length;
 
   const load = useCallback(async () => {
+    if (!user?.id) {
+      setFamilyLoading(false);
+      return;
+    }
     const token = ++seq.current;
-    setFamilyLoading(true);
+    if (familyCountRef.current === 0) setFamilyLoading(true);
     setError(null);
     try {
       const [list] = await Promise.all([
@@ -53,7 +59,7 @@ export const PatientCareScreen: React.FC = () => {
     } finally {
       if (token === seq.current) setFamilyLoading(false);
     }
-  }, [reloadCaregivers, refreshUser]);
+  }, [user?.id, reloadCaregivers, refreshUser]);
 
   useFocusEffect(
     useCallback(() => {

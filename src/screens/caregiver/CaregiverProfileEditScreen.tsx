@@ -23,6 +23,8 @@ import {
   type TaxonomyOption,
 } from '../../constants/careTaxonomy';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
+import { AuthorizedAvatarImage } from '../../components/shared/AuthorizedAvatarImage';
+import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 import { F } from '../../theme/fonts';
 import { marketplace, marketplaceError } from '../../services/marketplaceService';
 import type { CaregiverSelfProfileDTO } from '../../types/marketplace.types';
@@ -251,9 +253,12 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
     );
   }
 
+  const scrollProps = useKeyboardScrollIntoView();
+
   if(loadFailed||!profile)return <SafeAreaView style={s.root}><View style={s.topBar}><Pressable onPress={()=>navigation.goBack()}><Text style={s.backTxt}>Back</Text></Pressable></View><View style={{padding:20,gap:16}}><Text style={s.topTitle}>Profile unavailable</Text><Pressable onPress={()=>void fetchProfile()} style={s.saveBtn}><Text style={s.saveTxt}>Try again</Text></Pressable></View></SafeAreaView>;
   return (
-    <SafeAreaView edges={['top','bottom','left','right']} style={s.root}>
+    <SafeAreaView edges={['top','left','right']} style={s.root}>
+      <KeyboardAwareScreenContainer applyBottomSafeArea>
       <View style={s.topBar}>
         <Pressable onPress={() => navigation.goBack()} style={s.backBtn}>
           <Text style={s.backTxt}>‹ Back</Text>
@@ -264,12 +269,15 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scrollProps.scrollRef} onScroll={scrollProps.onScroll} scrollEventThrottle={scrollProps.scrollEventThrottle} contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         {/* Photo */}
         <Pressable onPress={() => void pickPhoto()} style={s.photoWrap} accessibilityRole="button" accessibilityLabel="Change profile photo">
-          {photoSrc
-            ? <Image source={{ uri: photoSrc }} style={s.photo} />
-            : <View style={s.photoFallback}><Text style={{ fontSize:38 }}>👤</Text></View>}
+          <AuthorizedAvatarImage
+            uri={photoSrc}
+            style={s.photo}
+            accessibilityLabel="Caregiver profile photo"
+            fallback={<View style={s.photoFallback}><Text style={{ fontSize:38 }}>👤</Text></View>}
+          />
           <View style={s.photoPlus}><Text style={{ color:'#fff', fontSize:16, fontFamily: F.bold }}>+</Text></View>
         </Pressable>
 
@@ -306,6 +314,7 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
 
         </View><View style={s.sectionCard}><Text style={s.secTitle}>Services and visibility</Text><Text style={s.toggleSub}>Set your prices and publish services separately. Editing this profile does not grant visibility consent.</Text><Pressable style={s.saveBtn} onPress={()=>navigation.navigate('CaregiverServicesScreen')}><Text style={s.saveTxt}>My services</Text></Pressable></View><View style={{ height: 24 }} />
       </ScrollView>
+      </KeyboardAwareScreenContainer>
     </SafeAreaView>
   );
 };

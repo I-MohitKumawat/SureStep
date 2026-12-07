@@ -470,7 +470,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Top nav row */}
         <View style={styles.topNavRow}>
-          <Pressable onPress={() => navigation.navigate('CaregiverTriageScreen')} style={({ pressed }) => [styles.backNavBtn, pressed && { opacity: 0.72 }]} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Pressable onPress={() => navigation.navigate('CaregiverTriageScreen')} style={styles.backNavBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={styles.backNavText}>← Back</Text>
           </Pressable>
         </View>
@@ -595,10 +595,9 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                             instructionsMd: t.instructionsMd ?? null,
                           });
                         }}
-                        style={({ pressed }) => [
+                        style={[
                           rSumStyles.taskRow,
                           { backgroundColor: section.bg, borderColor: section.border },
-                          pressed && { opacity: 0.78 },
                         ]}
                       >
                         <View style={{ marginRight: 10, width: 24, alignItems: 'center', justifyContent: 'center' }}>
@@ -620,7 +619,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                 );
               })}
             </ScrollView>
-            <Pressable style={({ pressed }) => [rSumStyles.closeBtn, pressed && { opacity: 0.82 }]} onPress={() => setShowRoutineSummary(false)}>
+            <Pressable style={rSumStyles.closeBtn} android_ripple={{ color: 'rgba(255,255,255,0.22)' }} onPress={() => setShowRoutineSummary(false)}>
               <Text style={rSumStyles.closeBtnText}>Close</Text>
             </Pressable>
           </Pressable>
@@ -660,7 +659,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                 </View>
               </View>
             ))}
-            <Pressable style={({ pressed }) => [styles.profileModalCloseBtn, pressed && { opacity: 0.82 }]} onPress={() => setShowPatientProfile(false)}>
+            <Pressable style={styles.profileModalCloseBtn} android_ripple={{ color: 'rgba(255,255,255,0.22)' }} onPress={() => setShowPatientProfile(false)}>
               <Text style={styles.profileModalCloseBtnText}>Close</Text>
             </Pressable>
           </Pressable>

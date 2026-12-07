@@ -35,10 +35,12 @@ export const CaregiverProvider = ({ children }: { children: ReactNode }) => {
 
   const hasLoadedRef = useRef(false);
   const reloadSeqRef = useRef(0);
+  const inFlightRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     reloadSeqRef.current++;
     hasLoadedRef.current = false;
+    inFlightRef.current = null;
     setCaregivers([]);
     setConfirmedCaregiverState(null);
     setLoading(false);
@@ -54,29 +56,41 @@ export const CaregiverProvider = ({ children }: { children: ReactNode }) => {
       if (hasLoadedRef.current && !force) {
         return;
       }
+      if (inFlightRef.current) {
+        return inFlightRef.current;
+      }
 
       const seq = ++reloadSeqRef.current;
-      setLoading(true);
-      try {
-        const team = await fetchMyCaregivers();
-        if (seq !== reloadSeqRef.current) return;
-        setCaregivers(team);
-        setConfirmedCaregiverState(team[0] || null);
-        hasLoadedRef.current = true;
-      } catch (error: any) {
-        if (seq !== reloadSeqRef.current) return;
-        console.warn('[CaregiverContext] reloadCaregivers failed:', error);
-        const httpStatus = error?.response?.status;
-        if (httpStatus === 401 || httpStatus === 403) {
-          setCaregivers([]);
-          setConfirmedCaregiverState(null);
-          hasLoadedRef.current = false;
+      let run: Promise<void> | null = null;
+      run = (async () => {
+        if (!hasLoadedRef.current) setLoading(true);
+        try {
+          const team = await fetchMyCaregivers();
+          if (seq !== reloadSeqRef.current) return;
+          setCaregivers(team);
+          setConfirmedCaregiverState(team[0] || null);
+          hasLoadedRef.current = true;
+        } catch (error: any) {
+          if (seq !== reloadSeqRef.current) return;
+          console.warn('[CaregiverContext] reloadCaregivers failed:', error);
+          const httpStatus = error?.response?.status;
+          if (httpStatus === 401 || httpStatus === 403) {
+            setCaregivers([]);
+            setConfirmedCaregiverState(null);
+            hasLoadedRef.current = false;
+          }
+        } finally {
+          if (seq === reloadSeqRef.current) {
+            setLoading(false);
+          }
+          if (inFlightRef.current === run) {
+            inFlightRef.current = null;
+          }
         }
-      } finally {
-        if (seq === reloadSeqRef.current) {
-          setLoading(false);
-        }
-      }
+      })();
+
+      inFlightRef.current = run;
+      return run;
     },
     [status, user?.id],
   );
@@ -86,33 +100,8 @@ export const CaregiverProvider = ({ children }: { children: ReactNode }) => {
    * Canonical relationships are resolved from the authenticated Patient.
    */
   const reloadCaregiver = useCallback(
-    async (_patientPhone?: string, _force = false) => {
-      if (status !== 'authenticated' || !user?.id) {
-        setCaregivers([]);
-        setConfirmedCaregiverState(null);
-        return;
-      }
-      const seq = ++reloadSeqRef.current;
-      setLoading(true);
-      try {
-        const team = await fetchMyCaregivers();
-        if (seq !== reloadSeqRef.current) return;
-        setCaregivers(team);
-        setConfirmedCaregiverState(team[0] || null);
-        hasLoadedRef.current = true;
-      } catch (error) {
-        if (seq !== reloadSeqRef.current) return;
-        console.warn('[CaregiverContext] reloadCaregiver failed:', error);
-        setCaregivers([]);
-        setConfirmedCaregiverState(null);
-        hasLoadedRef.current = false;
-      } finally {
-        if (seq === reloadSeqRef.current) {
-          setLoading(false);
-        }
-      }
-    },
-    [status, user?.id],
+    async (_patientPhone?: string, force = false) => reloadCaregivers(force),
+    [reloadCaregivers],
   );
 
   useEffect(() => {

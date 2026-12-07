@@ -6,7 +6,7 @@
  * Mounted inside CaregiverNavigator and FamilyNavigator (NOT globally).
  */
 import React, {
-  createContext, useCallback, useContext, useMemo, useState, type ReactNode,
+  createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode,
 } from 'react';
 import type { PatientState } from '../types/api.types';
 import apiClient from '../services/apiClient';
@@ -25,18 +25,27 @@ const PatientStateContext = createContext<PatientStateContextValue | null>(null)
 export const PatientStateProvider = ({ children }: { children: ReactNode }) => {
   const [stateMap, setStateMap] = useState<PatientStateMap>(new Map());
   const [loading,  setLoading]  = useState(false);
+  const stateMapRef = useRef<PatientStateMap>(stateMap);
+  stateMapRef.current = stateMap;
+  const inFlightRef = useRef<Promise<void> | null>(null);
 
   const loadMyPatients = useCallback(async () => {
-    setLoading(true);
-    try {
-      const { data } = await apiClient.get('/awareness/my-patients');
-      const entries: PatientState[] = data.data ?? [];
-      setStateMap(new Map(entries.map((s) => [s.patient_id, s])));
-    } catch (e) {
-      console.warn('[PatientStateContext] loadMyPatients failed:', e);
-    } finally {
-      setLoading(false);
-    }
+    if (inFlightRef.current) return inFlightRef.current;
+    const run = (async () => {
+      setLoading((prev) => (stateMapRef.current.size === 0 ? true : prev));
+      try {
+        const { data } = await apiClient.get('/awareness/my-patients');
+        const entries: PatientState[] = data.data ?? [];
+        setStateMap(new Map(entries.map((s) => [s.patient_id, s])));
+      } catch (e) {
+        console.warn('[PatientStateContext] loadMyPatients failed:', e);
+      } finally {
+        setLoading(false);
+        inFlightRef.current = null;
+      }
+    })();
+    inFlightRef.current = run;
+    return run;
   }, []);
 
   const getPatientState = useCallback(

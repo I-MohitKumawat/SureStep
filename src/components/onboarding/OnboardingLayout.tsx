@@ -2,7 +2,6 @@
 import React, { ReactNode } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -11,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../shared/KeyboardAwareContainer';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import {useRolePalette} from '../../theme/rolePalette';
@@ -80,6 +80,7 @@ export const OnboardingLayout: React.FC<
       : backgroundVariant;
 
   const progress = (step / total) * 100;
+  const scrollProps = useKeyboardScrollIntoView();
 
   return (
     <View className="flex-1" style={{backgroundColor:p.bg}}>
@@ -88,15 +89,10 @@ export const OnboardingLayout: React.FC<
       {mode==='light'?<CareBackground variant={variant} />:null}
 
       <SafeAreaView
-        edges={['top', 'bottom', 'left', 'right']}
+        edges={['top', 'left', 'right']}
         style={{ flex: 1 }}
       >
-        <KeyboardAvoidingView
-          className="flex-1"
-          behavior={
-            Platform.OS === 'ios' ? 'padding' : undefined
-          }
-        >
+        <KeyboardAwareScreenContainer applyBottomSafeArea>
 
           {/* Top navigation */}
 
@@ -112,9 +108,19 @@ export const OnboardingLayout: React.FC<
                   accessibilityState={{
                     disabled: isNextLoading,
                   }}
-                  className={`h-[44px] w-[44px] items-center justify-center rounded-full active:opacity-70 ${
-                    isMinimal ? 'bg-white dark:bg-[#1C2422]' : ''
-                  }`}
+                  android_ripple={{ color: p.soft }}
+                  style={{
+                    height: 44,
+                    width: 44,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 9999,
+                    backgroundColor: isMinimal
+                      ? mode === 'dark'
+                        ? '#1C2422'
+                        : '#FFFFFF'
+                      : 'transparent',
+                  }}
                 >
                   <Ionicons
                     name="arrow-back"
@@ -174,6 +180,9 @@ export const OnboardingLayout: React.FC<
           {/* Scrollable content */}
 
           <ScrollView
+            ref={scrollProps.scrollRef}
+            onScroll={scrollProps.onScroll}
+            scrollEventThrottle={scrollProps.scrollEventThrottle}
             className="flex-1"
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
@@ -329,14 +338,23 @@ export const OnboardingLayout: React.FC<
                   disabled,
                   busy: isNextLoading,
                 }}
-                className={`min-h-[52px] flex-row items-center justify-center gap-[8px] rounded-full px-[16px] ${
-                  isNextDisabled
-                    ? 'bg-[#E5E0D8] dark:bg-[#30453B]'
-                    : 'bg-brand active:bg-brand-dark'
-                }`}
-                style={
-                  isNextDisabled
-                    ? undefined
+                android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
+                style={{
+                  minHeight: 52,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  borderRadius: 9999,
+                  paddingHorizontal: 16,
+                  backgroundColor: isNextDisabled
+                    ? mode === 'dark'
+                      ? '#30453B'
+                      : '#E5E0D8'
+                    : p.primary || '#0E7A67',
+                  opacity: isNextLoading && !isNextDisabled ? 0.85 : 1,
+                  ...(isNextDisabled
+                    ? {}
                     : {
                         shadowColor: '#0A5D50',
                         shadowOpacity: 0.18,
@@ -346,25 +364,30 @@ export const OnboardingLayout: React.FC<
                         },
                         shadowRadius: 6,
                         elevation: 3,
-                      }
-                }
+                      }),
+                }}
               >
                 {isNextLoading ? (
                   <ActivityIndicator
                     color={
                       isNextDisabled
-                        ? '#52605D'
+                        ? mode === 'dark'
+                          ? '#B5C4BD'
+                          : '#52605D'
                         : '#FFFFFF'
                     }
                   />
                 ) : (
                   <>
                     <Text
-                      className={`font-inter-bold text-[15px] ${
-                        isNextDisabled
-                          ? 'text-care-muted dark:text-[#B5C4BD]'
-                          : 'text-white'
-                      }`}
+                      className="font-inter-bold text-[15px]"
+                      style={{
+                        color: isNextDisabled
+                          ? mode === 'dark'
+                            ? '#B5C4BD'
+                            : '#52605D'
+                          : '#FFFFFF',
+                      }}
                     >
                       {nextLabel}
                     </Text>
@@ -374,7 +397,9 @@ export const OnboardingLayout: React.FC<
                       size={17}
                       color={
                         isNextDisabled
-                          ? '#52605D'
+                          ? mode === 'dark'
+                            ? '#B5C4BD'
+                            : '#52605D'
                           : '#FFFFFF'
                       }
                     />
@@ -385,7 +410,7 @@ export const OnboardingLayout: React.FC<
             </View>
           </View>
 
-        </KeyboardAvoidingView>
+        </KeyboardAwareScreenContainer>
       </SafeAreaView>
     </View>
   );

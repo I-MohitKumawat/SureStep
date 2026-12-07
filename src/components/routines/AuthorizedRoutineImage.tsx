@@ -202,12 +202,12 @@ export const AuthorizedRoutineImage: React.FC<AuthorizedRoutineImageProps> = ({
           onPress={() => setRetrySeed((s) => s + 1)}
           accessibilityRole="button"
           accessibilityLabel="Retry loading image"
+          android_ripple={{ color: theme.colors.borderSubtle }}
           className="mt-2 min-h-[44px] px-4 justify-center rounded-xl border"
-          style={({ pressed }) => ({
+          style={{
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.borderSubtle,
-            opacity: pressed ? 0.75 : 1,
-          })}
+          }}
         >
           <Text
             className="font-inter-semibold text-[13px]"

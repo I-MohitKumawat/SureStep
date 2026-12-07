@@ -7,7 +7,7 @@
  * - Canonical Care Circle memberships & 4 delegatable permissions
  * - Real-time socket subscriptions for active patient telemetry
  */
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getSocket } from '../services/socketClient';
 import {
   listMyCareCircles,
@@ -38,8 +38,8 @@ interface FamilyContextValue {
   hasPermission: (permissionName: string) => boolean;
   setActivePatientId: (patientId: string) => void;
   setActiveCircleId: (circleId: string) => void;
-  refresh: () => Promise<void>;
-  reloadFamilyData: () => Promise<void>;
+  refresh: (force?: boolean) => Promise<void>;
+  reloadFamilyData: (force?: boolean) => Promise<void>;
   updateLocalPatientState: (patch: Partial<CirclePatient>) => void;
 }
 
@@ -68,6 +68,16 @@ export const useFamilyContext = () => useContext(FamilyContext);
 
 // ─── Provider Component ───────────────────────────────────────────────────────
 
+const OWNER_PERMISSIONS = [
+  'Manage Member Permissions',
+  'Manage Caregiver Relationships',
+  'Search/Request Caregivers',
+  'Manage Patient Memories',
+  'Manage Routines',
+];
+const EMPTY_PERMISSIONS: string[] = [];
+const FAMILY_REFRESH_COALESCE_MS = 3500;
+
 export const FamilyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   const [circles, setCircles] = useState<CareCircle[]>([]);
@@ -82,7 +92,14 @@ export const FamilyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const activePatientIdRef = useRef<string | null>(null);
   const activeCircleIdRef = useRef<string | null>(null);
   const activeAccountIdRef = useRef<string | null>(null);
+  const patientsRef = useRef<CirclePatient[]>([]);
+  const circlesRef = useRef<CareCircle[]>([]);
   const refreshSeqRef = useRef(0);
+  const inFlightRefreshRef = useRef<{ userId: string | null; promise: Promise<void> } | null>(null);
+  const lastRefreshAtRef = useRef<{ userId: string; at: number } | null>(null);
+
+  patientsRef.current = patients;
+  circlesRef.current = circles;
 
   const clearFamilyState = useCallback(() => {
     setCircles([]);
@@ -95,107 +112,128 @@ export const FamilyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     activePatientIdRef.current = null;
   }, []);
 
-  const refresh = useCallback(async () => {
-    const seq = ++refreshSeqRef.current;
-    if (!user?.id || user?.role !== 'FAMILY') {
+  const refresh = useCallback(async (force = false) => {
+    const userId = user?.id ?? null;
+    if (!userId || user?.role !== 'FAMILY') {
       activeAccountIdRef.current = null;
+      lastRefreshAtRef.current = null;
+      inFlightRefreshRef.current = null;
       clearFamilyState();
       setContextError(null);
       setIsLoading(false);
       return;
     }
 
-    if (activeAccountIdRef.current !== user.id) {
-      activeAccountIdRef.current = user.id;
-      clearFamilyState();
-      setIsLoading(true);
+    if (!force && inFlightRefreshRef.current?.userId === userId) {
+      return inFlightRefreshRef.current.promise;
     }
-    setContextError(null);
+    if (
+      !force &&
+      activeAccountIdRef.current === userId &&
+      lastRefreshAtRef.current?.userId === userId &&
+      Date.now() - lastRefreshAtRef.current.at < FAMILY_REFRESH_COALESCE_MS
+    ) {
+      return;
+    }
 
-    try {
-      // 1. Fetch user profile strictly for current account
-      const profRes = await getFamilyProfile().catch(() => null);
-      if (seq !== refreshSeqRef.current) return;
-      const loadedProfile = profRes?.data?.data?.profile;
-      const nextProfile =
-        loadedProfile && loadedProfile.user_id === user.id ? loadedProfile : null;
+    const seq = ++refreshSeqRef.current;
+    const run = (async () => {
+      if (activeAccountIdRef.current !== userId) {
+        activeAccountIdRef.current = userId;
+        clearFamilyState();
+        setIsLoading(true);
+      }
+      setContextError(null);
 
-      // 2. Strictly fetch Circles for the user (never swallow failures into empty State A)
-      const userCircles = await listMyCareCircles({ throwOnError: true });
-      if (seq !== refreshSeqRef.current) return;
+      try {
+        // 1. Fetch user profile strictly for current account
+        const profRes = await getFamilyProfile().catch(() => null);
+        if (seq !== refreshSeqRef.current) return;
+        const loadedProfile = profRes?.data?.data?.profile;
+        const nextProfile =
+          loadedProfile && loadedProfile.user_id === userId ? loadedProfile : null;
 
-      const targetCircleId = activeCircleIdRef.current;
-      const currentCircle =
-        userCircles.find((c) => c.id === targetCircleId) ?? userCircles[0] ?? null;
-
-      // 3. Atomically resolve Circle members + patients before committing Circle state
-      if (currentCircle) {
-        const [resolvedMembers, resolvedPatients] = await Promise.all([
-          listCircleMembers(currentCircle.id, { throwOnError: true }),
-          listCirclePatients(currentCircle.id, { throwOnError: true }),
-        ]);
+        // 2. Strictly fetch Circles for the user (never swallow failures into empty State A)
+        const userCircles = await listMyCareCircles({ throwOnError: true });
         if (seq !== refreshSeqRef.current) return;
 
-        const targetPatientId = activePatientIdRef.current;
-        const currentPatient =
-          resolvedPatients.find((p: CirclePatient) => p.id === targetPatientId) ??
-          resolvedPatients[0] ??
-          null;
+        const targetCircleId = activeCircleIdRef.current;
+        const currentCircle =
+          userCircles.find((c) => c.id === targetCircleId) ?? userCircles[0] ?? null;
 
-        setProfile(nextProfile);
-        setCircles(userCircles);
-        setActiveCircle(currentCircle);
-        activeCircleIdRef.current = currentCircle.id;
-        setCareCircle(resolvedMembers);
-        setPatients(resolvedPatients);
-        setActivePatient(currentPatient);
-        activePatientIdRef.current = currentPatient?.id ?? null;
-      } else {
-        setProfile(nextProfile);
-        setCircles([]);
-        setActiveCircle(null);
-        activeCircleIdRef.current = null;
-        setCareCircle([]);
-        setPatients([]);
-        setActivePatient(null);
-        activePatientIdRef.current = null;
+        // 3. Atomically resolve Circle members + patients before committing Circle state
+        if (currentCircle) {
+          const [resolvedMembers, resolvedPatients] = await Promise.all([
+            listCircleMembers(currentCircle.id, { throwOnError: true }),
+            listCirclePatients(currentCircle.id, { throwOnError: true }),
+          ]);
+          if (seq !== refreshSeqRef.current) return;
+
+          const targetPatientId = activePatientIdRef.current;
+          const currentPatient =
+            resolvedPatients.find((p: CirclePatient) => p.id === targetPatientId) ??
+            resolvedPatients[0] ??
+            null;
+
+          setProfile(nextProfile);
+          setCircles(userCircles);
+          setActiveCircle(currentCircle);
+          activeCircleIdRef.current = currentCircle.id;
+          setCareCircle(resolvedMembers);
+          setPatients(resolvedPatients);
+          setActivePatient(currentPatient);
+          activePatientIdRef.current = currentPatient?.id ?? null;
+        } else {
+          setProfile(nextProfile);
+          setCircles([]);
+          setActiveCircle(null);
+          activeCircleIdRef.current = null;
+          setCareCircle([]);
+          setPatients([]);
+          setActivePatient(null);
+          activePatientIdRef.current = null;
+        }
+        lastRefreshAtRef.current = { userId, at: Date.now() };
+      } catch (err: any) {
+        if (seq !== refreshSeqRef.current) return;
+        const status = err?.response?.status;
+        if (status === 401 || status === 403 || status === 404) {
+          clearFamilyState();
+        }
+        setContextError(
+          err?.response?.data?.error?.message ||
+            err?.message ||
+            'Could not load Care Circle information.',
+        );
+        console.warn('[FamilyContext] refresh error:', err);
+      } finally {
+        if (seq === refreshSeqRef.current) {
+          setIsLoading(false);
+        }
       }
-    } catch (err: any) {
-      if (seq !== refreshSeqRef.current) return;
-      const status = err?.response?.status;
-      if (status === 401 || status === 403 || status === 404) {
-        clearFamilyState();
-      }
-      setContextError(
-        err?.response?.data?.error?.message ||
-          err?.message ||
-          'Could not load Care Circle information.',
-      );
-      console.warn('[FamilyContext] refresh error:', err);
+    })();
+
+    inFlightRefreshRef.current = { userId, promise: run };
+    try {
+      await run;
     } finally {
-      if (seq === refreshSeqRef.current) {
-        setIsLoading(false);
+      if (inFlightRefreshRef.current?.promise === run) {
+        inFlightRefreshRef.current = null;
       }
     }
   }, [user?.id, user?.role, clearFamilyState]);
 
-  const setActivePatientId = useCallback(
-    (patientId: string) => {
-      const found = patients.find((p) => p.id === patientId) ?? null;
-      setActivePatient(found);
-      activePatientIdRef.current = found?.id ?? null;
-    },
-    [patients]
-  );
+  const setActivePatientId = useCallback((patientId: string) => {
+    const found = patientsRef.current.find((p) => p.id === patientId) ?? null;
+    setActivePatient(found);
+    activePatientIdRef.current = found?.id ?? null;
+  }, []);
 
-  const setActiveCircleId = useCallback(
-    (circleId: string) => {
-      const found = circles.find((c) => c.id === circleId) ?? null;
-      setActiveCircle(found);
-      activeCircleIdRef.current = found?.id ?? null;
-    },
-    [circles]
-  );
+  const setActiveCircleId = useCallback((circleId: string) => {
+    const found = circlesRef.current.find((c) => c.id === circleId) ?? null;
+    setActiveCircle(found);
+    activeCircleIdRef.current = found?.id ?? null;
+  }, []);
 
   const updateLocalPatientState = useCallback((patch: Partial<CirclePatient>) => {
     setActivePatient((prev) => (prev ? { ...prev, ...patch } : prev));
@@ -217,15 +255,10 @@ export const FamilyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     myMemberRecord?.role_in_circle === 'OWNER'
   );
 
-  const permissions = isOwner
-    ? [
-        'Manage Member Permissions',
-        'Manage Caregiver Relationships',
-        'Search/Request Caregivers',
-        'Manage Patient Memories',
-        'Manage Routines',
-      ]
-    : myMemberRecord?.permissions ?? [];
+  const permissions = useMemo(
+    () => (isOwner ? OWNER_PERMISSIONS : myMemberRecord?.permissions ?? EMPTY_PERMISSIONS),
+    [isOwner, myMemberRecord?.permissions],
+  );
 
   const hasPermission = useCallback(
     (permissionName: string) => {
@@ -249,7 +282,7 @@ export const FamilyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (!socket) return;
 
     const handleCircleChange = () => {
-      void refresh();
+      void refresh(true);
     };
 
     const circleEvents = [
@@ -299,29 +332,48 @@ export const FamilyProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     };
   }, [activePatient?.id, user?.role, updateLocalPatientState]);
 
+  const value = useMemo<FamilyContextValue>(
+    () => ({
+      circles,
+      activeCircle,
+      patients,
+      activePatient,
+      patient: activePatient,
+      careCircle,
+      profile,
+      isLoading,
+      contextError,
+      hasPatient: Boolean(activePatient),
+      isOwner,
+      permissions,
+      hasPermission,
+      setActivePatientId,
+      setActiveCircleId,
+      refresh,
+      reloadFamilyData: refresh,
+      updateLocalPatientState,
+    }),
+    [
+      circles,
+      activeCircle,
+      patients,
+      activePatient,
+      careCircle,
+      profile,
+      isLoading,
+      contextError,
+      isOwner,
+      permissions,
+      hasPermission,
+      setActivePatientId,
+      setActiveCircleId,
+      refresh,
+      updateLocalPatientState,
+    ],
+  );
+
   return (
-    <FamilyContext.Provider
-      value={{
-        circles,
-        activeCircle,
-        patients,
-        activePatient,
-        patient: activePatient,
-        careCircle,
-        profile,
-        isLoading,
-        contextError,
-        hasPatient: Boolean(activePatient),
-        isOwner,
-        permissions,
-        hasPermission,
-        setActivePatientId,
-        setActiveCircleId,
-        refresh,
-        reloadFamilyData: refresh,
-        updateLocalPatientState,
-      }}
-    >
+    <FamilyContext.Provider value={value}>
       {children}
     </FamilyContext.Provider>
   );

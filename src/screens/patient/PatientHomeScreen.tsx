@@ -173,7 +173,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   // Focus & initial fetch
   useEffect(() => {
     if (patientId && isFocused) {
-      void fetchHomeData(false, true);
+      void fetchHomeData(false, false);
     }
   }, [patientId, todayStr, isFocused, fetchHomeData]);
 
@@ -181,7 +181,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState) => {
       if (nextState === 'active' && patientId && isFocused) {
-        void fetchHomeData(false, true);
+        void fetchHomeData(false, false);
       }
     });
     return () => sub.remove();

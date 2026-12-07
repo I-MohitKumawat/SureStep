@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, Modal, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -54,6 +54,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   const patientId = user?.id || null;
 
   const [code, setCode] = useState('');
+  const [joinOpen, setJoinOpen] = useState(false);
   const [invite, setInvite] = useState<Invite | null>(null);
   const [verifiedCode, setVerifiedCode] = useState('');
   const [checking, setChecking] = useState(false);
@@ -157,6 +158,8 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       if (seq === validationSeq.current) {
         setInvite(result);
         setVerifiedCode(code);
+        Keyboard.dismiss();
+        setJoinOpen(true);
       }
     } catch (e: any) {
       if (seq === validationSeq.current) {
@@ -208,6 +211,10 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
         requested_find_caregivers: Boolean(joinCaps.findCaregivers),
         created_at: createdReq?.created_at || new Date().toISOString(),
       });
+      setJoinOpen(false);
+      setInvite(null);
+      setVerifiedCode('');
+      setCode('');
     } catch (e: any) {
       const err = e?.response?.data?.error;
       setError(
@@ -460,8 +467,26 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                 onPress={() => void verify()}
               />
               {error && <SettingsNotice error message={error} />}
-              {invite && (
-                <View className="gap-3">
+              {invite && <SettingsButton secondary label="Review join request" onPress={() => { Keyboard.dismiss(); setJoinOpen(true); }} />}
+            </SettingsCard>
+          ))}
+        {!loading && !loadError && !isOfflineMode && joined && circleId && (
+          <SettingsCard>
+            <SettingsHeading>Membership</SettingsHeading>
+            <SettingsText muted>You can leave your Care Circle if your care arrangements change.</SettingsText>
+            <SettingsButton secondary danger icon="log-out-outline" label="Leave Care Circle" onPress={() => { setLeaveError(null); setLeaveConfirmOpen(true); }} />
+          </SettingsCard>
+        )}
+      </SettingsPage>
+
+      <Modal visible={joinOpen && !!invite} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { if (!requestRef.current) setJoinOpen(false); }}>
+        <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
+          <View style={{padding:16,gap:6,borderBottomWidth:1,borderColor:p.border}}>
+            <Text accessibilityRole="header" className="font-inter-semibold text-[26px]" style={{color:p.text}}>Request to join</Text>
+            <SettingsText muted>Code verified · Review your preferences</SettingsText>
+          </View>
+          <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:16,width:'100%',maxWidth:640,alignSelf:'center'}}>
+            {invite && <>
                   <SettingsNotice message="Joining a Care Circle connects you with a support network after approval. Review the organizer and choose your preferences before requesting to join." />
                   <SettingsHeading>{invite.circleName || 'Care Circle'}</SettingsHeading>
                   <SettingsText muted>
@@ -482,24 +507,15 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                     onPress={() => setAck((v) => !v)}
                   />
 
-                  <SettingsButton
-                    label="Request to join"
-                    disabled={!canSubmitJoin}
-                    busy={submitting}
-                    onPress={() => void join()}
-                  />
-                </View>
-              )}
-            </SettingsCard>
-          ))}
-        {!loading && !loadError && !isOfflineMode && joined && circleId && (
-          <SettingsCard>
-            <SettingsHeading>Membership</SettingsHeading>
-            <SettingsText muted>You can leave your Care Circle if your care arrangements change.</SettingsText>
-            <SettingsButton secondary danger icon="log-out-outline" label="Leave Care Circle" onPress={() => { setLeaveError(null); setLeaveConfirmOpen(true); }} />
-          </SettingsCard>
-        )}
-      </SettingsPage>
+            </>}
+          </ScrollView>
+          <View style={{padding:16,gap:8,backgroundColor:p.surface,borderTopWidth:1,borderColor:p.border}}>
+            {error && <SettingsNotice error message={error}/>}
+            <SettingsButton label="Request to join" disabled={!canSubmitJoin} busy={submitting} onPress={() => void join()}/>
+            <SettingsButton secondary label="Back to code" disabled={submitting} onPress={() => setJoinOpen(false)}/>
+          </View>
+        </SafeAreaView>
+      </Modal>
 
       <Modal visible={editingCaps} animationType="slide" presentationStyle="fullScreen" onRequestClose={closePreferences}>
         <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1, backgroundColor:p.bg}}>

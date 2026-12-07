@@ -441,13 +441,25 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                     disabled: !canVerify,
                     busy: checking,
                   }}
-                  className={`min-h-[50px] min-w-[80px] items-center justify-center rounded-[12px] px-[14px] py-[10px] ${
-                    isVerified
-                      ? 'border border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32]'
+                  android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
+                  style={{
+                    minHeight: 50,
+                    minWidth: 80,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderRadius: 12,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                    backgroundColor: isVerified
+                      ? stepPalette.soft
                       : checking || canVerify
-                        ? 'bg-brand active:opacity-80'
-                        : 'bg-[#E5E0D8] dark:bg-[#30453B]'
-                  }`}
+                        ? stepPalette.primary
+                        : stepPalette.dark
+                          ? '#30453B'
+                          : '#E5E0D8',
+                    borderWidth: isVerified ? 1 : 0,
+                    borderColor: isVerified ? stepPalette.accent : 'transparent',
+                  }}
                 >
                   {checking ? (
                     <ActivityIndicator

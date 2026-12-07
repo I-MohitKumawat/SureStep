@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -24,20 +24,31 @@ export const PatientFamilyScreen: React.FC = () => {
   const { user, isOfflineMode } = useAuth();
   const patientId = user?.id || '';
   const colors = useMemoryColors();
-  const { width, fontScale } = useWindowDimensions();
   const [peopleState, setPeopleState] = useState<{ patientId: string; people: ConnectedPerson[] }>({ patientId, people: [] });
-  const people = peopleState.patientId === patientId ? peopleState.people : [];
+  const people = peopleState.patientId === patientId ? peopleState.people.filter(person => person.id !== patientId) : [];
   const [peopleLoading, setPeopleLoading] = useState(true);
   const [peopleError, setPeopleError] = useState(false);
   const seq = useRef(0);
   const activePatientIdRef = useRef(patientId);
   activePatientIdRef.current = patientId;
+  const peopleStateRef = useRef(peopleState);
+  peopleStateRef.current = peopleState;
+  const lastFetchedAtRef = useRef<{ patientId: string; at: number } | null>(null);
   const memory = useMemoryPage(patientId, undefined, 12, focused);
 
-  const loadPeople = useCallback(async () => {
+  const loadPeople = useCallback(async (force = false) => {
     const request = ++seq.current;
     const capturedPatientId = patientId;
     if (!capturedPatientId || !focused) {
+      setPeopleLoading(false);
+      return;
+    }
+
+    if (
+      !force &&
+      lastFetchedAtRef.current?.patientId === capturedPatientId &&
+      Date.now() - lastFetchedAtRef.current.at < 4000
+    ) {
       setPeopleLoading(false);
       return;
     }
@@ -56,7 +67,10 @@ export const PatientFamilyScreen: React.FC = () => {
       return;
     }
 
-    setPeopleLoading(true);
+    const hasExistingForPatient =
+      peopleStateRef.current.patientId === capturedPatientId &&
+      peopleStateRef.current.people.length > 0;
+    if (!hasExistingForPatient) setPeopleLoading(true);
     setPeopleError(false);
     try {
       const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -67,6 +81,7 @@ export const PatientFamilyScreen: React.FC = () => {
       );
       if (request === seq.current && activePatientIdRef.current === capturedPatientId) {
         setPeopleState({ patientId: capturedPatientId, people: result });
+        lastFetchedAtRef.current = { patientId: capturedPatientId, at: Date.now() };
         void writeEncryptedUserCache(
           capturedPatientId,
           'connected_people',
@@ -114,7 +129,7 @@ export const PatientFamilyScreen: React.FC = () => {
       void memory.reload();
     };
     const onPeopleChanged = () => {
-      void loadPeople();
+      void loadPeople(true);
       void memory.reload();
     };
 
@@ -137,7 +152,6 @@ export const PatientFamilyScreen: React.FC = () => {
 
   const today = memory.items.filter(isToday);
   const earlier = memory.items.filter((m) => !isToday(m));
-  const cols = width < 360 || fontScale > 1.3 ? 2 : 3;
   const openMemories = (items: typeof today, index: number) =>
     navigation.navigate('PatientMemoryViewerScreen', { memory: items[index], memories: items, initialIndex: index });
 
@@ -148,10 +162,10 @@ export const PatientFamilyScreen: React.FC = () => {
         contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
-            refreshing={memory.refreshing || peopleLoading}
+            refreshing={memory.refreshing || (peopleLoading && people.length > 0)}
             onRefresh={() => {
               void memory.reload();
-              void loadPeople();
+              void loadPeople(true);
             }}
             tintColor={colors.accent}
             colors={[colors.primary]}
@@ -186,36 +200,21 @@ export const PatientFamilyScreen: React.FC = () => {
                   <Action colors={colors} label="Retry" onPress={() => void loadPeople()} />
                 </View>
               )}
-              <View className="flex-row flex-wrap justify-between gap-y-4">
-                {people.map((person) => {
-                  const count = today.filter((m) => m.creator_id === person.id || m.associated_person_id === person.id).length;
-                  return (
-                    <View key={person.id} className="items-center gap-2" style={{ width: cols === 2 ? '48%' : '31%' }}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${person.name}, ${person.relationship}${count ? ', memories today' : ''}`}
-                        onPress={() => navigation.navigate('PatientPersonDetailScreen', { person })}
-                        className="items-center gap-2 w-full"
-                        style={{ opacity: 1 }}
-                      >
-                        <View style={{ borderRadius: 50, borderWidth: 2, borderColor: count ? colors.accent : colors.border, padding: 3 }}>
-                          <Avatar name={person.name} uri={person.photoUrl} colors={colors} size={76} />
-                        </View>
-                        <Text className="font-inter-semibold text-[15px] leading-[20px] text-center" style={{ color: colors.text }}>
-                          {person.name}
-                        </Text>
-                        <Text className="font-inter-regular text-[13px] text-center" style={{ color: colors.muted }}>
-                          {person.relationship}
-                        </Text>
-                        {count > 0 && (
-                          <Text className="font-inter-medium text-[12px] text-center" style={{ color: colors.accent }}>
-                            Memories today
-                          </Text>
-                        )}
-                      </Pressable>
-                      {!!person.phone && <Action colors={colors} label="Call" icon="call-outline" onPress={() => void callPerson(person)} />}
-                    </View>
-                  );
+              <View style={{gap:10}}>
+                {people.map(person => {
+                  const count = today.filter(m => m.creator_id === person.id || m.associated_person_id === person.id).length;
+                  return <View key={person.id} style={{flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:10,padding:12,borderWidth:1,borderColor:colors.border,borderRadius:18,backgroundColor:colors.surface}}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`${person.name}, ${person.relationship}`} onPress={() => navigation.navigate('PatientPersonDetailScreen', {person})} style={{flex:1,minWidth:150,flexDirection:'row',alignItems:'center',gap:12,minHeight:56}}>
+                      <Avatar name={person.name} uri={person.photoUrl} colors={colors} size={54}/>
+                      <View style={{flex:1,minWidth:0,gap:3}}>
+                        <Text className="font-inter-semibold text-[16px]" style={{color:colors.text}}>{person.name}</Text>
+                        <Text className="font-inter-regular text-[13px]" style={{color:colors.muted}}>{person.relationship}</Text>
+                        {count>0 && <Text className="font-inter-medium text-[12px]" style={{color:colors.accent}}>Memories today</Text>}
+                      </View>
+                      <Ionicons name="chevron-forward" size={18} color={colors.muted}/>
+                    </Pressable>
+                    {!!person.phone && <Action colors={colors} label="Call" icon="call-outline" onPress={() => void callPerson(person)}/>}
+                  </View>;
                 })}
               </View>
             </View>

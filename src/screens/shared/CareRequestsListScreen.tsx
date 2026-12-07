@@ -133,7 +133,8 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
 
     return (
       <Pressable
-        style={({ pressed }) => [styles.requestCard, pressed && styles.requestCardPressed]}
+        style={styles.requestCard}
+        android_ripple={{ color: C.border }}
         onPress={() => handleOpenDetail(item)}
       >
         <View style={styles.cardHeaderRow}>
@@ -232,7 +233,8 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
       <View style={styles.headerNav}>
         <Pressable
           onPress={() => navigation.goBack()}
-          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.7 }]}
+          style={styles.backBtn}
+          android_ripple={{ color: C.border }}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Back"

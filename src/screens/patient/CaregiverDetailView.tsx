@@ -337,7 +337,8 @@ export const CaregiverDetailView: React.FC<Props> = ({
           </View>
         ) : canRequest ? (
           <Pressable
-            style={({ pressed }) => [styles.ctaBtn, pressed && styles.ctaBtnPressed]}
+            style={styles.ctaBtn}
+            android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
             onPress={() => onConfirm(caregiver)}
           >
             <Text style={styles.ctaBtnText}>{ctaLabel}</Text>

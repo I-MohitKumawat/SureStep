@@ -165,12 +165,12 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
     return (
       <Pressable
         onPress={() => goToMap(item)}
-        style={({ pressed }) => [
+        style={[
           styles.card,
           isSOS && styles.cardSOS,
           isResolved && styles.cardAcked,
-          pressed && { opacity: 0.85 },
         ]}
+        android_ripple={{ color: C.border }}
       >
         <View style={[styles.severityBar, { backgroundColor: sevClr }]} />
 
@@ -208,7 +208,8 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
             <Pressable
               onPress={(e) => { e.stopPropagation(); void handleRespond(item); }}
               disabled={respondingId === item.id}
-              style={({ pressed }) => [styles.ackBtn, pressed && { opacity: 0.7 }]}
+              style={styles.ackBtn}
+              android_ripple={{ color: 'rgba(37,99,235,0.12)' }}
             >
               {respondingId === item.id
                 ? <ActivityIndicator size="small" color="#2563EB" />
@@ -229,7 +230,8 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
       <View style={styles.header}>
         <Pressable
           onPress={() => navigation.goBack()}
-          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.6 }]}
+          style={styles.backBtn}
+          android_ripple={{ color: C.border }}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <Ionicons name="arrow-back" size={24} color="#1F2937" />
@@ -246,7 +248,8 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
 
         <Pressable
           onPress={() => { setRefreshing(true); void load(); }}
-          style={({ pressed }) => [styles.refreshBtn, pressed && { opacity: 0.6 }]}
+          style={styles.refreshBtn}
+          android_ripple={{ color: C.border }}
         >
           <Ionicons name="refresh" size={20} color="#2563EB" />
         </Pressable>

@@ -150,7 +150,8 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
       <View style={styles.header}>
         <Pressable
           onPress={() => navigation.goBack()}
-          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.7 }]}
+          style={styles.backBtn}
+          android_ripple={{ color: '#E5E7EB' }}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
           <Ionicons name="arrow-back" size={24} color="#1F2937" />

@@ -25,6 +25,7 @@ import type { RoutineEditorMode } from '../../types/routineForm.types';
 import { RoutineDetailsFields } from './RoutineDetailsFields';
 import { RoutineInstructionsField } from './RoutineInstructionsField';
 import { RoutineScheduleFields } from './RoutineScheduleFields';
+import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../shared/KeyboardAwareContainer';
 
 export interface RoutineEditorFormProps {
   editor: ReturnType<typeof useRoutineEditor>;
@@ -73,9 +74,11 @@ export const RoutineEditorForm: React.FC<
     adapter.allowDeleteInEditMode &&
     canDelete;
 
+  const scrollProps = useKeyboardScrollIntoView();
+
   return (
-    <View
-      className="flex-1"
+    <KeyboardAwareScreenContainer
+      applyBottomSafeArea
       style={{
         backgroundColor: theme.colors.background,
       }}
@@ -84,6 +87,9 @@ export const RoutineEditorForm: React.FC<
       {/* Scrollable form */}
 
       <ScrollView
+        ref={scrollProps.scrollRef}
+        onScroll={scrollProps.onScroll}
+        scrollEventThrottle={scrollProps.scrollEventThrottle}
         className="flex-1"
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -463,6 +469,6 @@ export const RoutineEditorForm: React.FC<
 
       </View>
 
-    </View>
+    </KeyboardAwareScreenContainer>
   );
 };

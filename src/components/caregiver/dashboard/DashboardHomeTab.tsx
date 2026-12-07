@@ -14,6 +14,7 @@ import { DashboardActionSection } from "./DashboardActionSection";
 import type { Task, TaskCategory } from "../../../context/TaskContext";
 import { IconHome } from "../../../assets/icons/NavIcons";
 import { RoutineCapsule } from "../../shared/RoutineCapsule";
+import { AuthorizedAvatarImage } from "../../shared/AuthorizedAvatarImage";
 import type { ApiPatientState } from "../../../services/geofenceService";
 import {
   checkBreach, haversineMeters,
@@ -173,14 +174,17 @@ export const DashboardHomeTab: React.FC<Props> = ({
       {/* ── Patient Header ───────────────────────────────────────── */}
       <View style={styles.newHeaderCard}>
         <View style={styles.newHeaderLeft}>
-          <Pressable onPress={onShowPatientProfile} style={({ pressed }) => [styles.newAvatarTouch, pressed && { opacity: 0.75 }]}>
-            {patientPhoto ? (
-              <Image source={{ uri: patientPhoto }} style={styles.newAvatarImage} />
-            ) : (
-              <View style={styles.newAvatarPlaceholder}>
-                <Text style={styles.newAvatarText}>{patientName[0]?.toUpperCase() ?? "S"}</Text>
-              </View>
-            )}
+          <Pressable onPress={onShowPatientProfile} style={styles.newAvatarTouch} android_ripple={{ color: 'rgba(0,0,0,0.08)' }}>
+            <AuthorizedAvatarImage
+              uri={patientPhoto}
+              style={styles.newAvatarImage}
+              accessibilityLabel={`${patientName} profile photo`}
+              fallback={
+                <View style={styles.newAvatarPlaceholder}>
+                  <Text style={styles.newAvatarText}>{patientName[0]?.toUpperCase() ?? "S"}</Text>
+                </View>
+              }
+            />
           </Pressable>
           <View style={styles.newHeaderInfo}>
             <Text style={styles.newHeaderName} >{patientName}</Text>
@@ -204,7 +208,8 @@ export const DashboardHomeTab: React.FC<Props> = ({
           </View>
         </View>
         <Pressable 
-          style={({ pressed }) => [{ backgroundColor: C.surfaceAlt, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: C.border }, pressed && { opacity: 0.75 }]}
+          style={{ backgroundColor: C.surfaceAlt, padding: 8, borderRadius: 10, borderWidth: 1, borderColor: C.border }}
+          android_ripple={{ color: C.border }}
           onPress={onNavigateCareCircle}
         >
           <Feather name="user-plus" size={16} color={C.textPrimary} />
@@ -212,7 +217,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
       </View>
 
       {/* ── Current Status Gradient Card ─────────────────────────── */}
-      <Pressable onPress={onNavigateGeofenceMap} style={({ pressed }) => [styles.newStatusCardPress, pressed && { opacity: 0.95 }]}>
+      <Pressable onPress={onNavigateGeofenceMap} style={styles.newStatusCardPress}>
         <LinearGradient
           colors={
             patientState?.sos_active || ['CRITICAL', 'BREACH'].includes(patientState?.safety_state ?? '')
@@ -243,7 +248,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
                   void handleRefresh();
                 }}
                 disabled={refreshing}
-                style={({ pressed }) => [
+                style={[
                   {
                     width: 42,
                     height: 42,
@@ -252,7 +257,6 @@ export const DashboardHomeTab: React.FC<Props> = ({
                     alignItems: 'center',
                     justifyContent: 'center',
                   },
-                  pressed && { opacity: 0.72 },
                   refreshing && { opacity: 0.5 },
                 ]}
               >
@@ -319,7 +323,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
           {/* Header Row */}
           <View style={styles.routineHeaderRow}>
             <Text style={styles.routineHeaderTitle}>Daily Routine</Text>
-            <Pressable onPress={onShowRoutineSummary} style={({ pressed }) => [pressed && { opacity: 0.7 }]}>
+            <Pressable onPress={onShowRoutineSummary}>
               <Text style={styles.routineOverviewLink}>View Overview</Text>
             </Pressable>
           </View>
@@ -391,7 +395,7 @@ export const DashboardHomeTab: React.FC<Props> = ({
                     <Text style={alertStyles.calloutTitle}>{c.title}</Text>
                     <Text style={alertStyles.calloutMsg}>{c.message}</Text>
                   </View>
-                  <Pressable hitSlop={10} onPress={() => onDismissCallout(c.id)} style={({ pressed }) => [alertStyles.dismissBtn, pressed && { opacity: 0.6 }]}>
+                  <Pressable hitSlop={10} onPress={() => onDismissCallout(c.id)} style={alertStyles.dismissBtn}>
                     <Feather name="x" size={12} color="#6B7280" />
                   </Pressable>
                 </View>
@@ -480,10 +484,8 @@ export const DashboardHomeTab: React.FC<Props> = ({
           {relationshipStatus === 'ACTIVE' && (
             <View style={localStyles.careArrangementActions}>
               <Pressable
-                style={({ pressed }) => [
-                  localStyles.requestEndCareBtn,
-                  pressed && { opacity: 0.8 },
-                ]}
+                style={localStyles.requestEndCareBtn}
+                android_ripple={{ color: 'rgba(180,83,9,0.12)' }}
                 onPress={onRequestEndCare}
               >
                 <Ionicons name="exit-outline" size={16} color="#B45309" style={{ marginRight: 6 }} />

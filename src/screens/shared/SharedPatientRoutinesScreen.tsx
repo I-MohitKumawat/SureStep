@@ -5,7 +5,7 @@
  * useRoutinePermissions, useRoutineDefinitions, RoutineList, and
  * RoutineOccurrenceCard.
  */
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -85,22 +85,27 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
     [patientTasks],
   );
 
+  const hasLoadedFlowOnceRef = useRef(false);
+
   const loadFlow = useCallback(
     async (force = false) => {
       if (!patientId) {
         setTasksLoading(false);
         return;
       }
-      if (!force) setTasksLoading(true);
+      if (!hasLoadedFlowOnceRef.current && occurrences.length === 0) {
+        setTasksLoading(true);
+      }
       try {
-        await loadTasksForPatient(patientId, true);
+        await loadTasksForPatient(patientId, force);
+        hasLoadedFlowOnceRef.current = true;
       } catch {
         // TaskContext logs load failures gracefully
       } finally {
         setTasksLoading(false);
       }
     },
-    [loadTasksForPatient, patientId],
+    [loadTasksForPatient, patientId, occurrences.length],
   );
 
   useFocusEffect(
@@ -167,7 +172,7 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
   const editorScreenName =
     user?.role === 'CAREGIVER'
       ? 'CaregiverRoutineEditorScreen'
-      : 'PatientSelfRoutineEditorScreen';
+      : user?.role === 'FAMILY' ? 'PatientRoutineEditorScreen' : 'PatientSelfRoutineEditorScreen';
 
   const openCreate = () => {
     if (!perms.canCreateRoutine) return;

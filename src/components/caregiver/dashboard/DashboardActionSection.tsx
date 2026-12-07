@@ -1,8 +1,9 @@
 import React from 'react';
-import { View, Text, Pressable, Linking, Alert } from 'react-native';
+import { View, Text, Pressable, Alert } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { useDashboardStyles } from './dashboardStyles';
 import { normalizeCallablePhone } from '../../../utils/caregiverDashboardUtils';
+import { openPhoneDialer } from '../../../utils/emergencyUtils';
 
 interface DashboardActionSectionProps {
   patientName: string;
@@ -21,28 +22,19 @@ export const DashboardActionSection: React.FC<DashboardActionSectionProps> = ({
   const hasValidPhone = sanitizedPhone !== null;
 
   const handleCall = async () => {
-    if (!sanitizedPhone) {
-      Alert.alert(
-        'Phone Unavailable',
-        `No valid phone number is available for ${patientName}.`
-      );
-      return;
-    }
-
-    const url = `tel:${sanitizedPhone}`;
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
+    const res = await openPhoneDialer(sanitizedPhone);
+    if (!res.ok) {
+      if (res.reason === 'invalid') {
+        Alert.alert(
+          'Phone Unavailable',
+          `No valid phone number is available for ${patientName}.`
+        );
       } else {
         Alert.alert(
-          'Dialer Unavailable',
-          `Phone dialer is not available on this device. Patient number: ${sanitizedPhone}.`
+          'Unable to Call',
+          `Could not open the phone dialer. Patient number: ${res.phone || sanitizedPhone}.`
         );
       }
-    } catch (error) {
-      console.warn('Failed to call patient:', error);
-      Alert.alert('Unable to Call', 'Could not open the phone dialer.');
     }
   };
 
@@ -59,11 +51,11 @@ export const DashboardActionSection: React.FC<DashboardActionSectionProps> = ({
     <View style={styles.actionContainer}>
       {/* View reported location Button */}
       <Pressable
-        style={({ pressed }) => [
+        style={[
           styles.bottomActionBtn,
           styles.bottomActionBtnBlue,
-          pressed && { opacity: 0.85 },
         ]}
+        android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
         onPress={onNavigateGeofenceMap}
       >
         <Feather name="map-pin" size={24} color="#FFFFFF" style={styles.bottomActionIcon} />
@@ -72,12 +64,12 @@ export const DashboardActionSection: React.FC<DashboardActionSectionProps> = ({
 
       {/* Call Patient Button */}
       <Pressable
-        style={({ pressed }) => [
+        style={[
           styles.bottomActionBtn,
           styles.bottomActionBtnGray,
           !hasValidPhone && { opacity: 0.5 },
-          pressed && { opacity: 0.85 },
         ]}
+        android_ripple={{ color: 'rgba(0,0,0,0.08)' }}
         onPress={handleCall}
       >
         <Feather name="phone" size={24} color="#1A1C1E" style={styles.bottomActionIcon} />
@@ -86,11 +78,11 @@ export const DashboardActionSection: React.FC<DashboardActionSectionProps> = ({
 
       {/* Emergency Button */}
       <Pressable
-        style={({ pressed }) => [
+        style={[
           styles.bottomActionBtn,
           styles.bottomActionBtnPink,
-          pressed && { opacity: 0.85 },
         ]}
+        android_ripple={{ color: 'rgba(220,38,38,0.12)' }}
         onPress={handleEmergency}
       >
         <Feather name="alert-triangle" size={24} color="#DC2626" style={styles.bottomActionIcon} />

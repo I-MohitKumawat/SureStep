@@ -145,7 +145,8 @@ export const AlertCard: React.FC<AlertCardProps> = ({
         <View style={styles.actionsRow}>
           {status === 'new' && (
             <Pressable
-              style={({ pressed }) => [styles.btnPrimary, pressed && styles.btnPressed]}
+              style={styles.btnPrimary}
+              android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
               onPress={() => onRespond?.(id)}
             >
               <Ionicons name="paper-plane-outline" size={16} color="#FFFFFF" style={styles.btnIcon} />
@@ -156,11 +157,11 @@ export const AlertCard: React.FC<AlertCardProps> = ({
           {status !== 'new' && onResolve && (
             /* Resolution is Circle Owner-only; callers omit this for caregivers. */
             <Pressable
-              style={({ pressed }) => [
+              style={[
                 styles.btnPrimary,
                 { backgroundColor: themeColor, width: '100%' },
-                pressed && styles.btnPressed,
               ]}
+              android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
               onPress={() => onResolve?.(id)}
             >
               <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" style={styles.btnIcon} />

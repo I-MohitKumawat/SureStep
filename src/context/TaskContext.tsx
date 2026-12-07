@@ -202,8 +202,11 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
   const socketTimerRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const signingOffIdsRef = useRef<Set<string>>(new Set());
   const sessionSeqRef = useRef(0);
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
 
   const { firebaseUser, status, user, isOfflineMode, refreshUser } = useAuth();
+  const refreshUserRef = useRef(refreshUser);
+  refreshUserRef.current = refreshUser;
   const authUserId = status === 'authenticated' ? user?.id : undefined;
   const authUserRole = status === 'authenticated' ? user?.role : undefined;
 
@@ -271,36 +274,49 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
 
   const syncOfflineRoutineQueue = useCallback(async () => {
     if (!authUserId || authUserRole !== 'PATIENT' || isOfflineMode) return;
-    const expectedSession = sessionSeqRef.current;
-    const result = await reconcileOfflineRoutineQueue(authUserId, {
-      signOff: (occurrenceId, notes, clientOpId) => signOffOccurrence(occurrenceId, notes, clientOpId),
-      undo: (occurrenceId, reason, clientOpId) => undoOccurrenceCompletion(occurrenceId, reason, clientOpId),
-      shouldContinue: () => expectedSession === sessionSeqRef.current,
-    });
-    if (expectedSession !== sessionSeqRef.current) return;
-    setPendingSyncCount(result.remainingCount);
-    if (result.authRevoked) {
-      await purgeOfflineCacheForUser(authUserId);
-      if (expectedSession !== sessionSeqRef.current) return;
-      setTasks([]);
-      setLoadedScopes({});
-      void refreshUser();
-      return;
-    }
-    if (result.rejectedOperations.length > 0) {
-      setSyncConflicts((prev) => {
-        const byId = new Map(prev.map((item) => [item.clientOpId, item]));
-        for (const rej of result.rejectedOperations) {
-          byId.set(rej.clientOpId, rej);
-        }
-        return Array.from(byId.values());
+    if (syncInFlightRef.current) return syncInFlightRef.current;
+
+    const run = (async () => {
+      const expectedSession = sessionSeqRef.current;
+      const result = await reconcileOfflineRoutineQueue(authUserId, {
+        signOff: (occurrenceId, notes, clientOpId) => signOffOccurrence(occurrenceId, notes, clientOpId),
+        undo: (occurrenceId, reason, clientOpId) => undoOccurrenceCompletion(occurrenceId, reason, clientOpId),
+        shouldContinue: () => expectedSession === sessionSeqRef.current,
       });
+      if (expectedSession !== sessionSeqRef.current) return;
+      setPendingSyncCount(result.remainingCount);
+      if (result.authRevoked) {
+        await purgeOfflineCacheForUser(authUserId);
+        if (expectedSession !== sessionSeqRef.current) return;
+        setTasks([]);
+        setLoadedScopes({});
+        void refreshUserRef.current();
+        return;
+      }
+      if (result.rejectedOperations.length > 0) {
+        setSyncConflicts((prev) => {
+          const byId = new Map(prev.map((item) => [item.clientOpId, item]));
+          for (const rej of result.rejectedOperations) {
+            byId.set(rej.clientOpId, rej);
+          }
+          return Array.from(byId.values());
+        });
+      }
+      if (result.syncedCount > 0 || result.droppedCount > 0) {
+        setTasks((prev) => prev.map((t) => ({ ...t, pendingOfflineSync: false })));
+        lastFetchedRef.current = {};
+      }
+    })();
+
+    syncInFlightRef.current = run;
+    try {
+      await run;
+    } finally {
+      if (syncInFlightRef.current === run) {
+        syncInFlightRef.current = null;
+      }
     }
-    if (result.syncedCount > 0 || result.droppedCount > 0) {
-      setTasks((prev) => prev.map((t) => ({ ...t, pendingOfflineSync: false })));
-      lastFetchedRef.current = {};
-    }
-  }, [authUserId, authUserRole, isOfflineMode, refreshUser]);
+  }, [authUserId, authUserRole, isOfflineMode]);
 
   const loadTasksForPatient = useCallback(
     async (patientId: string, forceRefresh = false, date?: string) => {
@@ -349,7 +365,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
 
       const now = Date.now();
       const lastFetched = lastFetchedRef.current[cacheKey] || 0;
-      const isStale = now - lastFetched > 60_000;
+      const isStale = now - lastFetched > 15_000;
       const hasCachedForDate = tasksRef.current.some(
         (t) => t.patientId === patientId && t.scheduledDate === effectiveDate,
       );
@@ -362,7 +378,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       requestSeqByScopeRef.current[cacheKey] = reqSeq;
 
       const promise = (async () => {
-        setLoading(true);
+        if (!hasCachedForDate) setLoading(true);
         try {
           if (canUsePatientDiskCache) {
             await syncOfflineRoutineQueue();

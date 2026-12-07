@@ -25,6 +25,7 @@ import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
+import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 import { useAuth } from '../../hooks/useAuth';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
@@ -85,6 +86,8 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
   const [selectedWithdrawReason, setSelectedWithdrawReason] =
     useState<RequesterWithdrawReason>('FOUND_ALTERNATIVE_CARE');
   const [withdrawNotes, setWithdrawNotes] = useState('');
+  const declineScrollProps = useKeyboardScrollIntoView();
+  const withdrawScrollProps = useKeyboardScrollIntoView();
 
   // Load Request Details
   const loadDetail = useCallback(async () => {
@@ -560,7 +563,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
 
       {/* CAREGIVER DECLINE MODAL */}
       <Modal visible={declineModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardAwareModalContainer style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Decline Care Proposal</Text>
@@ -569,11 +572,18 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               </Pressable>
             </View>
 
-            <Text style={styles.modalSub}>
-              Please select the primary reason why you cannot accept this care proposal:
-            </Text>
+            <ScrollView
+              ref={declineScrollProps.scrollRef}
+              onScroll={declineScrollProps.onScroll}
+              scrollEventThrottle={declineScrollProps.scrollEventThrottle}
+              keyboardShouldPersistTaps="handled"
+              style={{ maxHeight: 380 }}
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={styles.modalSub}>
+                Please select the primary reason why you cannot accept this care proposal:
+              </Text>
 
-            <ScrollView style={{ maxHeight: 260 }}>
               {DECLINE_REASON_OPTIONS.map((opt) => (
                 <Pressable
                   key={opt.id}
@@ -599,18 +609,18 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                   </View>
                 </Pressable>
               ))}
-            </ScrollView>
 
-            <Text style={[styles.inputLabel, { marginTop: 12 }]}>Optional Note for Requester</Text>
-            <TextInput
-              style={styles.modalTextInput}
-              multiline
-              maxLength={500}
-              value={declineNotes}
-              onChangeText={setDeclineNotes}
-              placeholder="Provide context or suggest alternatives..."
-              placeholderTextColor={C.textMuted}
-            />
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>Optional Note for Requester</Text>
+              <TextInput
+                style={styles.modalTextInput}
+                multiline
+                maxLength={500}
+                value={declineNotes}
+                onChangeText={setDeclineNotes}
+                placeholder="Provide context or suggest alternatives..."
+                placeholderTextColor={C.textMuted}
+              />
+            </ScrollView>
 
             <View style={styles.modalButtonsRow}>
               <Pressable
@@ -624,12 +634,12 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAwareModalContainer>
       </Modal>
 
       {/* REQUESTER WITHDRAW MODAL */}
       <Modal visible={withdrawModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
+        <KeyboardAwareModalContainer style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>Withdraw Care Request</Text>
@@ -638,11 +648,18 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               </Pressable>
             </View>
 
-            <Text style={styles.modalSub}>
-              Please select the reason for withdrawing this request:
-            </Text>
+            <ScrollView
+              ref={withdrawScrollProps.scrollRef}
+              onScroll={withdrawScrollProps.onScroll}
+              scrollEventThrottle={withdrawScrollProps.scrollEventThrottle}
+              keyboardShouldPersistTaps="handled"
+              style={{ maxHeight: 380 }}
+              showsVerticalScrollIndicator={false}
+            >
+              <Text style={styles.modalSub}>
+                Please select the reason for withdrawing this request:
+              </Text>
 
-            <ScrollView style={{ maxHeight: 260 }}>
               {WITHDRAW_REASON_OPTIONS.map((opt) => (
                 <Pressable
                   key={opt.id}
@@ -668,18 +685,18 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                   </View>
                 </Pressable>
               ))}
-            </ScrollView>
 
-            <Text style={[styles.inputLabel, { marginTop: 12 }]}>Optional Note</Text>
-            <TextInput
-              style={styles.modalTextInput}
-              multiline
-              maxLength={500}
-              value={withdrawNotes}
-              onChangeText={setWithdrawNotes}
-              placeholder="Add optional withdrawal comments..."
-              placeholderTextColor={C.textMuted}
-            />
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>Optional Note</Text>
+              <TextInput
+                style={styles.modalTextInput}
+                multiline
+                maxLength={500}
+                value={withdrawNotes}
+                onChangeText={setWithdrawNotes}
+                placeholder="Add optional withdrawal comments..."
+                placeholderTextColor={C.textMuted}
+              />
+            </ScrollView>
 
             <View style={styles.modalButtonsRow}>
               <Pressable
@@ -693,7 +710,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               </Pressable>
             </View>
           </View>
-        </View>
+        </KeyboardAwareModalContainer>
       </Modal>
     </ScreenContainer>
   );

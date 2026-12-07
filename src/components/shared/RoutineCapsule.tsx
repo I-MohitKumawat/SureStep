@@ -122,7 +122,8 @@ export const RoutineCapsule: React.FC<RoutineCapsuleProps> = ({
         {!readOnly && item.status !== 'completed' && onSendReminder && (
           <Pressable
             onPress={() => onSendReminder(item.key)}
-            style={({ pressed }) => [styles.capsuleReminderBtn, pressed && { opacity: 0.72 }]}
+            style={styles.capsuleReminderBtn}
+            android_ripple={{ color: '#E4E4E7' }}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
             <Feather name={reminderSent ? 'check' : 'bell'} size={14} color="#71717A" />

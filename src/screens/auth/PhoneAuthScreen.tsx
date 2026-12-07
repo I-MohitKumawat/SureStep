@@ -20,6 +20,7 @@ import Svg, { Path } from 'react-native-svg';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
+import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 import type { AuthStackParams } from '../../types/navigation.types';
 import { setFirebaseTokenResolver } from '../../services/apiClient';
 
@@ -264,8 +265,10 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
     }, [codeSent, loading]),
   );
 
+  const scrollProps = useKeyboardScrollIntoView();
+
   return (
-    <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={[{"flex":1}, { paddingHorizontal: 0, paddingVertical: 0 }]}>
+    <ScreenContainer edges={['top', 'left', 'right']} style={[{"flex":1}, { paddingHorizontal: 0, paddingVertical: 0 }]}>
       {(theme) => {
         const isDark = theme.mode === 'dark';
         const accent = isDark ? '#6EE7B7' : theme.colors.accent;
@@ -273,7 +276,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
         const disabledBg = isDark ? '#30403A' : '#E5E0D8';
         const disabledInk = isDark ? '#A5B4AC' : '#68766F';
         return (
-          <View style={{ flex: 1 }}>
+          <KeyboardAwareScreenContainer applyBottomSafeArea>
             <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
             {/* SKY BACKGROUND (rendered outside ScrollView) */}
             <LinearGradient
@@ -285,6 +288,9 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
             />
 
             <ScrollView
+              ref={scrollProps.scrollRef}
+              onScroll={scrollProps.onScroll}
+              scrollEventThrottle={scrollProps.scrollEventThrottle}
               contentContainerClassName="grow pb-[24px] justify-between" contentContainerStyle={{
                   paddingHorizontal: theme.spacing.lg,
                   paddingTop: theme.spacing.md,
@@ -583,7 +589,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
               </Modal>
 
             </ScrollView>
-          </View>
+          </KeyboardAwareScreenContainer>
         );
       }}
     </ScreenContainer>

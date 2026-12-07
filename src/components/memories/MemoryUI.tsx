@@ -70,6 +70,8 @@ export function useMemoryPage(patientId: string, personId?: string, limit = 24, 
   const activeUserIdRef = useRef<string | null>(user?.id ?? null);
   activeUserIdRef.current = user?.id ?? null;
   const items = page.scope === scope ? page.items : [];
+  const itemsCountRef = useRef(0);
+  itemsCountRef.current = items.length;
   const cursor = page.scope === scope ? page.cursor : null;
   const load = useCallback(async (refresh = false, next?: string) => {
     const id = ++seq.current;
@@ -100,7 +102,7 @@ export function useMemoryPage(patientId: string, personId?: string, limit = 24, 
     }
 
     setError(false);
-    setLoading(!refresh && !next);
+    setLoading(!refresh && !next && itemsCountRef.current === 0);
     setRefreshing(refresh);
     setMoreLoading(Boolean(next));
     try {
@@ -204,10 +206,9 @@ export async function callPerson(person: ConnectedPerson) {
   }
   try {
     const url = `tel:${phone}`;
-    if (!(await Linking.canOpenURL(url))) throw new Error();
     await Linking.openURL(url);
   } catch {
-    Alert.alert('Unable to call', 'Calling is not available on this device.');
+    Alert.alert('Unable to open phone app', `Dial ${phone} manually.`);
   }
 }
 

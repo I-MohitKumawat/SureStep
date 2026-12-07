@@ -2,6 +2,7 @@
  * SureStep — src/services/userService.ts
  * Current user profile read and update. Maps to /users routes.
  */
+import { Platform } from 'react-native';
 import apiClient from './apiClient';
 import type { UserMeData, PatientOnboardingPayload, CaregiverOnboardingPayload } from '../types/api.types';
 
@@ -39,19 +40,26 @@ export const uploadPhoto = (formData: FormData) =>
   });
 
 export const uploadProfilePhoto = async (localUri: string): Promise<string> => {
-  if (localUri.startsWith('http://') || localUri.startsWith('https://')) {
+  if (localUri.startsWith('http://') || localUri.startsWith('https://') || localUri.startsWith('/')) {
     return localUri;
   }
-  const filename = localUri.split('/').pop() || 'photo.jpg';
-  const match = /\.(\w+)$/.exec(filename);
-  const type = match ? `image/${match[1]}` : `image/jpeg`;
+  const cleanName = localUri.split('/').pop()?.split('?')[0] || `photo_${Date.now()}.jpg`;
+  const extMatch = /\.(\w+)$/.exec(cleanName);
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+  const type = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
 
   const formData = new FormData();
-  formData.append('photo', {
-    uri: localUri,
-    name: filename,
-    type,
-  } as any);
+  if (Platform.OS === 'web' && (localUri.startsWith('blob:') || localUri.startsWith('data:'))) {
+    const resp = await fetch(localUri);
+    const blob = await resp.blob();
+    formData.append('photo', blob, cleanName);
+  } else {
+    formData.append('photo', {
+      uri: localUri,
+      name: cleanName,
+      type,
+    } as any);
+  }
 
   const response = await uploadPhoto(formData);
   const data = response.data?.data || response.data;

@@ -547,7 +547,7 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
             <View style={styles.emergencyHeader}>
               <Pressable
                 onPress={() => navigation.goBack()}
-                style={({ pressed }) => [styles.emergencyBackBtn, pressed && { opacity: 0.85 }]}
+                style={styles.emergencyBackBtn}
               >
                 <Ionicons name="arrow-back" size={24} color="#FFFFFF" />
               </Pressable>
@@ -566,7 +566,7 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
             <View style={styles.topFloatingHeader}>
               <Pressable
                 onPress={() => navigation.goBack()}
-                style={({ pressed }) => [styles.circleButton, pressed && { opacity: 0.85 }]}
+                style={styles.circleButton}
               >
                 <Ionicons name="arrow-back" size={22} color="#1A1C1E" />
               </Pressable>
@@ -595,14 +595,14 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
             <View style={styles.rightFloatingStack}>
               <Pressable
                 onPress={handleCall}
-                style={({ pressed }) => [styles.rightCircleBtn, pressed && { opacity: 0.85 }]}
+                style={styles.rightCircleBtn}
               >
                 <Feather name="phone" size={20} color="#1A1C1E" />
               </Pressable>
 
               <Pressable
                 onPress={handleChat}
-                style={({ pressed }) => [styles.rightCircleBtn, pressed && { opacity: 0.85 }]}
+                style={styles.rightCircleBtn}
               >
                 <Feather name="message-square" size={20} color="#1A1C1E" />
               </Pressable>
@@ -612,9 +612,8 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
           {/* ─── Pencil/Edit Location settings button ──────────────────────────────── */}
           <Pressable
             onPress={() => navigation.navigate('CaregiverPatientLocationEditScreen', { patientId, patientName })}
-            style={({ pressed }) => [
+            style={[
               styles.editBtn,
-              pressed && { opacity: 0.85 },
               isEmergency && { bottom: 330 }
             ]}
           >
@@ -624,9 +623,8 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
           {/* ─── Current-Location Re-center Button ──────────────────────────────────── */}
           <Pressable
             onPress={centerOnPatient}
-            style={({ pressed }) => [
+            style={[
               styles.reCenterBtn,
-              pressed && { opacity: 0.85 },
               isEmergency && { bottom: 270 }
             ]}
           >
@@ -687,7 +685,7 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
                 <View style={styles.emergencyGridRow}>
                   <Pressable
                     onPress={guideToPatient}
-                    style={({ pressed }) => [styles.gridButton, pressed && { opacity: 0.85 }]}
+                    style={styles.gridButton}
                   >
                     <Feather name="navigation" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
                     <Text style={styles.gridButtonText}>Navigate</Text>
@@ -695,7 +693,7 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
 
                   <Pressable
                     onPress={handleCall}
-                    style={({ pressed }) => [styles.gridButton, pressed && { opacity: 0.85 }]}
+                    style={styles.gridButton}
                   >
                     <Feather name="phone" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
                     <Text style={styles.gridButtonText}>Call</Text>
@@ -703,7 +701,7 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
 
                   <Pressable
                     onPress={handleChat}
-                    style={({ pressed }) => [styles.gridButton, pressed && { opacity: 0.85 }]}
+                    style={styles.gridButton}
                   >
                     <Feather name="message-square" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
                     <Text style={styles.gridButtonText}>Message</Text>
@@ -713,10 +711,9 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
                 <View style={styles.emergencyGridRow}>
                   <Pressable
                     onPress={handleAcknowledge}
-                    style={({ pressed }) => [
+                    style={[
                       styles.gridButtonSecondary,
                       responding && styles.gridButtonActive,
-                      pressed && { opacity: 0.85 }
                     ]}
                   >
                     <Feather name={responding ? "check" : "bell"} size={18} color={responding ? "#10B981" : "#E5E7EB"} style={{ marginRight: 6 }} />
@@ -752,9 +749,8 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
                 <Pressable
                   onPress={handleRefresh}
                   disabled={refreshing}
-                  style={({ pressed }) => [
+                  style={[
                     styles.refreshBtn,
-                    pressed && { opacity: 0.7 },
                     refreshing && { opacity: 0.5 },
                   ]}
                 >
@@ -796,7 +792,8 @@ export const CaregiverPatientMapScreen: React.FC<Props> = ({ navigation, route }
               {/* Primary Action Button */}
               <Pressable
                 onPress={guideToPatient}
-                style={({ pressed }) => [styles.primaryNavBtn, pressed && { opacity: 0.85 }]}
+                style={styles.primaryNavBtn}
+                android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
               >
                 <Feather name="navigation" size={18} color="#FFFFFF" style={{ marginRight: 8 }} />
                 <Text style={styles.primaryNavBtnText}>Navigate to {patientName || 'Patient'}</Text>

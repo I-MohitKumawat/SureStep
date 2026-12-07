@@ -32,7 +32,7 @@ import { FamilyBottomBar } from '../components/shared/FamilyBottomBar';
 
 // Patient Sub-Flow Screens
 import { PatientOverviewScreen } from '../screens/family/PatientOverviewScreen';
-import { PatientRoutinesScreen } from '../screens/family/PatientRoutinesScreen';
+import { SharedPatientRoutinesScreen } from '../screens/shared/SharedPatientRoutinesScreen';
 import { PatientRoutineEditorScreen } from '../screens/family/PatientRoutineEditorScreen';
 import { PatientSafetyScreen } from '../screens/family/PatientSafetyScreen';
 import { PatientSafeZonesScreen } from '../screens/family/PatientSafeZonesScreen';
@@ -113,7 +113,7 @@ const FamilyStack: React.FC = () => {
 
       {/* Patient Sub-Flow */}
       <Stack.Screen name="PatientOverviewScreen" component={PatientOverviewScreen} />
-      <Stack.Screen name="PatientRoutinesScreen" component={PatientRoutinesScreen} />
+      <Stack.Screen name="PatientRoutinesScreen" component={SharedPatientRoutinesScreen} />
       <Stack.Screen name="PatientRoutineEditorScreen" component={PatientRoutineEditorScreen} />
       <Stack.Screen name="PatientSafetyScreen" component={PatientSafetyScreen} />
       <Stack.Screen name="PatientSafeZonesScreen" component={PatientSafeZonesScreen} />

@@ -492,9 +492,11 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   // Auto-prompt patients and caregivers on native startup if permission is not granted
+  const notifUserRole = user?.role;
+  const notifUserId = user?.id;
   useEffect(() => {
-    if (!user || Platform.OS === 'web') return;
-    if (user.role === 'PATIENT' || user.role === 'CAREGIVER') {
+    if (!notifUserId || Platform.OS === 'web') return;
+    if (notifUserRole === 'PATIENT' || notifUserRole === 'CAREGIVER') {
       void (async () => {
         const { status: permStatus } = await Notifications.getPermissionsAsync();
         if (permStatus !== 'granted') {
@@ -502,7 +504,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
         }
       })();
     }
-  }, [user]);
+  }, [notifUserId, notifUserRole]);
 
   const incrementUnread = useCallback(() => {
     void refreshUnreadCount();

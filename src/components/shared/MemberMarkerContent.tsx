@@ -1,6 +1,7 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { F } from '../../theme/fonts';
+import { AuthorizedAvatarImage } from './AuthorizedAvatarImage';
 
 const getFullPhotoUrl = (url: string | null): string | null => {
   if (!url) return null;
@@ -38,17 +39,16 @@ export const MemberMarkerContent = React.memo(({ name, photoUrl, role }: MemberM
     .slice(0, 2)
     .toUpperCase();
 
-  const resolvedPhoto = getFullPhotoUrl(photoUrl);
-
   return (
     <View style={styles.patientMarkerContainer}>
       <View style={[styles.patientAvatarRing, { borderColor: ringColor }]}>
         <View style={[styles.patientAvatarBlue, { backgroundColor: innerBg }]}>
-          {resolvedPhoto ? (
-            <Image source={{ uri: resolvedPhoto }} style={styles.markerAvatarImage} />
-          ) : (
-            <Text style={[styles.markerInitials, { color: ringColor }]}>{initials}</Text>
-          )}
+          <AuthorizedAvatarImage
+            uri={photoUrl}
+            style={styles.markerAvatarImage}
+            accessibilityLabel={`${name} profile photo`}
+            fallback={<Text style={[styles.markerInitials, { color: ringColor }]}>{initials}</Text>}
+          />
         </View>
       </View>
       <View style={[styles.patientNameCapsule, { backgroundColor: ringColor }]}>

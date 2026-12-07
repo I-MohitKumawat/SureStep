@@ -427,7 +427,19 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
               <Pressable
                 onPress={() => setShowSkipModal(false)}
                 accessibilityRole="button"
-                className="mt-[8px] min-h-[50px] flex-row items-center justify-center gap-[8px] rounded-[12px] bg-brand px-[12px] py-[12px] active:opacity-80"
+                android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
+                style={{
+                  marginTop: 8,
+                  minHeight: 50,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  borderRadius: 12,
+                  backgroundColor: '#0E7A67',
+                  paddingHorizontal: 12,
+                  paddingVertical: 12,
+                }}
               >
                 <Ionicons
                   name="person-add-outline"
@@ -435,7 +447,7 @@ export const Step8EmergencyContact: React.FC<Step8Props> = ({
                   color="#FFFFFF"
                 />
 
-                <Text className="shrink text-center font-inter-semibold text-[14px] text-white">
+                <Text className="shrink text-center font-inter-semibold text-[14px] text-white" style={{ color: '#FFFFFF' }}>
                   Add emergency contact
                 </Text>
               </Pressable>

@@ -26,6 +26,7 @@ import {
   SettingsChoice,
   useSettingsPalette,
 } from '../../components/patient/settings/PatientSettingsUI';
+import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 
 type Nav = NativeStackNavigationProp<PatientStackParams>;
 
@@ -158,6 +159,7 @@ export const PatientCareTeamScreen: React.FC = () => {
     setNotes('');
     setEndError(null);
   };
+  const modalScrollProps = useKeyboardScrollIntoView();
 
   const end = async () => {
     if (!selected || !reason || !circleId || !canManage || endRef.current) return;
@@ -338,8 +340,8 @@ export const PatientCareTeamScreen: React.FC = () => {
       </SettingsPage>
 
       <Modal visible={selected !== null} transparent animationType="fade" onRequestClose={close}>
-        <View
-          className="flex-1 justify-center px-4 py-8"
+        <KeyboardAwareModalContainer
+          className="justify-center px-4 py-8"
           style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}
         >
           <View
@@ -348,6 +350,9 @@ export const PatientCareTeamScreen: React.FC = () => {
             style={{ backgroundColor: p.surface, maxHeight: '90%' }}
           >
             <ScrollView
+              ref={modalScrollProps.scrollRef}
+              onScroll={modalScrollProps.onScroll}
+              scrollEventThrottle={modalScrollProps.scrollEventThrottle}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ padding: 16, gap: 12 }}
             >
@@ -392,7 +397,7 @@ export const PatientCareTeamScreen: React.FC = () => {
               <SettingsButton secondary label="Cancel" disabled={busy} onPress={close} />
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAwareModalContainer>
       </Modal>
     </>
   );

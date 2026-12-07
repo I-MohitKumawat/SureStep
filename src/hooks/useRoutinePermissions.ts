@@ -213,16 +213,12 @@ export function useRoutinePermissions(patientId: string): RoutinePermissions {
     careContext?.profiles?.canManageOwnRoutines,
   ]);
 
-  useEffect(() => {
-    void evaluatePermissions();
-    return () => {
-      resolveSeqRef.current++;
-    };
-  }, [evaluatePermissions]);
-
   useFocusEffect(
     useCallback(() => {
       void evaluatePermissions();
+      return () => {
+        resolveSeqRef.current++;
+      };
     }, [evaluatePermissions]),
   );
 

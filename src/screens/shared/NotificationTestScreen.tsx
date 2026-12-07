@@ -164,7 +164,8 @@ export const NotificationTestScreen: React.FC = () => {
   ) => (
     <Pressable
       key={key}
-      style={({ pressed }) => [styles.actionCard, pressed && { opacity: 0.88 }]}
+      style={styles.actionCard}
+      android_ripple={{ color: 'rgba(0,0,0,0.06)' }}
       onPress={onPress}
       disabled={!!loading}
     >

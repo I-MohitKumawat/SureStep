@@ -5,6 +5,8 @@
  * so emergency dialing works offline without hardcoding a single region.
  */
 
+import { Linking } from 'react-native';
+
 const COUNTRY_EMERGENCY_NUMBERS: Record<string, string> = {
   IN: '112',
   US: '911',
@@ -126,4 +128,25 @@ export function sanitizeDialablePhone(raw?: string | null): string | null {
   const digits = cleaned.replace(/\D/g, '');
   if (digits.length < 7) return null;
   return cleaned;
+}
+
+/**
+ * Opens the device dialer prefilled with the sanitized phone number (`tel:` URI).
+ * Does not place a call automatically. Avoids failing solely on strict Android
+ * package-visibility `canOpenURL` false negatives by attempting `openURL` directly.
+ */
+export async function openPhoneDialer(
+  rawPhone?: string | null,
+): Promise<{ ok: true; phone: string } | { ok: false; reason: 'invalid' | 'unavailable'; phone?: string }> {
+  const phone = sanitizeDialablePhone(rawPhone);
+  if (!phone) {
+    return { ok: false, reason: 'invalid' };
+  }
+  const url = `tel:${phone}`;
+  try {
+    await Linking.openURL(url);
+    return { ok: true, phone };
+  } catch {
+    return { ok: false, reason: 'unavailable', phone };
+  }
 }

@@ -10,9 +10,7 @@ import React, { useState } from 'react';
 import {
   Alert,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -20,10 +18,15 @@ import {
   View,
 } from 'react-native';
 
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
+import {
+  KeyboardAwareModalContainer,
+  useKeyboardScrollIntoView,
+  useKeyboardState,
+} from '../../../components/shared/KeyboardAwareContainer';
 
 import type {
   CaregiverQualificationItem,
@@ -63,6 +66,9 @@ export const Step5Qualifications: React.FC<
   onBack,
 }) => {
   const stepPalette=useRolePalette('CAREGIVER');
+  const insets = useSafeAreaInsets();
+  const { keyboardOpen } = useKeyboardState();
+  const qualScrollProps = useKeyboardScrollIntoView();
 
 
   const [modalVisible, setModalVisible] =
@@ -482,14 +488,7 @@ export const Step5Qualifications: React.FC<
         onRequestClose={closeModal}
       >
 
-        <KeyboardAvoidingView
-          className="flex-1"
-          behavior={
-            Platform.OS === 'ios'
-              ? 'padding'
-              : undefined
-          }
-        >
+        <KeyboardAwareModalContainer>
 
           <View className="flex-1 justify-end bg-black/40">
 
@@ -577,6 +576,9 @@ export const Step5Qualifications: React.FC<
               {/* Scrollable form */}
 
               <ScrollView
+                ref={qualScrollProps.scrollRef}
+                onScroll={qualScrollProps.onScroll}
+                scrollEventThrottle={qualScrollProps.scrollEventThrottle}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
                 contentContainerClassName="px-[20px] py-[18px]"
@@ -714,7 +716,7 @@ export const Step5Qualifications: React.FC<
 
               {/* Modal footer */}
 
-              <SafeAreaView edges={['bottom']}>
+              <View style={{ paddingBottom: keyboardOpen ? 0 : insets.bottom }}>
 
                 <View className="flex-row gap-[10px] border-t border-care-border dark:border-[#384B43] px-[20px] py-[16px]">
 
@@ -737,11 +739,18 @@ export const Step5Qualifications: React.FC<
                     accessibilityState={{
                       disabled: !canSave,
                     }}
-                    className={`min-h-[48px] flex-[2] flex-row items-center justify-center gap-[6px] rounded-[12px] px-[12px] ${
-                      canSave
-                        ? 'bg-brand active:opacity-80'
-                        : 'bg-[#E5E0D8] dark:bg-[#30453B]'
-                    }`}
+                    android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
+                    style={{
+                      minHeight: 48,
+                      flex: 2,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 6,
+                      borderRadius: 12,
+                      paddingHorizontal: 12,
+                      backgroundColor: canSave ? '#0E7A67' : '#CBD5D2',
+                    }}
                   >
 
                     <Ionicons
@@ -750,16 +759,15 @@ export const Step5Qualifications: React.FC<
                       color={
                         canSave
                           ? '#FFFFFF'
-                          : '#52605D'
+                          : '#334155'
                       }
                     />
 
                     <Text
-                      className={`font-inter-semibold text-[13px] ${
-                        canSave
-                          ? 'text-white'
-                          : 'text-care-muted dark:text-[#B5C4BD]'
-                      }`}
+                      className="font-inter-semibold text-[13px]"
+                      style={{
+                        color: canSave ? '#FFFFFF' : '#334155',
+                      }}
                     >
                       {editingId
                         ? 'Save changes'
@@ -770,13 +778,13 @@ export const Step5Qualifications: React.FC<
 
                 </View>
 
-              </SafeAreaView>
+              </View>
 
             </View>
 
           </View>
 
-        </KeyboardAvoidingView>
+        </KeyboardAwareModalContainer>
 
       </Modal>
 

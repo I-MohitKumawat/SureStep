@@ -32,6 +32,7 @@ import { fetchConnectedPeople, type ConnectedPerson } from '../../services/relat
 import { getSocket } from '../../services/socketClient';
 import { Action, Back, MemoryGrid, MemoryState, remoteMedia, useMemoryColors, useMemoryPage } from '../../components/memories/MemoryUI';
 import { AuthorizedMemoryImage, AuthorizedMemoryVideo } from '../../components/memories/AuthorizedMemoryMedia';
+import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 
 type Props = NativeStackScreenProps<FamilyStackParams, 'PatientMemoriesScreen'>;
 type Kind = MemoryItem['media_type'];
@@ -58,6 +59,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
   const patient = patients.find((p) => p.id === patientId);
   const patientName = patient?.name || route.params.patientName || 'Patient';
   const inScope = Boolean(patient);
+  const composerScrollProps = useKeyboardScrollIntoView();
   const canManageMemories = !isLoading && inScope && (isOwner || hasPermission('Manage Patient Memories'));
   const page = useMemoryPage(patientId, undefined, 24, inScope && !isLoading && focused);
 
@@ -458,11 +460,10 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                     accessibilityState={{ selected: filter === f.key }}
                     onPress={() => setFilter(f.key)}
                     className="min-h-[44px] items-center justify-center rounded-[12px] border px-4 py-2"
-                    style={({ pressed }) => ({
+                    style={{
                       backgroundColor: filter === f.key ? colors.soft : colors.surface,
                       borderColor: filter === f.key ? colors.accent : colors.border,
-                      opacity: pressed ? 0.7 : 1,
-                    })}
+                    }}
                   >
                     <Text className="font-inter-medium text-[14px]" style={{ color: filter === f.key ? colors.accent : colors.muted }}>
                       {f.label}
@@ -502,8 +503,9 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
       </ScrollView>
 
       <Modal visible={open && canManageMemories && draftPatient === patientId} animationType="slide" onRequestClose={close} presentationStyle="fullScreen">
-        <SafeAreaView edges={['top', 'left', 'right', 'bottom']} style={{ flex: 1, backgroundColor: colors.bg }}>
-          <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        <SafeAreaView edges={['top', 'left', 'right']} style={{ flex: 1, backgroundColor: colors.bg }}>
+          <KeyboardAwareModalContainer>
+          <ScrollView ref={composerScrollProps.scrollRef} onScroll={composerScrollProps.onScroll} scrollEventThrottle={composerScrollProps.scrollEventThrottle} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
             <View className="w-full max-w-[640px] self-center gap-4">
               <View className="flex-row items-center gap-3">
                 <View className="flex-1">
@@ -535,11 +537,10 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                     accessibilityRole="radio"
                     accessibilityState={{ checked: kind === t.key, disabled: busy || uploadStatus === 'uploading' }}
                     className="flex-1 min-h-[72px] rounded-[14px] border items-center justify-center gap-2 p-2"
-                    style={({ pressed }) => ({
+                    style={{
                       backgroundColor: kind === t.key ? colors.soft : colors.surface,
                       borderColor: kind === t.key ? colors.accent : colors.border,
-                      opacity: pressed ? 0.7 : 1,
-                    })}
+                    }}
                   >
                     <Ionicons name={t.icon} size={25} color={kind === t.key ? colors.accent : colors.muted} />
                     <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>{t.label}</Text>
@@ -671,11 +672,10 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                               disabled={busy}
                               onPress={() => setAssociatedPersonId(selected ? null : person.id)}
                               className="min-h-[44px] rounded-[12px] border px-3 py-2 justify-center"
-                              style={({ pressed }) => ({
+                              style={{
                                 backgroundColor: selected ? colors.soft : colors.surface,
                                 borderColor: selected ? colors.accent : colors.border,
-                                opacity: pressed ? 0.7 : 1,
-                              })}
+                              }}
                             >
                               <Text className="font-inter-medium text-[13px]" style={{ color: selected ? colors.accent : colors.text }}>
                                 {person.name}
@@ -707,6 +707,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
               )}
             </View>
           </ScrollView>
+          </KeyboardAwareModalContainer>
         </SafeAreaView>
       </Modal>
     </SafeAreaView>

@@ -15,6 +15,7 @@ import { F } from '../../theme/fonts';
 import type { DiscoveryFilterOptions } from '../../services/relationshipService';
 import { CAPABILITY_OPTIONS, SHIFT_OPTIONS } from '../../types/care.types';
 import { PROFESSIONAL_ROLE_OPTIONS, SPECIALIZATION_OPTIONS } from '../../constants/careTaxonomy';
+import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../shared/KeyboardAwareContainer';
 
 export interface FilterState {
   sortBy: 'newest' | 'experience' | 'price_asc' | 'price_desc';
@@ -143,9 +144,11 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
     localFilters.languages.length +
     localFilters.availability.length;
 
+  const scrollProps = useKeyboardScrollIntoView();
+
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+      <KeyboardAwareModalContainer style={styles.backdrop}>
         <View style={styles.sheet}>
           {/* Header */}
           <View style={styles.header}>
@@ -163,7 +166,7 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
           </View>
 
           {/* Scrollable Filters */}
-          <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+          <ScrollView ref={scrollProps.scrollRef} onScroll={scrollProps.onScroll} scrollEventThrottle={scrollProps.scrollEventThrottle} keyboardShouldPersistTaps="handled" style={styles.scroll} showsVerticalScrollIndicator={false}>
             {/* Sort Order */}
             <View style={styles.section}>
               <Text style={styles.sectionLabel}>SORT BY</Text>
@@ -414,7 +417,7 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
             </Pressable>
           </View>
         </View>
-      </View>
+      </KeyboardAwareModalContainer>
     </Modal>
   );
 };

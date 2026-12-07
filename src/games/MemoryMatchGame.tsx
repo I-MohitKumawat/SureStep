@@ -358,7 +358,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
               accessibilityState={{ disabled: paused || t.matched || t.open }}
               disabled={paused || t.matched || t.open}
               onPress={() => tap(t.id)}
-              style={({ pressed }) => ({
+              style={{
                 width: size,
                 height: size,
                 borderRadius: 16,
@@ -369,8 +369,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
                 backgroundColor: isOpen ? p.soft : p.surface,
                 borderWidth: 2,
                 borderColor: isOpen ? p.accent : p.border,
-                opacity: pressed ? 0.8 : 1,
-              })}
+              }}
             >
               {!isOpen ? (
                 <Text className="font-inter-semibold text-[34px]" style={{ color: p.accent }}>

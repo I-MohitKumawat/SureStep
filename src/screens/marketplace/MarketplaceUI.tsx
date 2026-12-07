@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../../context/AuthContext';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
+import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 import { RButton, RCard, RText } from '../../components/ui/RoleUI';
 import { useRolePalette, type RolePalette } from '../../theme/rolePalette';
 import { marketplaceError } from '../../services/marketplaceService';
@@ -14,7 +15,10 @@ export function MarketPage({ p, title, subtitle, back, children }: {
     subtitle?: string;
     back: () => void;
     children: React.ReactNode;
-}) { return <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={{ paddingHorizontal: 0, paddingVertical: 0, backgroundColor: p.bg }}><View className="px-4 pt-2 pb-3 gap-1"><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} className="flex-row items-center self-start min-h-[44px] gap-2"><Ionicons name="chevron-back" color={p.accent} size={24}/><RText p={p} bold color={p.accent}>Back</RText></Pressable><RText p={p} bold size={26}>{title}</RText>{subtitle ? <RText p={p} muted>{subtitle}</RText> : null}</View><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 36, width: '100%', maxWidth: 760, alignSelf: 'center' }}>{children}</ScrollView></ScreenContainer>; }
+}) {
+    const scrollProps = useKeyboardScrollIntoView();
+    return <ScreenContainer edges={['top', 'left', 'right']} style={{ paddingHorizontal: 0, paddingVertical: 0, backgroundColor: p.bg }}><KeyboardAwareScreenContainer applyBottomSafeArea><View className="px-4 pt-2 pb-3 gap-1"><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={back} className="flex-row items-center self-start min-h-[44px] gap-2"><Ionicons name="chevron-back" color={p.accent} size={24}/><RText p={p} bold color={p.accent}>Back</RText></Pressable><RText p={p} bold size={26}>{title}</RText>{subtitle ? <RText p={p} muted>{subtitle}</RText> : null}</View><ScrollView ref={scrollProps.scrollRef} onScroll={scrollProps.onScroll} scrollEventThrottle={scrollProps.scrollEventThrottle} keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 36, width: '100%', maxWidth: 760, alignSelf: 'center' }}>{children}</ScrollView></KeyboardAwareScreenContainer></ScreenContainer>;
+}
 export function Field({ p, label, value, set, placeholder, multiline = false, numeric = false }: {
     p: RolePalette;
     label: string;
@@ -55,9 +59,13 @@ export function useMarketRead<T>(key: string, read: () => Promise<T>) {
     const focused = useRef(false);
     const current = useRef(scope);
     current.current = scope;
+    const readRef = useRef(read);
+    readRef.current = read;
+    const stateRef = useRef(state);
+    stateRef.current = state;
     const reload = useCallback(async () => { if (!focused.current)
-        return; const token = ++sequence.current; setState({ scope, data: null, loading: true, error: null }); try {
-        const data = await read();
+        return; const token = ++sequence.current; const hasDataForScope = stateRef.current.scope === scope && stateRef.current.data != null; setState((prev) => hasDataForScope ? { ...prev, loading: false, error: null } : { scope, data: null, loading: true, error: null }); try {
+        const data = await readRef.current();
         if (token === sequence.current && focused.current && current.current === scope) {
             if (data == null)
                 throw new Error('Unexpected response.');
@@ -67,7 +75,7 @@ export function useMarketRead<T>(key: string, read: () => Promise<T>) {
     catch (e) {
         if (token === sequence.current && focused.current && current.current === scope)
             setState({ scope, data: null, loading: false, error: marketplaceError(e) });
-    } }, [scope, read]);
+    } }, [scope]);
     useFocusEffect(useCallback(() => { focused.current = true; void reload(); return () => { focused.current = false; sequence.current++; }; }, [reload]));
     return { ...(state.scope === scope ? state : { scope, data: null, loading: true, error: null }), reload };
 }

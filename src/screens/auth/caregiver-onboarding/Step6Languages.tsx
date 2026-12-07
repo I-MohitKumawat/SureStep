@@ -519,11 +519,15 @@ export const Step6Languages: React.FC<
             accessibilityState={{
               disabled: !canAddCustom,
             }}
-            className={`min-h-[48px] w-[48px] items-center justify-center rounded-[12px] ${
-              canAddCustom
-                ? 'bg-brand active:opacity-80'
-                : 'bg-[#E5E0D8] dark:bg-[#30453B]'
-            }`}
+            android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
+            style={{
+              minHeight: 48,
+              width: 48,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 12,
+              backgroundColor: canAddCustom ? '#0E7A67' : '#CBD5D2',
+            }}
           >
 
             <Ionicons

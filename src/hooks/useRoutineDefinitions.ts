@@ -47,6 +47,8 @@ export function useRoutineDefinitions({
   const [filter, setFilter] = useState<RoutineListFilter>('ALL');
 
   const requestSeqRef = useRef(0);
+  const routinesCountRef = useRef(0);
+  routinesCountRef.current = routines.length;
 
   const loadRoutines = useCallback(
     async (silent = false) => {
@@ -59,7 +61,7 @@ export function useRoutineDefinitions({
       }
 
       const seq = ++requestSeqRef.current;
-      if (!silent) setLoading(true);
+      if (!silent && routinesCountRef.current === 0) setLoading(true);
       try {
         const data = await fetchRoutineDefinitions(patientId, includeInactive);
         if (seq !== requestSeqRef.current) return;
@@ -87,7 +89,7 @@ export function useRoutineDefinitions({
 
   useFocusEffect(
     useCallback(() => {
-      void loadRoutines(false);
+      void loadRoutines(routinesCountRef.current > 0);
     }, [loadRoutines]),
   );
 

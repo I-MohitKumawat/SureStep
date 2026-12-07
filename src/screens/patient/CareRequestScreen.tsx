@@ -20,9 +20,6 @@ import React, { useState, useMemo } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -30,6 +27,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { AuthorizedAvatarImage } from '../../components/shared/AuthorizedAvatarImage';
+import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -278,13 +277,16 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
     }
   };
 
+  const scrollProps = useKeyboardScrollIntoView();
+
   return (
-    <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
+    <ScreenContainer edges={['top', 'left', 'right']} style={styles.screen}>
       {/* Top Header with Back and Title */}
       <View style={styles.headerNav}>
         <Pressable
           onPress={() => navigation.goBack()}
-          style={({ pressed }) => [styles.backBtn, pressed && { opacity: 0.7 }]}
+          style={styles.backBtn}
+          android_ripple={{ color: C.border }}
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Back"
@@ -298,27 +300,27 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
         </View>
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
-      >
+      <KeyboardAwareScreenContainer applyBottomSafeArea>
         <ScrollView
+          ref={scrollProps.scrollRef}
+          onScroll={scrollProps.onScroll}
+          scrollEventThrottle={scrollProps.scrollEventThrottle}
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
           {/* Selected Caregiver Compact Summary */}
           <View style={styles.caregiverSummaryCard}>
-            {(caregiver.photoUrl || caregiver.profile_photo_url) ? (
-              <Image
-                source={{ uri: (caregiver.photoUrl || caregiver.profile_photo_url) ?? undefined }}
-                style={styles.cgAvatarImg}
-              />
-            ) : (
-              <View style={styles.cgAvatarFallback}>
-                <Ionicons name="person" size={24} color={C.accent} />
-              </View>
-            )}
+            <AuthorizedAvatarImage
+              uri={caregiver.photoUrl || caregiver.profile_photo_url}
+              style={styles.cgAvatarImg}
+              accessibilityLabel={`${caregiver.name} profile photo`}
+              fallback={
+                <View style={styles.cgAvatarFallback}>
+                  <Ionicons name="person" size={24} color={C.accent} />
+                </View>
+              }
+            />
             <View style={{ flex: 1 }}>
               <Text style={styles.cgNameText}>{caregiver.name}</Text>
               <Text style={styles.cgRoleText}>
@@ -628,11 +630,11 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             </View>
 
             <Pressable
-              style={({ pressed }) => [
+              style={[
                 styles.submitBtn,
-                pressed && styles.submitBtnPressed,
                 (submitting || !resolvedPatientId) && { opacity: 0.6 },
               ]}
+              android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
               onPress={handleSubmit}
               disabled={submitting || !resolvedPatientId}
             >
@@ -648,7 +650,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             </Text>
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardAwareScreenContainer>
     </ScreenContainer>
   );
 };

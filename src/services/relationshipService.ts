@@ -137,6 +137,7 @@ export function formatRelationship(type: string): string {
 
 export interface RelationshipFetchOptions {
   patientId?: string;
+  excludeUserId?: string;
   throwOnError?: boolean;
   signal?: AbortSignal;
 }
@@ -206,8 +207,10 @@ export const fetchConnectedPeople = async (
 
     const people: ConnectedPerson[] = [];
     const seenIds = new Set<string>();
+    const excludedId = options?.excludeUserId ?? options?.patientId ?? null;
 
     for (const f of family) {
+      if (excludedId && f.id === excludedId) continue;
       if (!seenIds.has(f.id)) {
         seenIds.add(f.id);
         people.push({
@@ -223,6 +226,7 @@ export const fetchConnectedPeople = async (
     }
 
     for (const c of caregivers) {
+      if (excludedId && c.id === excludedId) continue;
       const s = (c.status || '').toUpperCase();
       if ((s === 'ACTIVE' || s === 'CONFIRMED' || s === 'NOTICE_PERIOD') && !seenIds.has(c.id)) {
         seenIds.add(c.id);
