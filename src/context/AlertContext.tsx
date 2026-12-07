@@ -108,9 +108,7 @@ export const AlertProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     sessionSeqRef.current++;
-    if (!authUserId) {
-      setAlerts([]);
-    }
+    setAlerts([]);
   }, [authUserId]);
 
   const getAlertsForPatient = useCallback((patientId: string) => {

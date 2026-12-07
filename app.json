@@ -38,7 +38,8 @@
       "expo-web-browser",
       "expo-notifications",
       "@react-native-firebase/app",
-      "@react-native-firebase/auth"
+      "@react-native-firebase/auth",
+      "@maplibre/maplibre-react-native"
     ],
     "android": {
       "softwareKeyboardLayoutMode": "resize",

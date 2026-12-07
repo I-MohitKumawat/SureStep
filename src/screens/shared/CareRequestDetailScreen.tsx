@@ -12,7 +12,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Modal,
   Pressable,
   ScrollView,
@@ -25,8 +24,11 @@ import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
+import { AuthorizedAvatarImage } from '../../components/shared/AuthorizedAvatarImage';
 import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 import { useAuth } from '../../hooks/useAuth';
+import { useFamilyContext } from '../../context/FamilyContext';
+import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import type {
@@ -67,8 +69,16 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
 
   const { requestId, isCaregiverViewer: paramIsCg, onUpdated } = route.params || {};
   const { user } = useAuth();
+  const { isOwner, hasPermission } = useFamilyContext();
+  const patientCareMode = usePatientCareMode();
 
   const isCaregiverViewer = paramIsCg !== undefined ? paramIsCg : user?.role === 'CAREGIVER';
+  const canWithdrawRequest =
+    user?.role === 'FAMILY'
+      ? isOwner || hasPermission('Search/Request Caregivers')
+      : user?.role === 'PATIENT'
+        ? patientCareMode.canFindCaregivers
+        : false;
 
   const [request, setRequest] = useState<CareRequest | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -391,13 +401,16 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
           ) : (
             /* Caregiver View */
             <View style={styles.partyRow}>
-              {request.caregiver?.photoUrl ? (
-                <Image source={{ uri: request.caregiver.photoUrl }} style={styles.partyAvatar} />
-              ) : (
-                <View style={styles.partyAvatarFallback}>
-                  <Ionicons name="person" size={24} color={C.accent} />
-                </View>
-              )}
+              <AuthorizedAvatarImage
+                uri={request.caregiver?.photoUrl}
+                accessibilityLabel={`${request.caregiver?.name || 'Caregiver'} profile photo`}
+                style={styles.partyAvatar}
+                fallback={
+                  <View style={styles.partyAvatarFallback}>
+                    <Ionicons name="person" size={24} color={C.accent} />
+                  </View>
+                }
+              />
               <View style={{ flex: 1 }}>
                 <Text style={styles.partyName}>{request.caregiver?.name || 'Caregiver'}</Text>
                 <Text style={styles.partySub}>
@@ -541,7 +554,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 )}
               </Pressable>
             </View>
-          ) : (
+          ) : canWithdrawRequest ? (
             /* Requester Action: Withdraw */
             <Pressable
               style={[styles.withdrawBtn, actionLoading && { opacity: 0.6 }]}
@@ -557,7 +570,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 </>
               )}
             </Pressable>
-          )}
+          ) : null}
         </View>
       )}
 

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import { AuthorizedAvatarImage } from '../shared/AuthorizedAvatarImage';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
 export function useCirclePalette() {
@@ -38,8 +39,30 @@ export function CircleHeader({ title, subtitle, onBack }: { title: string; subti
   const p = useCirclePalette(); const insets = useSafeAreaInsets();
   return <View className="flex-row items-center gap-[12px] px-[16px] pb-[14px] border-b" style={{ paddingTop: Math.max(insets.top, 12), borderColor: p.border, backgroundColor: p.bg }}><Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onBack} className="h-[48px] w-[48px] rounded-[14px] items-center justify-center border" style={{ backgroundColor: p.surface, borderColor: p.border, opacity: 1 }}><Ionicons name="chevron-back" size={24} color={p.text} /></Pressable><View className="flex-1"><CircleText kind="title">{title}</CircleText>{subtitle ? <CircleText kind="caption">{subtitle}</CircleText> : null}</View></View>;
 }
-export function CircleAvatar({ name, icon }: { name?: string; icon?: Icon }) {
-  const p = useCirclePalette(); return <View className="h-[46px] w-[46px] items-center justify-center rounded-[14px]" style={{ backgroundColor: p.soft }}>{icon ? <Ionicons name={icon} size={23} color={p.accent} /> : <Text className="font-inter-semibold text-[19px]" style={{ color: p.accent }}>{name?.trim().charAt(0).toUpperCase() || '?'}</Text>}</View>;
+export function CircleAvatar({ name, icon, uri }: { name?: string; icon?: Icon; uri?: string | null }) {
+  const p = useCirclePalette();
+  const fallback = (
+    <View className="h-[46px] w-[46px] items-center justify-center rounded-[14px]" style={{ backgroundColor: p.soft }}>
+      {icon ? (
+        <Ionicons name={icon} size={23} color={p.accent} />
+      ) : (
+        <Text className="font-inter-semibold text-[19px]" style={{ color: p.accent }}>
+          {name?.trim().charAt(0).toUpperCase() || '?'}
+        </Text>
+      )}
+    </View>
+  );
+  if (!uri) return fallback;
+  return (
+    <View className="h-[46px] w-[46px] overflow-hidden rounded-[14px]" style={{ backgroundColor: p.soft }}>
+      <AuthorizedAvatarImage
+        uri={uri}
+        accessibilityLabel={name}
+        style={{ width: 46, height: 46, borderRadius: 14 }}
+        fallback={fallback}
+      />
+    </View>
+  );
 }
 export function CircleState({ message, retry, loading = false }: { message: string; retry?: () => void; loading?: boolean }) {
   const p = useCirclePalette(); return <CircleCard>{loading ? <ActivityIndicator color={p.accent} /> : null}<CircleText>{message}</CircleText>{retry ? <CircleButton label="Try again" onPress={retry} variant="secondary" icon="refresh-outline" /> : null}</CircleCard>;

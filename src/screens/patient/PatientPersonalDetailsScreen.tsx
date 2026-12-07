@@ -243,14 +243,46 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
 
   const seq = useRef(0);
   const savingRef = useRef(false);
+  const editingRef = useRef(false);
+  const savedRef = useRef<ProfileForm | null>(null);
+  const loadedPatientIdRef = useRef('');
+  const contextLatestRef = useRef({
+    user,
+    offlineEmergencyContact,
+    cacheEmergencyContactSnapshot,
+  });
+  contextLatestRef.current = {
+    user,
+    offlineEmergencyContact,
+    cacheEmergencyContactSnapshot,
+  };
+  editingRef.current = editing;
+  savedRef.current = saved;
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (forceReset = false) => {
     const id = ++seq.current;
-    setLoading(true);
+    const patientChanged = loadedPatientIdRef.current !== patientId;
+    if (patientChanged) {
+      loadedPatientIdRef.current = patientId;
+      editingRef.current = false;
+      savedRef.current = null;
+      setEditing(false);
+      setSaved(null);
+      setForm(EMPTY);
+    }
+
+    const preserveDraft = !forceReset && !patientChanged && editingRef.current;
+    if (forceReset) {
+      editingRef.current = false;
+      setEditing(false);
+      setSaved(null);
+      setForm(EMPTY);
+    }
+
+    if (!savedRef.current || forceReset || patientChanged) {
+      setLoading(true);
+    }
     setError(null);
-    setSaved(null);
-    setEditing(false);
-    setForm(EMPTY);
 
     if (!patientId) {
       setError('Sign in to view your personal details.');
@@ -258,21 +290,31 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
       return;
     }
 
+    const {
+      user: currentUser,
+      offlineEmergencyContact: cachedEmergency,
+      cacheEmergencyContactSnapshot: persistEmergencySnapshot,
+    } = contextLatestRef.current;
+
     if (isOfflineMode) {
       const offlineForm: ProfileForm = {
         ...EMPTY,
-        name: user?.name || '',
-        dob: user?.date_of_birth ? String(user.date_of_birth).split('T')[0] : '',
-        gender: user?.gender || '',
-        language: resolveLanguageCode(user?.preferred_language),
-        city: user?.city || '',
-        emergName: offlineEmergencyContact?.emergency_contact_name || '',
-        emergPhone: offlineEmergencyContact?.emergency_contact_phone || '',
-        emergRel: offlineEmergencyContact?.emergency_contact_relation || '',
+        name: currentUser?.name || '',
+        dob: currentUser?.date_of_birth ? String(currentUser.date_of_birth).split('T')[0] : '',
+        gender: currentUser?.gender || '',
+        language: resolveLanguageCode(currentUser?.preferred_language),
+        city: currentUser?.city || '',
+        emergName: cachedEmergency?.emergency_contact_name || '',
+        emergPhone: cachedEmergency?.emergency_contact_phone || '',
+        emergRel: cachedEmergency?.emergency_contact_relation || '',
       };
-      setForm(offlineForm);
-      setSaved(offlineForm);
-      setLoading(false);
+      if (id === seq.current) {
+        setSaved(offlineForm);
+        if (!preserveDraft) {
+          setForm(offlineForm);
+        }
+        setLoading(false);
+      }
       return;
     }
 
@@ -288,11 +330,11 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         throw new Error('Invalid profile');
       }
       const next: ProfileForm = {
-        name: data.name || user?.name || '',
+        name: data.name || currentUser?.name || '',
         dob: data.date_of_birth ? String(data.date_of_birth).split('T')[0] : '',
         gender: data.gender || '',
-        language: resolveLanguageCode(data.preferred_language || user?.preferred_language),
-        city: data.city || user?.city || '',
+        language: resolveLanguageCode(data.preferred_language || currentUser?.preferred_language),
+        city: data.city || currentUser?.city || '',
         living: data.living_arrangement || '',
         careNeeds: Array.isArray(data.care_needs) ? data.care_needs : [],
         safetyConcerns: Array.isArray(data.safety_concerns) ? data.safety_concerns : [],
@@ -301,16 +343,28 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         emergRel: data.emergency_contact_relation || '',
       };
       if (id === seq.current) {
-        setForm(next);
         setSaved(next);
-        void cacheEmergencyContactSnapshot({
-          emergency_contact_name: next.emergName || null,
-          emergency_contact_phone: next.emergPhone || null,
-          emergency_contact_relation: next.emergRel || null,
-        });
+        if (!preserveDraft) {
+          setForm(next);
+        }
+        const nextEmergName = next.emergName || null;
+        const nextEmergPhone = next.emergPhone || null;
+        const nextEmergRel = next.emergRel || null;
+        if (
+          !cachedEmergency ||
+          cachedEmergency.emergency_contact_name !== nextEmergName ||
+          cachedEmergency.emergency_contact_phone !== nextEmergPhone ||
+          cachedEmergency.emergency_contact_relation !== nextEmergRel
+        ) {
+          void persistEmergencySnapshot({
+            emergency_contact_name: nextEmergName,
+            emergency_contact_phone: nextEmergPhone,
+            emergency_contact_relation: nextEmergRel,
+          });
+        }
       }
     } catch {
-      if (id === seq.current) {
+      if (id === seq.current && !savedRef.current) {
         setError('Could not load your details. Try again before editing.');
       }
     } finally {
@@ -318,17 +372,7 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         setLoading(false);
       }
     }
-  }, [
-    patientId,
-    isOfflineMode,
-    user?.name,
-    user?.city,
-    user?.date_of_birth,
-    user?.gender,
-    user?.preferred_language,
-    offlineEmergencyContact,
-    cacheEmergencyContactSnapshot,
-  ]);
+  }, [patientId, isOfflineMode]);
 
   useEffect(() => {
     void load();
@@ -530,7 +574,7 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
       ) : !saved ? (
         <SettingsCard>
           <SettingsNotice error message={error || 'Details unavailable.'} />
-          <SettingsButton secondary label="Try again" onPress={() => void load()} />
+          <SettingsButton secondary label="Try again" onPress={() => void load(true)} />
         </SettingsCard>
       ) : !editing || isOfflineMode ? (
         <ProfileOverview

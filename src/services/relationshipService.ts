@@ -159,7 +159,25 @@ export const fetchMyFamily = async (
       if (options?.throwOnError) throw new Error('Malformed family connections response');
       return [];
     }
-    return list;
+    const deduped = new Map<string, FamilyMemberItem>();
+    for (const member of list) {
+      if (!member?.id) continue;
+      const existing = deduped.get(member.id);
+      if (!existing) {
+        deduped.set(member.id, member);
+        continue;
+      }
+      const nextIsOwner = /^(OWNER)$/i.test(member.relationship_type || '');
+      const prevIsOwner = /^(OWNER)$/i.test(existing.relationship_type || '');
+      if (nextIsOwner && !prevIsOwner) {
+        deduped.set(member.id, {
+          ...existing,
+          ...member,
+          photo_url: member.photo_url || existing.photo_url,
+        });
+      }
+    }
+    return Array.from(deduped.values());
   } catch (error) {
     if (options?.throwOnError) throw error;
     console.warn('[relationshipService] fetchMyFamily failed:', error);

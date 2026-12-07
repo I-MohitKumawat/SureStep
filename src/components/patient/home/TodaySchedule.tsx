@@ -24,9 +24,9 @@ export const TodaySchedule: React.FC<TodayScheduleProps> = ({ items, isSelfManag
     <View className="mt-5 mb-3">
       <View className="flex-row items-center justify-between gap-3 mb-3">
         <Text className="flex-1 font-inter-semibold text-[22px] leading-[29px]" style={{color: colors.textPrimary}}>Today</Text>
-        {isSelfManaged && <Pressable onPress={onManagePress} accessibilityRole="button" accessibilityLabel="Manage today routines" className="min-h-[44px] rounded-xl flex-row items-center justify-center gap-2 px-3" style={{backgroundColor: mode === 'dark' ? '#203E32' : '#E4F3EC', opacity: 1}}>
-          <Feather name="sliders" size={15} color={accent}/><Text className="font-inter-semibold text-sm" style={{color:accent}}>Manage</Text>
-        </Pressable>}
+        <Pressable onPress={onManagePress} accessibilityRole="button" accessibilityLabel="Manage today routines" className="min-h-[44px] rounded-xl flex-row items-center justify-center gap-2 px-3" style={{backgroundColor: mode === 'dark' ? '#203E32' : '#E4F3EC', opacity: 1}}>
+          <Feather name="sliders" size={15} color={accent}/><Text className="font-inter-semibold text-sm" style={{color:accent}}>{isSelfManaged ? 'Manage' : 'Manage routines'}</Text>
+        </Pressable>
       </View>
       {total > 0 && <View className="mb-3 gap-2" accessibilityLabel={`${done} of ${total} required routines completed`}>
         <Text className="font-inter-medium text-[13px]" style={{color: colors.textSecondary}}>

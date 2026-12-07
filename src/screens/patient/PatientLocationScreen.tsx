@@ -1,17 +1,17 @@
-import React, { useCallback, useState } from 'react';
-import { AppState, Linking, Platform, RefreshControl, View } from 'react-native';
+import React, { useCallback, useRef, useState } from 'react';
+import { AppState, Linking, RefreshControl, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Location from 'expo-location';
 import { useAuth } from '../../hooks/useAuth';
 import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import { updatePatientCapabilities } from '../../services/userService';
 import {
-  requestBackgroundLocationPermission,
-  startBackgroundLocationUpdates,
-  stopBackgroundLocationUpdates,
-} from '../../services/backgroundLocationService';
+  getLocationAvailabilityStatus,
+  reconcilePatientLocationTracking,
+  requestAuthoritativeLocationPermissions,
+  type LocationAvailabilityStatus,
+} from '../../utils/locationTask';
 import { setPersistedLocationSharingConsent } from '../../utils/geofenceUtils';
 import type { PatientStackParams } from '../../types/navigation.types';
 import {
@@ -32,6 +32,7 @@ type DevicePermissions = {
   foreground: boolean;
   background: boolean | null;
   canAskAgain: boolean;
+  canAskBackgroundAgain: boolean | null;
 };
 
 export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
@@ -45,39 +46,47 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
   const [consentError, setConsentError] = useState<string | null>(null);
   const [requesting, setRequesting] = useState(false);
   const [savingConsent, setSavingConsent] = useState(false);
+  const sharingRef = useRef(locationSharingEnabled);
+  sharingRef.current = locationSharingEnabled;
 
-  const check = useCallback(async () => {
+  const toDevicePermissions = (avail: LocationAvailabilityStatus): DevicePermissions => ({
+    services: avail.servicesEnabled,
+    foreground: avail.foregroundGranted,
+    background: avail.backgroundGranted,
+    canAskAgain: avail.canAskForegroundAgain,
+    canAskBackgroundAgain: avail.canAskBackgroundAgain,
+  });
+
+  const check = useCallback(async (reconcileAfterReturn = false) => {
     setLoading(true);
     setError(null);
     try {
-      const [services, fg, bg] = await Promise.all([
-        Location.hasServicesEnabledAsync(),
-        Location.getForegroundPermissionsAsync(),
-        Platform.OS === 'web'
-          ? Promise.resolve(null)
-          : Location.getBackgroundPermissionsAsync().catch(() => null),
-      ]);
-      setStatus({
-        services,
-        foreground: fg.granted,
-        background: bg?.granted ?? null,
-        canAskAgain: fg.canAskAgain,
-      });
+      const avail = await getLocationAvailabilityStatus(sharingRef.current);
+      setStatus(toDevicePermissions(avail));
+      if (reconcileAfterReturn && user?.id && sharingRef.current === true) {
+        await reconcilePatientLocationTracking({
+          patientId: user.id,
+          sharingEnabled: true,
+          requestPermissions: false,
+          sendImmediate: true,
+        }).catch(() => undefined);
+      }
     } catch {
       setStatus(null);
       setError('Could not check your device location settings.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user?.id]);
 
   useFocusEffect(
     useCallback(() => {
-      void check();
+      void check(false);
       void refreshUser();
       const sub = AppState.addEventListener('change', (s) => {
         if (s === 'active') {
-          void check();
+          void check(true);
+          void refreshUser(true);
         }
       });
       return () => sub.remove();
@@ -88,8 +97,8 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
     if (requesting) return;
     setRequesting(true);
     try {
-      await Location.requestForegroundPermissionsAsync();
-      await check();
+      const perms = await requestAuthoritativeLocationPermissions();
+      await check(perms.foregroundGranted);
     } catch {
       setError('Location permission could not be requested.');
     } finally {
@@ -111,12 +120,21 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
       await updatePatientCapabilities({ location_sharing_enabled: enabled });
       await setPersistedLocationSharingConsent(enabled, user?.id);
       if (enabled) {
-        const granted = await requestBackgroundLocationPermission().catch(() => false);
-        if (granted) await startBackgroundLocationUpdates().catch(() => undefined);
+        await reconcilePatientLocationTracking({
+          patientId: user?.id ?? null,
+          sharingEnabled: true,
+          requestPermissions: true,
+          sendImmediate: true,
+        });
+        await check(false);
       } else {
-        await stopBackgroundLocationUpdates().catch(() => undefined);
+        await reconcilePatientLocationTracking({
+          patientId: user?.id ?? null,
+          sharingEnabled: false,
+        });
       }
-      await refreshUser();
+      // Bypass SESSION_COALESCE_MS so authoritative careContext reflects the explicit toggle immediately
+      await refreshUser(true);
     } catch (e: any) {
       setConsentError(
         e?.response?.data?.error?.message ||
@@ -137,8 +155,8 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
         <RefreshControl
           refreshing={loading}
           onRefresh={() => {
-            void check();
-            void refreshUser();
+            void check(true);
+            void refreshUser(true);
           }}
           tintColor={p.accent}
           colors={[p.accent]}
@@ -175,6 +193,11 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
         ) : (
           <SettingsText muted>Location status unavailable.</SettingsText>
         )}
+        {status && !status.services && (
+          <SettingsNotice
+            message="Device location services are turned off. Turn on Location in device settings if you want to share your location."
+          />
+        )}
         {status && !status.foreground && status.canAskAgain && (
           <SettingsButton
             icon="location-outline"
@@ -182,6 +205,21 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
             busy={requesting}
             onPress={() => void request()}
           />
+        )}
+        {status && status.foreground && status.background === false && (
+          <>
+            <SettingsNotice
+              message="Background location is not allowed. Choose Always / Allow all the time so safety updates work when the app is closed."
+            />
+            {status.canAskBackgroundAgain !== false && (
+              <SettingsButton
+                icon="navigate-outline"
+                label="Allow background location"
+                busy={requesting}
+                onPress={() => void request()}
+              />
+            )}
+          </>
         )}
         <SettingsButton
           secondary

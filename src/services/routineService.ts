@@ -86,9 +86,12 @@ export interface RoutineOccurrence {
   started_at?: string | null;
   completed_at?: string | null;
   completed_by?: string | null;
+  completed_by_name?: string | null;
+  completed_by_role?: string | null;
   completion_source?: 'PATIENT_SELF' | 'CAREGIVER_ASSISTED' | 'FAMILY' | null;
   completion_notes?: string | null;
   signed_off_at?: string | null;
+  completion_server_received_at?: string | null;
   completion_event_count?: number;
   created_at: string;
 }
@@ -271,10 +274,15 @@ export async function signOffOccurrence(
   occurrenceId: string,
   notes?: string,
   clientOpId?: string,
+  clientCompletedAt?: string,
 ): Promise<any> {
   const res = await apiClient.post(
     `/routines/occurrences/${occurrenceId}/sign-off`,
-    { notes, ...(clientOpId ? { clientOpId } : {}) },
+    {
+      notes,
+      ...(clientOpId ? { clientOpId } : {}),
+      ...(clientCompletedAt ? { clientCompletedAt } : {}),
+    },
     { timeout: 10_000 },
   );
   return res.data?.data ?? res.data;
@@ -284,12 +292,14 @@ export async function undoOccurrenceCompletion(
   occurrenceId: string,
   reason?: string,
   clientOpId?: string,
+  clientOccurredAt?: string,
 ): Promise<any> {
   const res = await apiClient.post(
     `/routines/occurrences/${occurrenceId}/undo`,
     {
       ...(reason ? { reason } : {}),
       ...(clientOpId ? { clientOpId } : {}),
+      ...(clientOccurredAt ? { clientOccurredAt } : {}),
     },
     { timeout: 10_000 },
   );

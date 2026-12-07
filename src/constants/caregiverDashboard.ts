@@ -37,9 +37,9 @@ export const TABS: CaregiverDashboardTabItem[] = [
   },
   {
     id: 'Work',
-    label: 'Work',
-    icon: 'briefcase-outline',
-    activeIcon: 'briefcase',
+    label: 'Patients',
+    icon: 'people-outline',
+    activeIcon: 'people',
   },
   {
     id: 'Alerts',
@@ -50,7 +50,7 @@ export const TABS: CaregiverDashboardTabItem[] = [
   {
     id: 'Settings',
     label: 'Profile',
-    icon: 'settings-outline',
-    activeIcon: 'settings',
+    icon: 'person-outline',
+    activeIcon: 'person',
   },
 ];

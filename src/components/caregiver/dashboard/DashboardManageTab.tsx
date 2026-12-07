@@ -30,7 +30,7 @@ import { useTasks } from '../../../context/TaskContext';
 import { useAuth } from '../../../hooks/useAuth';
 import { useTheme } from '../../../theme/ThemeContext';
 import type { RoutineListFilter, RoutinePermissions } from '../../../types/routineForm.types';
-import { taskToOccurrenceView } from '../../../utils/routineUtils';
+import { resolveEffectiveOccurrenceStatus, taskToOccurrenceView } from '../../../utils/routineUtils';
 import { confirmEarlyRoutineCompletionIfNeeded } from '../../../utils/routineConfirmation';
 
 type Props = {
@@ -88,13 +88,16 @@ export const DashboardManageTab: React.FC<Props> = ({
     return templates;
   }, [filter, templates]);
 
-  const occurrences = useMemo(
-    () =>
-      tasks
-        .map((t) => taskToOccurrenceView(t))
-        .sort((a, b) => (a.scheduled_time || '').localeCompare(b.scheduled_time || '')),
-    [tasks],
-  );
+  const occurrences = useMemo(() => {
+    const now = new Date();
+    const mapped = tasks
+      .map((t) => taskToOccurrenceView(t))
+      .sort((a, b) => (a.scheduled_time || '').localeCompare(b.scheduled_time || ''));
+    return mapped.map((occ) => ({
+      ...occ,
+      status: resolveEffectiveOccurrenceStatus(occ, now, mapped),
+    }));
+  }, [tasks]);
 
   const requiredOccurrences = occurrences.filter((o) => o.status !== 'CANCELLED' && !o.is_optional);
   const completedCount = requiredOccurrences.filter((o) => o.status === 'COMPLETED').length;
@@ -202,7 +205,7 @@ export const DashboardManageTab: React.FC<Props> = ({
     });
   };
 
-  const handleUndo = async (occurrenceId: string) => {
+  const performUndo = async (occurrenceId: string) => {
     if (!perms.canSignOffOccurrence) return;
     setSigningOffId(occurrenceId);
     try {
@@ -216,6 +219,25 @@ export const DashboardManageTab: React.FC<Props> = ({
     } finally {
       setSigningOffId(null);
     }
+  };
+
+  const handleUndo = (occurrenceId: string) => {
+    if (!perms.canSignOffOccurrence) return;
+    const target = occurrences.find((o) => o.id === occurrenceId);
+    Alert.alert(
+      'Undo completion?',
+      `Mark "${target?.title || 'this routine'}" as not completed yet?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Undo completion',
+          style: 'destructive',
+          onPress: () => {
+            void performUndo(occurrenceId);
+          },
+        },
+      ],
+    );
   };
 
   return (

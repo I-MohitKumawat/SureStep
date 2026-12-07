@@ -59,6 +59,7 @@ import {
   type CaregiverRelationship,
 } from '../../services/careCircleService';
 import { getCategoryIcon } from '../../components/shared/RoutineCapsule';
+import { formatLocalYYYYMMDD } from '../../utils/dateUtils';
 import { parseRoutineContent } from '../../utils/routineUtils';
 import { Feather, Ionicons } from '@expo/vector-icons';
 
@@ -110,8 +111,9 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   const patientName  = route.params.patientName;
   const isFocused    = useIsFocused();
 
-  const { tasks, loading: tasksLoading, loadTasksForPatient } = useTasks();
-  const patientTasks  = useMemo(() => tasks.filter(t => t.patientId === patientId), [tasks, patientId]);
+  const { tasks, loading: tasksLoading, loadTasksForPatient, hasLoadedScope, getErrorForScope } = useTasks();
+  const today = formatLocalYYYYMMDD();
+  const patientTasks = useMemo(() => tasks.filter(t => t.patientId === patientId && t.scheduledDate === today && t.status !== 'cancelled'), [tasks, patientId, today]);
   const manageTasks = useMemo(() =>
     patientTasks.map(t => ({
       ...t,
@@ -145,18 +147,22 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
 
   const { user } = useAuth();
   const routinePermissions = useRoutinePermissions(patientId);
+  const relSeqRef = useRef(0);
 
   const loadRelationshipInfo = useCallback(async () => {
+    const seq = ++relSeqRef.current;
     try {
       const [people, circleId] = await Promise.all([
         listCareCirclePeopleForPatient(patientId).catch(() => []),
         resolveCircleIdForPatient(patientId).catch(() => null),
       ]);
+      if (seq !== relSeqRef.current) return;
 
       setCurrentCircleId(circleId);
 
       if (circleId) {
         const relationships = await listCircleCaregivers(circleId);
+        if (seq !== relSeqRef.current) return;
         const mine = relationships.find(
           (r) => r.caregiver_id === user?.id && (r.status === 'ACTIVE' || r.status === 'NOTICE_PERIOD'),
         ) || null;
@@ -172,7 +178,9 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
       setFamilyCount(families.length);
       setAssignedCaregiver(caregiver?.name || '—');
     } catch (err) {
-      console.warn('Failed to load relationship, care plan, or care circle:', err);
+      if (seq === relSeqRef.current) {
+        console.warn('Failed to load relationship, care plan, or care circle:', err);
+      }
     }
   }, [patientId, user?.id]);
 
@@ -261,20 +269,6 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   }, [isFocused, (route.params as any)?.refresh, loadRoutines, navigation]);
 
 
-  // ── Reminder toast ───────────────────────────────────────────────────────
-  const [reminderSentKeys, setReminderSentKeys] = useState<Set<string>>(new Set());
-  const reminderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => { if (reminderTimerRef.current) clearTimeout(reminderTimerRef.current); }, []);
-
-  const sendReminder = (key: string) => {
-    setReminderSentKeys(prev => new Set(prev).add(key));
-    if (reminderTimerRef.current) clearTimeout(reminderTimerRef.current);
-    reminderTimerRef.current = setTimeout(() => {
-      setReminderSentKeys(prev => { const s = new Set(prev); s.delete(key); return s; });
-    }, 2500);
-  };
-
-  // ── Alert callout dismiss tracking ───────────────────────────────────────
   const [dismissedCallouts,   setDismissedCallouts]   = useState<Set<string>>(new Set());
   const [seenNonRoutineIds,   setSeenNonRoutineIds]   = useState<Set<string>>(new Set());
   const [acknowledgedIds,     setAcknowledgedIds]     = useState<Set<string>>(new Set());
@@ -283,14 +277,25 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   // ── Geofence / location ──────────────────────────────────────────────────
   const {
     setActivePatientId,
-    coords: patientCoords,
-    coordsTs,
-    zones,
-    patientState,
-    accuracyM,
+    coords: rawPatientCoords,
+    coordsTs: rawCoordsTs,
+    zones: rawZones,
+    patientState: rawPatientState,
+    accuracyM: rawAccuracyM,
     refreshLocation,
     refreshing,
   } = usePatientTracking();
+
+  const trackingScoped = rawPatientState?.patient_id === patientId;
+  const patientState = trackingScoped ? rawPatientState : null;
+  const locationAllowed =
+    patientState?.location_sharing_enabled === true &&
+    patientState?.location_access_allowed !== false &&
+    patientState?.freshness_tier !== 'UNAVAILABLE';
+  const patientCoords = trackingScoped && locationAllowed ? rawPatientCoords : null;
+  const coordsTs = patientCoords ? rawCoordsTs : 0;
+  const zones = trackingScoped ? rawZones : [];
+  const accuracyM = patientCoords ? rawAccuracyM : undefined;
 
   const { getUnackedCountForPatient } = useAlerts();
   const unackedAlerts = getUnackedCountForPatient(patientId);
@@ -303,34 +308,20 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
   }, [patientId, setActivePatientId]);
 
   // ── Patient profile modal ────────────────────────────────────────────────
-  const [showPatientProfile, setShowPatientProfile] = useState(false);
-  const [patientDetails,     setPatientDetails]     = useState<PatientDetails | null>(null);
-
+  const [profileResult,setProfileResult] = useState<{scope:string;data:PatientDetails}|null>(null);
+  const profileScope = `${user?.id ?? ''}:${patientId}`;
+  const patientDetails = profileResult?.scope === profileScope && routinePermissions.canViewRoutines && !routinePermissions.permissionsLoading ? profileResult.data : null;
   useEffect(() => {
-    const loadProfile = async () => {
-      try {
-        const { data } = await getPatientProfile(patientId);
-        if (data?.data) {
-          const p = data.data;
-          setPatientDetails({
-            fullName: p.user?.name || p.name || patientName,
-            phone: p.user?.phone || p.phone || null,
-            dob: p.user?.date_of_birth || p.date_of_birth || '—',
-            gender: p.user?.gender || p.gender || '—',
-            city: p.user?.city || p.city || '—',
-            language: getLanguageDisplayName(p.user?.preferred_language || p.preferred_language),
-            photoUrl: p.user?.photo_url || p.photo_url || null,
-          });
-        } else {
-          setPatientDetails({ fullName: patientName, phone: null, dob: '—', gender: '—', city: '—', language: 'English', photoUrl: null });
-        }
-      } catch (err) {
-        console.warn('Failed to load patient profile:', err);
-        setPatientDetails({ fullName: patientName, phone: null, dob: '—', gender: '—', city: '—', language: 'English', photoUrl: null });
-      }
-    };
-    void loadProfile();
-  }, [patientId, patientName]);
+    let live = true;
+    setProfileResult(null);
+    if (!user?.id || routinePermissions.permissionsLoading || !routinePermissions.canViewRoutines) return;
+    void getPatientProfile(patientId).then(({data}) => {
+      const p = data?.data?.profile ?? data?.profile ?? data?.data;
+      if (!live || !p) return;
+      setProfileResult({scope:profileScope,data:{fullName:p.user?.name || p.name || patientName,phone:p.user?.phone || p.phone || null,dob:p.user?.date_of_birth || p.date_of_birth || '—',gender:p.user?.gender || p.gender || '—',city:p.user?.city || p.city || '—',language:getLanguageDisplayName(p.user?.preferred_language || p.preferred_language),photoUrl:p.user?.photo_url || p.photo_url || null}});
+    }).catch(() => { if(live) setProfileResult(null); });
+    return () => { live = false; };
+  }, [profileScope, patientId, patientName, routinePermissions.permissionsLoading, routinePermissions.canViewRoutines]);
 
   const calculatedAge = useMemo(() => {
     if (!patientDetails?.dob || patientDetails.dob === '—') {
@@ -465,12 +456,15 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
     return out.sort((a, b) => ['critical','high','medium','low'].indexOf(a.severity) - ['critical','high','medium','low'].indexOf(b.severity));
   }, [batteryLevel, coordsTs, accuracyM, patientCoords, zones, unackedAlerts]);
 
+  if (routinePermissions.permissionsLoading || !routinePermissions.canViewRoutines) {
+    return <ScreenContainer edges={['top','bottom','left','right']} style={styles.screen}><View style={{padding:20,gap:16}}><Pressable accessibilityRole="button" onPress={()=>navigation.goBack()} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:C.accent}}>← Back</Text></Pressable>{routinePermissions.permissionsLoading?<ActivityIndicator color={C.accent}/>:<Text style={{color:C.textPrimary}}>This patient's care information is unavailable.</Text>}</View></ScreenContainer>;
+  }
   return (
     <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Top nav row */}
         <View style={styles.topNavRow}>
-          <Pressable onPress={() => navigation.navigate('CaregiverTriageScreen')} style={styles.backNavBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+          <Pressable onPress={() => navigation.goBack()} style={styles.backNavBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={styles.backNavText}>← Back</Text>
           </Pressable>
         </View>
@@ -494,6 +488,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
         ) : (
           <DashboardHomeTab
             patientName={patientName}
+            routinesAvailable={!routinePermissions.permissionsLoading && routinePermissions.canViewRoutines && !tasksLoading && hasLoadedScope(patientId,today) && !getErrorForScope(patientId,today)}
             patientPhone={patientDetails?.phone || ''}
             batteryLevel={batteryLevel}
             batteryColor={batteryColor}
@@ -510,7 +505,6 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
             routineItems={routineItems}
             routineCallouts={routineCallouts}
             dismissedCallouts={dismissedCallouts}
-            reminderSentKeys={reminderSentKeys}
             capsuleScrollY={capsuleScrollY}
             showRoutineSummary={showRoutineSummary}
             patientState={patientState}
@@ -518,8 +512,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
             onShowPatientProfile={() => navigation.navigate('PatientProfileScreen', { patientId })}
             onShowRoutineSummary={() => setShowRoutineSummary(true)}
             onDismissCallout={(id) => setDismissedCallouts(prev => new Set(prev).add(id))}
-            onSendReminder={sendReminder}
-            onNavigateManage={() => setActiveTab('Manage')}
+            onNavigateManage={() => navigation.navigate('CaregiverPatientRoutinesScreen', { patientId, patientName })}
             onNavigateGeofenceMap={() => navigation.navigate('CaregiverPatientMapScreen', { patientId, patientName })}
             relationshipStatus={relStatus}
             onNavigateCareCircle={() => navigation.navigate('CaregiverCareCircleScreen', { patientId, patientName })}
@@ -531,15 +524,6 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
         )}
       </ScrollView>
 
-      {/* Reminder toast */}
-      {reminderSentKeys.size > 0 && (
-        <View style={styles.reminderToastWrap} pointerEvents="none">
-          <View style={styles.reminderToast}>
-            <Text style={styles.reminderToastText}>✓  Reminder sent to {patientName}</Text>
-          </View>
-        </View>
-      )}
-
       {/* Bottom nav */}
       <View style={styles.bottomBarBand}>
         <View style={styles.bottomBar}>
@@ -549,7 +533,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
             return (
               <Pressable key={tab} onPress={() => setActiveTab(tab)} style={styles.bottomTab}>
                 <View style={styles.bottomTabIconWrap}><Icon active={isActive} color={isActive?C.accent:C.textMuted} /></View>
-                <Text style={[styles.bottomLabel, isActive && styles.bottomLabelActive]}>{tab}</Text>
+                <Text style={[styles.bottomLabel, isActive && styles.bottomLabelActive]}>{tab==='Home'?'Overview':tab==='Manage'?'Care plan':tab}</Text>
                 {isActive && <View style={styles.activeIndicator} />}
               </Pressable>
             );
@@ -632,39 +616,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
         task={viewingOverviewTask}
         onClose={() => setViewingOverviewTask(null)}
       />
-      <Modal visible={showPatientProfile} transparent animationType="slide" onRequestClose={() => setShowPatientProfile(false)}>
-        <Pressable style={styles.profileModalOverlay} onPress={() => setShowPatientProfile(false)}>
-          <Pressable style={styles.profileModalSheet} onPress={e => e.stopPropagation()}>
-            <View style={styles.profileModalHandle} />
-            <View style={styles.profileModalAvatar}>
-              <Text style={styles.profileModalAvatarInitial}>{patientName[0]?.toUpperCase() ?? 'P'}</Text>
-            </View>
-            <Text style={styles.profileModalTag}>PATIENT PROFILE</Text>
-            <Text style={styles.profileModalName}>{patientDetails?.fullName ?? patientName}</Text>
-            <View style={styles.profileModalDivider} />
-            {([
-              { label: 'Date of Birth', value: patientDetails?.dob ?? '—',        icon: 'calendar' as const },
-              { label: 'Gender',        value: patientDetails?.gender ?? '—',      icon: 'user' as const },
-              { label: 'City',          value: patientDetails?.city ?? '—',        icon: 'map-pin' as const },
-              { label: 'Language',      value: patientDetails?.language ?? 'English', icon: 'globe' as const },
-              { label: 'Patient ID',    value: patientId,                           icon: 'hash' as const },
-            ]).map(row => (
-              <View key={row.label} style={styles.profileModalRow}>
-                <View style={{ marginRight: 12, width: 24, alignItems: 'center', justifyContent: 'center' }}>
-                  <Feather name={row.icon} size={18} color={C.textSecondary} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.profileModalRowLabel}>{row.label}</Text>
-                  <Text style={styles.profileModalRowValue}>{row.value}</Text>
-                </View>
-              </View>
-            ))}
-            <Pressable style={styles.profileModalCloseBtn} android_ripple={{ color: 'rgba(255,255,255,0.22)' }} onPress={() => setShowPatientProfile(false)}>
-              <Text style={styles.profileModalCloseBtnText}>Close</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+
 
       {/* Caregiver Departure Notice Modal */}
       <Modal

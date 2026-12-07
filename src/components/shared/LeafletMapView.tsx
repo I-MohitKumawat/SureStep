@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { MapFallback } from './MapFallback';
+import { resolveRasterTileFallbackConfig } from '../../utils/mapConfig';
 
 const LEAFLET_CSS_INTEGRITY = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
 const LEAFLET_JS_INTEGRITY = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
@@ -105,6 +106,9 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
   const membersJson = safeJson(validMembers);
   const centerJson = safeJson(center);
   const safeZoom = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : 15;
+  const rasterCfg = resolveRasterTileFallbackConfig();
+  const tileUrlJson = safeJson(rasterCfg.tileUrl);
+  const tileAttrJson = safeJson(rasterCfg.attribution);
 
   const htmlContent = `
 <!DOCTYPE html>
@@ -112,7 +116,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src https://tile.openstreetmap.org data: blob:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; img-src ${rasterCfg.cspOrigin} data: blob:;" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="${LEAFLET_CSS_INTEGRITY}" crossorigin="anonymous" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="${LEAFLET_JS_INTEGRITY}" crossorigin="anonymous"></script>
   <style>
@@ -231,10 +235,10 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
         doubleClickZoom: interactive
       });
 
-      // OpenStreetMap standard tile layer
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      // Configurable raster tile layer (avoids unrestricted public OSM PNG servers)
+      L.tileLayer(${tileUrlJson}, {
         maxZoom: 19,
-        attribution: '© OpenStreetMap contributors'
+        attribution: ${tileAttrJson}
       }).addTo(map);
 
       // Draw Geofence Zones

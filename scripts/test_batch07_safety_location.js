@@ -80,8 +80,20 @@ function testBatch07SafetyScreensAndSafeZones() {
   assert.ok(alertDetail.includes('getSocket()') && alertDetail.includes("'alert:resolved'"), 'AlertDetailScreen refreshes on authorized socket events');
 
   const patientSafety = read('src/screens/family/PatientSafetyScreen.tsx');
-  assert.ok(patientSafety.includes('getSocket()') && patientSafety.includes("'state:change'"), 'PatientSafetyScreen refreshes on authorized socket events');
-  assert.ok(patientSafety.includes('This does not confirm that the patient is safe.'), 'PatientSafetyScreen avoids false reassurance');
+  const liveSafety = read('src/components/safety/PatientLiveSafetyScreen.tsx');
+  const liveLayout = read('src/components/safety/LiveSafetyMapLayout.tsx');
+  assert.ok(
+    patientSafety.includes('PatientLiveSafetyScreen') && patientSafety.includes('role="FAMILY"'),
+    'PatientSafetyScreen delegates to shared PatientLiveSafetyScreen for FAMILY role',
+  );
+  assert.ok(
+    liveSafety.includes('getSocket()') && liveSafety.includes("'state:change'"),
+    'PatientLiveSafetyScreen refreshes on authorized socket events',
+  );
+  assert.ok(
+    liveLayout.includes('No incidents reported. This does not confirm patient safety.'),
+    'LiveSafetyMapLayout avoids false reassurance when no incidents are reported',
+  );
 
   const safeZones = read('src/screens/family/PatientSafeZonesScreen.tsx');
   assert.ok(safeZones.includes('attachPatientToSafeZone') && safeZones.includes('detachPatientFromSafeZone'), 'PatientSafeZonesScreen supports owner attach/detach');

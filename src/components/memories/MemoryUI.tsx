@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Linking, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import { API_BASE_URL } from '../../services/apiClient';
@@ -7,6 +7,7 @@ import { fetchPatientMemories, type MemoryItem } from '../../services/memoryServ
 import type { ConnectedPerson } from '../../services/relationshipService';
 import { classifyMemoryMediaUri } from '../../utils/routineMediaUri';
 import { AuthorizedMemoryImage } from './AuthorizedMemoryMedia';
+import { AuthorizedAvatarImage } from '../shared/AuthorizedAvatarImage';
 import { withUiRequestTimeout } from '../../utils/uiRequestTimeout';
 import { useAuth } from '../../hooks/useAuth';
 import {
@@ -182,18 +183,19 @@ export function useMemoryPage(patientId: string, personId?: string, limit = 24, 
 }
 
 export function Avatar({ name, uri, size = 72, colors }: { name: string; uri?: string | null; size?: number; colors: MemoryColors }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [uri]);
-  const safeAvatarUri = uri && /^https?:\/\//i.test(uri.trim()) ? uri.trim() : undefined;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((x) => x[0] || '').join('').toUpperCase() || '?';
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.soft, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-      {safeAvatarUri && !failed ? (
-        <Image source={{ uri: safeAvatarUri }} onError={() => setFailed(true)} style={{ width: size, height: size }} resizeMode="cover" />
-      ) : (
-        <Text className="font-inter-semibold" style={{ color: colors.accent, fontSize: size * 0.32 }}>
-          {name.trim().split(/\s+/).slice(0, 2).map((x) => x[0] || '').join('').toUpperCase() || '?'}
-        </Text>
-      )}
+      <AuthorizedAvatarImage
+        uri={uri}
+        accessibilityLabel={`${name} profile photo`}
+        style={{ width: size, height: size }}
+        fallback={
+          <Text className="font-inter-semibold" style={{ color: colors.accent, fontSize: size * 0.32 }}>
+            {initials}
+          </Text>
+        }
+      />
     </View>
   );
 }

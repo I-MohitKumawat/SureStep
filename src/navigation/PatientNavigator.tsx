@@ -73,12 +73,12 @@ const PatientStack: React.FC = () => {
       <Stack.Screen name="PatientHomeScreen"       component={PatientHomeScreen} />
       <Stack.Screen name="PatientCareScreen"       component={PatientCareScreen as any} />
 
-      {/* Routine management strictly gated on server capability canManageOwnRoutines */}
+      {/* Routine list / Today's Flow stays reachable for all patients so completed occurrences can be undone */}
+      <Stack.Screen name="PatientRoutinesScreen"          component={SharedPatientRoutinesScreen as any} />
+
+      {/* Routine definition creation & editing strictly gated on server capability canManageOwnRoutines */}
       {canManageOwnRoutines && (
-        <>
-          <Stack.Screen name="PatientRoutinesScreen"          component={SharedPatientRoutinesScreen as any} />
-          <Stack.Screen name="PatientSelfRoutineEditorScreen" component={PatientSelfRoutineEditorScreen as any} />
-        </>
+        <Stack.Screen name="PatientSelfRoutineEditorScreen" component={PatientSelfRoutineEditorScreen as any} />
       )}
 
       {/* Caregiver discovery & new requests strictly gated on server capability canFindCaregivers */}

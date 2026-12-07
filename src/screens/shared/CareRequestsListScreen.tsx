@@ -23,6 +23,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { useAuth } from '../../hooks/useAuth';
+import { useFamilyContext } from '../../context/FamilyContext';
+import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import type { CareRequest } from '../../types/care.types';
@@ -41,8 +43,16 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
 
   const { initialTab = 'PENDING', targetPatientId, targetPatientName } = route.params || {};
   const { user } = useAuth();
+  const { isOwner, hasPermission, isLoading: isFamilyLoading } = useFamilyContext();
+  const patientCareMode = usePatientCareMode();
 
   const isCaregiver = user?.role === 'CAREGIVER';
+  const canAccessOutgoing =
+    user?.role === 'FAMILY'
+      ? isOwner || hasPermission('Search/Request Caregivers')
+      : user?.role === 'PATIENT'
+        ? patientCareMode.canFindCaregivers
+        : true;
 
   const [activeTab, setActiveTab] = useState<'PENDING' | 'ALL'>(initialTab);
   const [requests, setRequests] = useState<CareRequest[]>([]);
@@ -51,6 +61,21 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
   const [error, setError] = useState<string | null>(null);
 
   const loadRequests = useCallback(async () => {
+    if (!isCaregiver && !canAccessOutgoing) {
+      if (user?.role === 'FAMILY' && isFamilyLoading) {
+        setLoading(true);
+        return;
+      }
+      setRequests([]);
+      setError(
+        user?.role === 'FAMILY'
+          ? 'You need the "Search/Request Caregivers" permission in this Care Circle to view outgoing care requests.'
+          : 'Care requests are currently managed by your Care Circle.',
+      );
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
       setError(null);
       if (isCaregiver) {
@@ -62,12 +87,12 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
       }
     } catch (err: any) {
       console.warn('[CareRequestsListScreen] Error loading requests:', err);
-      setError(err?.message || 'Failed to load care requests');
+      setError(err?.response?.data?.error?.message || err?.message || 'Failed to load care requests');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isCaregiver, activeTab, targetPatientId]);
+  }, [isCaregiver, canAccessOutgoing, user?.role, isFamilyLoading, activeTab, targetPatientId]);
 
   useEffect(() => {
     setLoading(true);
@@ -302,12 +327,12 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
               <Ionicons name="sparkles-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
               <Text style={styles.discoverBtnText}>Manage Profile & Visibility</Text>
             </Pressable>
-          ) : (
+          ) : canAccessOutgoing ? (
             <Pressable style={styles.discoverBtn} onPress={handleGoToDiscovery}>
               <Ionicons name="search" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
               <Text style={styles.discoverBtnText}>Explore Care Discovery</Text>
             </Pressable>
-          )}
+          ) : null}
         </View>
       ) : (
         <FlatList

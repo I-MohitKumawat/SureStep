@@ -80,8 +80,11 @@ export type Task = {
   canonicalStatus: RoutineOccurrence['status'];
   completedAt?: string;
   completedBy?: string;
+  completedByName?: string;
+  completedByRole?: string;
   completionSource?: RoutineOccurrence['completion_source'];
   signedOffAt?: string;
+  completionServerReceivedAt?: string;
   pendingOfflineSync?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -176,8 +179,11 @@ export function mapOccurrenceToTask(row: RoutineOccurrence): Task {
     canonicalStatus: row.status,
     completedAt: row.completed_at ?? undefined,
     completedBy: row.completed_by ?? undefined,
+    completedByName: row.completed_by_name ?? undefined,
+    completedByRole: row.completed_by_role ?? undefined,
     completionSource: row.completion_source ?? undefined,
     signedOffAt: row.signed_off_at ?? undefined,
+    completionServerReceivedAt: row.completion_server_received_at ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.signed_off_at ?? row.created_at,
   };
@@ -279,8 +285,10 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
     const run = (async () => {
       const expectedSession = sessionSeqRef.current;
       const result = await reconcileOfflineRoutineQueue(authUserId, {
-        signOff: (occurrenceId, notes, clientOpId) => signOffOccurrence(occurrenceId, notes, clientOpId),
-        undo: (occurrenceId, reason, clientOpId) => undoOccurrenceCompletion(occurrenceId, reason, clientOpId),
+        signOff: (occurrenceId, notes, clientOpId, clientCompletedAt) =>
+          signOffOccurrence(occurrenceId, notes, clientOpId, clientCompletedAt),
+        undo: (occurrenceId, reason, clientOpId, clientOccurredAt) =>
+          undoOccurrenceCompletion(occurrenceId, reason, clientOpId, clientOccurredAt),
         shouldContinue: () => expectedSession === sessionSeqRef.current,
       });
       if (expectedSession !== sessionSeqRef.current) return;

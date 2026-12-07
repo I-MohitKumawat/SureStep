@@ -47,31 +47,28 @@ console.log('--- 1. Patient Navigation Stack Composition ---');
 // Read PatientNavigator.tsx source
 const navSource = fs.readFileSync(path.resolve(__dirname, '../src/navigation/PatientNavigator.tsx'), 'utf8');
 
-test('1.1: PatientNavigator uses usePatientCareMode() to derive isSelfManaged', () => {
+test('1.1: PatientNavigator uses usePatientCareMode() capabilities', () => {
   assert.match(navSource, /import\s*\{\s*usePatientCareMode\s*\}\s*from\s*['"]\.\.\/hooks\/usePatientCareMode['"]/);
-  assert.match(navSource, /const\s*\{\s*isSelfManaged\s*\}\s*=\s*usePatientCareMode\(\)/);
+  assert.match(navSource, /const\s*\{\s*canManageOwnRoutines,\s*canFindCaregivers\s*\}\s*=\s*usePatientCareMode\(\)/);
 });
 
-test('1.2: Routine management routes are conditionally wrapped inside {isSelfManaged && (...)}', () => {
-  const conditionalSection = navSource.match(/\{isSelfManaged\s*&&\s*\(\s*<>([\s\S]*?)<\/>\s*\)\}/);
-  assert.ok(conditionalSection, 'Must contain {isSelfManaged && (<>...</>)} block');
-  const innerRoutes = conditionalSection[1];
-
-  assert.ok(innerRoutes.includes('name="PatientRoutinesScreen"'), 'PatientRoutinesScreen must be in isSelfManaged block');
-  assert.ok(innerRoutes.includes('name="CaregiverRoutineEditorScreen"'), 'CaregiverRoutineEditorScreen must be in isSelfManaged block');
+test('1.2: Routine list stays reachable for completion/undo while self routine editor is gated inside {canManageOwnRoutines && (...)}', () => {
+  assert.ok(navSource.includes('name="PatientRoutinesScreen"'), 'PatientRoutinesScreen must be registered for assisted & self-managed patients');
+  const conditionalSection = navSource.match(/\{canManageOwnRoutines\s*&&\s*\(\s*<Stack\.Screen[^>]*PatientSelfRoutineEditorScreen/);
+  assert.ok(conditionalSection, 'PatientSelfRoutineEditorScreen must remain gated inside canManageOwnRoutines');
 });
 
-test('1.3: Caregiver discovery routes are conditionally wrapped inside {isSelfManaged && (...)}', () => {
-  const conditionalSection = navSource.match(/\{isSelfManaged\s*&&\s*\(\s*<>([\s\S]*?)<\/>\s*\)\}/);
-  assert.ok(conditionalSection);
+test('1.3: Caregiver discovery routes are conditionally wrapped inside {canFindCaregivers && (...)}', () => {
+  const conditionalSection = navSource.match(/\{canFindCaregivers\s*&&\s*\(\s*<>([\s\S]*?)<\/>\s*\)\}/);
+  assert.ok(conditionalSection, 'Must contain {canFindCaregivers && (<>...</>)} block');
   const innerRoutes = conditionalSection[1];
 
-  assert.ok(innerRoutes.includes('name="CareDiscoveryScreen"'), 'CareDiscoveryScreen must be in isSelfManaged block');
-  assert.ok(innerRoutes.includes('name="CaregiverProfileScreen"'), 'CaregiverProfileScreen must be in isSelfManaged block');
-  assert.ok(innerRoutes.includes('name="CareRequestScreen"'), 'CareRequestScreen must be in isSelfManaged block');
-  assert.ok(innerRoutes.includes('name="CareRequestDetailScreen"'), 'CareRequestDetailScreen must be in isSelfManaged block');
-  assert.ok(innerRoutes.includes('name="CareRequestsListScreen"'), 'CareRequestsListScreen must be in isSelfManaged block');
-  assert.ok(innerRoutes.includes('name="PatientCareTeamScreen"'), 'PatientCareTeamScreen must be in isSelfManaged block');
+  assert.ok(innerRoutes.includes('name="CareDiscoveryScreen"'), 'CareDiscoveryScreen must be in canFindCaregivers block');
+  assert.ok(innerRoutes.includes('name="CareRequestScreen"'), 'CareRequestScreen must be in canFindCaregivers block');
+  assert.ok(navSource.includes('name="CaregiverProfileScreen"'), 'CaregiverProfileScreen must remain accessible');
+  assert.ok(navSource.includes('name="CareRequestDetailScreen"'), 'CareRequestDetailScreen must remain accessible');
+  assert.ok(navSource.includes('name="CareRequestsListScreen"'), 'CareRequestsListScreen must remain accessible');
+  assert.ok(navSource.includes('name="PatientCareTeamScreen"'), 'PatientCareTeamScreen must remain accessible');
 });
 
 test('1.4: Common Patient screens are unconditionally registered for both modes', () => {
@@ -125,9 +122,9 @@ console.log('\n--- 4. Patient Screen UI Controls Gating ---');
 
 // A. PatientHomeScreen
 const homeSource = fs.readFileSync(path.resolve(__dirname, '../src/screens/patient/PatientHomeScreen.tsx'), 'utf8');
-test('4.1: PatientHomeScreen uses usePatientCareMode() to gate "Manage" routines', () => {
-  assert.match(homeSource, /const\s*\{\s*isSelfManaged\s*\}\s*=\s*usePatientCareMode\(\)/);
-  assert.match(homeSource, /isSelfManaged=\{isSelfManaged\}/);
+test('4.1: PatientHomeScreen wires usePatientCareMode() capability to TodaySchedule', () => {
+  assert.match(homeSource, /const\s*\{\s*canManageOwnRoutines,\s*locationSharingEnabled\s*\}\s*=\s*usePatientCareMode\(\)/);
+  assert.match(homeSource, /isSelfManaged=\{canManageOwnRoutines\}/);
 });
 
 // B. PatientFamilyScreen ("My People")

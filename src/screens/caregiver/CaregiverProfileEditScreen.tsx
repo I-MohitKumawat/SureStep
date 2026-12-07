@@ -126,6 +126,7 @@ function Dropdown({ label, value, options, onSelect }: { label:string; value:str
 export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
   const C = useScreenColors('CAREGIVER');
   const s = makeStyles(C);
+  const scrollProps = useKeyboardScrollIntoView();
 
   const { user, updateUser } = useAuth();
   const activeUidRef = useRef(user?.id ?? null);
@@ -154,10 +155,10 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
   const [aboutMe,         setAboutMe]         = useState('');
 
   const fetchProfile = useCallback(async () => {
-    if (!user?.id) return;
+    const uid = user?.id;
+    if (!uid) return;
     setLoading(true);setLoadFailed(false);setProfile(null);
     try {
-      const uid=user.id;
       const result=await marketplace.profile();
       if(activeUidRef.current!==uid)return;
       const p=result.profile;
@@ -178,9 +179,9 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
       setCapabilities(p.careCapabilities??[]);
 
     } catch (e) {
-      setLoadFailed(true);
+      if(activeUidRef.current===uid) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if(activeUidRef.current===uid) setLoading(false);
     }
   }, [user?.id]);
 
@@ -253,7 +254,6 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
     );
   }
 
-  const scrollProps = useKeyboardScrollIntoView();
 
   if(loadFailed||!profile)return <SafeAreaView style={s.root}><View style={s.topBar}><Pressable onPress={()=>navigation.goBack()}><Text style={s.backTxt}>Back</Text></Pressable></View><View style={{padding:20,gap:16}}><Text style={s.topTitle}>Profile unavailable</Text><Pressable onPress={()=>void fetchProfile()} style={s.saveBtn}><Text style={s.saveTxt}>Try again</Text></Pressable></View></SafeAreaView>;
   return (
@@ -263,7 +263,7 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
         <Pressable onPress={() => navigation.goBack()} style={s.backBtn}>
           <Text style={s.backTxt}>‹ Back</Text>
         </Pressable>
-        <Text style={s.topTitle}>Professional Profile</Text>
+        <Text style={s.topTitle}>Edit profile</Text>
         <Pressable onPress={() => void handleSave()} disabled={saving} style={s.saveBtn}>
           {saving ? <ActivityIndicator color="#fff" size="small" /> : <Text style={s.saveTxt}>Save</Text>}
         </Pressable>
@@ -281,7 +281,7 @@ export const CaregiverProfileEditScreen: React.FC<Props> = ({ navigation }) => {
           <View style={s.photoPlus}><Text style={{ color:'#fff', fontSize:16, fontFamily: F.bold }}>+</Text></View>
         </Pressable>
 
-        <Text style={[s.fLbl,{textAlign:'center',marginBottom:12}]}>Tap photo to change</Text>
+        <Text style={[s.fLbl,{textAlign:'center',marginBottom:12}]}>Change profile photo</Text>
         <View style={s.sectionCard}><Text style={s.secTitle}>Experience</Text>
         <Chips options={PROFESSIONAL_ROLE_OPTIONS} selected={role} onToggle={v=>setRole(old=>old.includes(v)?[]:[v])} />
         <Stepper label="Years of Experience" value={yearsExp} onChange={setYearsExp} />

@@ -35,6 +35,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { useAuth } from '../../hooks/useAuth';
 import { useFamilyContext } from '../../context/FamilyContext';
+import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import type { PatientStackParams, FamilyStackParams } from '../../types/navigation.types';
@@ -70,9 +71,15 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
 
   const { caregiver, targetPatientId, targetPatientName } = route.params;
   const { user } = useAuth();
-  const { patient: familyPatient } = useFamilyContext();
+  const { patient: familyPatient, isOwner, hasPermission } = useFamilyContext();
+  const patientCareMode = usePatientCareMode();
 
   const isFamilyUser = user?.role === 'FAMILY';
+  const canSendCareRequest = isFamilyUser
+    ? isOwner || hasPermission('Search/Request Caregivers')
+    : user?.role === 'PATIENT'
+      ? patientCareMode.canFindCaregivers
+      : false;
 
   // Invariant: Patient identity resolution
   // For self-managed PATIENT role: explicitly use authenticated patient's ID.
@@ -202,6 +209,15 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
   };
 
   const handleSubmit = async () => {
+    if (!canSendCareRequest) {
+      Alert.alert(
+        'Permission Required',
+        isFamilyUser
+          ? 'You need the "Search/Request Caregivers" permission in this Care Circle to submit a care request.'
+          : 'Care requests are currently managed by your Care Circle.',
+      );
+      return;
+    }
     if (!resolvedPatientId) {
       Alert.alert(
         'Missing Patient Context',
@@ -632,11 +648,11 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             <Pressable
               style={[
                 styles.submitBtn,
-                (submitting || !resolvedPatientId) && { opacity: 0.6 },
+                (submitting || !resolvedPatientId || !canSendCareRequest) && { opacity: 0.6 },
               ]}
               android_ripple={{ color: 'rgba(255,255,255,0.22)' }}
               onPress={handleSubmit}
-              disabled={submitting || !resolvedPatientId}
+              disabled={submitting || !resolvedPatientId || !canSendCareRequest}
             >
               {submitting ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />

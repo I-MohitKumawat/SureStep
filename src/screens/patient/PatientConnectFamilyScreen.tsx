@@ -257,6 +257,8 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       capsLock.current ||
       !capsChanged ||
       onboardingSource === 'FAMILY' ||
+      careMode === 'ASSISTED' ||
+      joined ||
       careMode === null ||
       draftCaps.manageOwnRoutines === null ||
       draftCaps.findCaregivers === null
@@ -306,7 +308,8 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   };
 
   const joined = Boolean(circleId || circleName || family.length > 0 || hasActiveCareCircle);
-  const canSelfUpdateCapabilities = !isOfflineMode && onboardingSource !== 'FAMILY';
+  const canSelfUpdateCapabilities =
+    !isOfflineMode && onboardingSource !== 'FAMILY' && careMode !== 'ASSISTED' && !joined;
   const infoRow = (icon: SettingsIcon, label: string, value: string) => (
     <View className="flex-row items-center gap-3 py-1">
       <View className="w-[46px] h-[46px] rounded-[14px] items-center justify-center" style={{ backgroundColor: p.tint }}>
@@ -398,9 +401,11 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
               <SettingsDivider />
               {infoRow('search-outline', 'Finding caregivers', canFindCaregivers ? 'I can find caregivers' : 'Managed by my care network')}
               <SettingsText muted>You can still view and complete your daily routines.</SettingsText>
-              {canSelfUpdateCapabilities && (
+              {canSelfUpdateCapabilities ? (
                 <SettingsButton secondary icon="options-outline" label="Change my preferences" onPress={openEditCapabilities} />
-              )}
+              ) : joined || careMode === 'ASSISTED' || onboardingSource === 'FAMILY' ? (
+                <SettingsNotice message="Routine and caregiver search permissions in an active Care Circle require an agreed Care Circle change. Location sharing remains under your direct control." />
+              ) : null}
             </>
           )}
         </SettingsCard>

@@ -31,7 +31,6 @@ export interface RoutineOccurrence {
 interface CurrentRoutineCardProps {
   occurrence: RoutineOccurrence | null;
   onComplete: (occurrenceId: string) => Promise<void>;
-  onUndo?: (occurrenceId: string) => Promise<void>;
   onViewInstructions: (occurrence: RoutineOccurrence) => void;
   isSubmitting?: boolean;
   loading?: boolean;
@@ -51,7 +50,7 @@ const categories: Record<string, { label: string; icon: IconName }> = {
 };
 
 export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
-  occurrence, onComplete, onUndo, onViewInstructions, isSubmitting = false,
+  occurrence, onComplete, onViewInstructions, isSubmitting = false,
   loading = false, error, onRetry,
 }) => {
   const { mode, colors } = useTheme();
@@ -122,16 +121,10 @@ export const CurrentRoutineCard: React.FC<CurrentRoutineCardProps> = ({
             {isSubmitting ? <ActivityIndicator color="#FFFFFF" /> : <Feather name="check-circle" size={23} color="#FFFFFF" />}
             <Text className="font-inter-semibold text-[18px] text-white text-center shrink">{isSubmitting ? 'Saving…' : "I've done this"}</Text>
           </Pressable>}
-          {completed && <View className="mt-4 gap-2">
+          {completed && <View className="mt-4">
             <View className="rounded-xl min-h-[52px] flex-row items-center justify-center gap-2 p-3" style={{backgroundColor: mint}}>
               <Feather name="check-circle" size={22} color={accent}/><Text className="font-inter-semibold text-base" style={{color:accent}}>Routine completed</Text>
             </View>
-            {onUndo && <Pressable onPress={() => { if (!isSubmitting) void onUndo(occurrence.id); }} disabled={isSubmitting} accessibilityRole="button" accessibilityLabel={`Undo completion for ${occurrence.title}`} className="min-h-[44px] rounded-xl border flex-row items-center justify-center gap-2 px-3" style={{ borderColor: colors.borderSubtle, backgroundColor: soft, opacity: isSubmitting ? 0.65 : 1 }}>
-              <Feather name="rotate-ccw" size={16} color={colors.textSecondary} />
-              <Text className="font-inter-medium text-sm" style={{ color: colors.textSecondary }}>
-                {isSubmitting ? 'Undoing…' : 'Undo completion'}
-              </Text>
-            </Pressable>}
           </View>}
         </>
       )}

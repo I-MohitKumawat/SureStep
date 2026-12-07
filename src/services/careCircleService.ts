@@ -23,6 +23,7 @@ export interface CirclePermissionRecord {
   id?: string;
   permission_name: string;
   patient_id?: string | null;
+  granted_by?: string | null;
   granted_at?: string;
 }
 
@@ -228,7 +229,7 @@ export async function listCircleMembers(
     if (!Array.isArray(rawList)) {
       throw new Error('Invalid circle members response');
     }
-    return rawList.map((m: any) => ({
+    const mapped: CircleMember[] = rawList.map((m: any) => ({
       id: m.id || m.member_id,
       user_id: m.user_id,
       name: m.name || 'Member',
@@ -244,6 +245,16 @@ export async function listCircleMembers(
       routine_patient_ids: Array.isArray(m.routine_patient_ids) ? m.routine_patient_ids : [],
       permission_records: Array.isArray(m.permission_records) ? m.permission_records : [],
     }));
+    const byUserId = new Map<string, CircleMember>();
+    for (const member of mapped) {
+      const key = member.user_id || member.id;
+      if (!key) continue;
+      const existing = byUserId.get(key);
+      if (!existing || (member.is_owner && !existing.is_owner)) {
+        byUserId.set(key, member);
+      }
+    }
+    return Array.from(byUserId.values());
   } catch (err) {
     console.warn('[careCircleService] listCircleMembers error:', err);
     if (options?.throwOnError) throw err;

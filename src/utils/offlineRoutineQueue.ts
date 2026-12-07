@@ -179,8 +179,18 @@ export interface ReconcileRoutineQueueResult {
 export async function reconcileOfflineRoutineQueue(
   userId: string,
   executors: {
-    signOff: (occurrenceId: string, notes?: string, clientOpId?: string) => Promise<unknown>;
-    undo: (occurrenceId: string, reason?: string, clientOpId?: string) => Promise<unknown>;
+    signOff: (
+      occurrenceId: string,
+      notes?: string,
+      clientOpId?: string,
+      clientCompletedAt?: string,
+    ) => Promise<unknown>;
+    undo: (
+      occurrenceId: string,
+      reason?: string,
+      clientOpId?: string,
+      clientOccurredAt?: string,
+    ) => Promise<unknown>;
     shouldContinue?: () => boolean;
   },
   now = Date.now(),
@@ -231,9 +241,9 @@ export async function reconcileOfflineRoutineQueue(
       const op = queue[i];
       try {
         if (op.opType === 'COMPLETE') {
-          await executors.signOff(op.occurrenceId, op.notes, op.clientOpId);
+          await executors.signOff(op.occurrenceId, op.notes, op.clientOpId, op.queuedAt);
         } else {
-          await executors.undo(op.occurrenceId, op.reason, op.clientOpId);
+          await executors.undo(op.occurrenceId, op.reason, op.clientOpId, op.queuedAt);
         }
         settledOpIds.add(op.clientOpId);
         syncedCount++;

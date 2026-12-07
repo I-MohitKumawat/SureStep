@@ -33,12 +33,7 @@ import {
   getCareLocationSharingConsent,
   setPersistedLocationSharingConsent,
 } from '../utils/geofenceUtils';
-import {
-  requestBackgroundLocationPermission,
-  startBackgroundLocationUpdates,
-  stopBackgroundLocationUpdates,
-} from '../services/backgroundLocationService';
-import { stopBackgroundTracking } from '../utils/locationTask';
+import { stopAllPatientLocationTracking } from '../utils/locationTask';
 import {
   getEligibleOfflineAuthSnapshot,
   OFFLINE_CACHE_TTLS,
@@ -382,6 +377,22 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
       if (currentSeq !== resolutionSeq.current) return { status: null };
       if (getAuth().currentUser?.uid !== fbUser.uid) return { status: null };
+
+      // Resolve persisted consent BEFORE transitioning to authenticated so
+      // PatientHomeScreen & the authoritative tracker never observe a startup race.
+      if (resolvedUser.role === 'PATIENT') {
+        const sharingEnabled = resCareContext?.profiles?.locationSharingEnabled === true;
+        await setPersistedLocationSharingConsent(sharingEnabled, resolvedUser.id);
+        if (!sharingEnabled) {
+          await stopAllPatientLocationTracking();
+        }
+      } else {
+        await setPersistedLocationSharingConsent(false, resolvedUser.id);
+        await stopAllPatientLocationTracking();
+      }
+
+      if (currentSeq !== resolutionSeq.current) return { status: null };
+      if (getAuth().currentUser?.uid !== fbUser.uid) return { status: null };
       console.log('[AUTH] Status transition -> authenticated');
       setStatus('authenticated');
       void (async () => {
@@ -392,26 +403,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           await bootstrapExpoPushToken();
         }
       })();
-
-      if (resolvedUser.role === 'PATIENT') {
-        const sharingEnabled = resCareContext?.profiles?.locationSharingEnabled === true;
-        void setPersistedLocationSharingConsent(sharingEnabled, resolvedUser.id);
-        if (sharingEnabled) {
-          void (async () => {
-            const granted = await requestBackgroundLocationPermission();
-            if (currentSeq !== resolutionSeq.current) return;
-            if (getAuth().currentUser?.uid !== fbUser.uid) return;
-            if (granted) await startBackgroundLocationUpdates();
-          })();
-        } else {
-          void stopBackgroundLocationUpdates();
-          void stopBackgroundTracking();
-        }
-      } else {
-        void setPersistedLocationSharingConsent(false, resolvedUser.id);
-        void stopBackgroundLocationUpdates();
-        void stopBackgroundTracking();
-      }
       return { status: 'authenticated' };
     } catch (err: any) {
       if (currentSeq !== resolutionSeq.current) return { status: null };
@@ -451,8 +442,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setOfflineCacheActiveUser(null);
         void purgeOfflineCacheForUser(lastResolvedUserIdRef.current, fbUser.uid);
         void clearPersistedLocationSharingContext();
-        void stopBackgroundLocationUpdates();
-        void stopBackgroundTracking();
+        void stopAllPatientLocationTracking();
         clearFirebaseTokenResolver();
         disconnectSocket();
         offlineSnapshotRef.current = null;
@@ -543,10 +533,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setIsOfflineMode(true);
     setNetworkError(true);
     const sharingEnabled = snap.careContext?.profiles?.locationSharingEnabled === true;
-    void setPersistedLocationSharingConsent(sharingEnabled, snap.user.id);
+    await setPersistedLocationSharingConsent(sharingEnabled, snap.user.id);
     if (!sharingEnabled) {
-      void stopBackgroundLocationUpdates();
-      void stopBackgroundTracking();
+      await stopAllPatientLocationTracking();
     }
     setStatus('authenticated');
     return true;
@@ -655,8 +644,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setStatus('unauthenticated');
         void (prevUserId || prevUid ? purgeOfflineCacheForUser(prevUserId, prevUid) : purgeAllOfflineCaches());
         void clearPersistedLocationSharingContext();
-        void stopBackgroundLocationUpdates();
-        void stopBackgroundTracking();
+        void stopAllPatientLocationTracking();
         return;
       }
 
@@ -697,6 +685,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (err) {
       if (currentSeq !== resolutionSeq.current) return;
       console.warn('[AuthContext] Failed to connect socket on login:', err);
+    }
+    if (currentSeq !== resolutionSeq.current) return;
+    if (expectedUid && getAuth().currentUser?.uid !== expectedUid) return;
+    if (authUser.role === 'PATIENT') {
+      const sharingEnabled = careCtx?.profiles?.locationSharingEnabled === true;
+      await setPersistedLocationSharingConsent(sharingEnabled, authUser.id);
+      if (!sharingEnabled) {
+        await stopAllPatientLocationTracking();
+      }
+    } else {
+      await setPersistedLocationSharingConsent(false, authUser.id);
+      await stopAllPatientLocationTracking();
     }
     if (currentSeq !== resolutionSeq.current) return;
     if (expectedUid && getAuth().currentUser?.uid !== expectedUid) return;
@@ -742,8 +742,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         : purgeAllOfflineCaches());
       // Stop patient background location and clear persisted consent context on logout
       void clearPersistedLocationSharingContext();
-      void stopBackgroundLocationUpdates();
-      void stopBackgroundTracking();
+      void stopAllPatientLocationTracking();
     }
   }, [user?.id, firebaseUser?.uid]);
 

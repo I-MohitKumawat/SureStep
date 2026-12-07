@@ -27,6 +27,14 @@ export interface ApiPatientState {
   photo_url?: string | null;
   battery_pct?: number | null;
   network_status?: string | null;
+  location_sharing_enabled?: boolean;
+  location_access_allowed?: boolean;
+  location_freshness?: string;
+  freshness_tier?: string;
+  is_low_confidence?: boolean;
+  safety_verified?: boolean;
+  safety_observation_status?: string;
+  has_active_safe_zone?: boolean;
 }
 
 // ─── Patient State ────────────────────────────────────────────────────────────

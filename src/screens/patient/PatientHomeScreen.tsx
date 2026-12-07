@@ -13,20 +13,32 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useIsFocused } from '@react-navigation/native';
-import * as Location from 'expo-location';
 
 import { useAuth } from '../../hooks/useAuth';
 import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import { useCaregiver } from '../../hooks/useCaregiver';
 import { usePatientTracking } from '../../context/PatientTrackingContext';
 import { useTasks } from '../../context/TaskContext';
-import { writeLocationPing } from '../../utils/geofenceUtils';
 import { getSocket } from '../../services/socketClient';
 import type { PatientStackParams } from '../../types/navigation.types';
-import { startBackgroundTracking, stopBackgroundTracking, updateBackgroundTrackingMode } from '../../utils/locationTask';
-import { getBatteryPercentage, getNetworkStatus } from '../../utils/deviceTelemetry';
+import {
+  checkLaunchLocationAvailabilityWarning,
+  getLocationAvailabilityStatus,
+  markLaunchLocationWarningConsumed,
+  reconcilePatientLocationTracking,
+  sendImmediateLocationPing,
+  stopAllPatientLocationTracking,
+  updateBackgroundTrackingMode,
+  type MissingLocationRequirement,
+} from '../../utils/locationTask';
 import { formatLocalYYYYMMDD } from '../../utils/dateUtils';
-import { formatTimeDisplay, isEarlyOccurrenceCompletion, selectCurrentRoutineOccurrence, taskToOccurrenceView } from '../../utils/routineUtils';
+import {
+  formatTimeDisplay,
+  isEarlyOccurrenceCompletion,
+  resolveEffectiveOccurrenceStatus,
+  selectCurrentRoutineOccurrence,
+  taskToOccurrenceView,
+} from '../../utils/routineUtils';
 import { useTheme } from '../../theme/ThemeContext';
 import { fetchUnreadMemoriesStatus } from '../../services/memoryService';
 
@@ -51,6 +63,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     status,
     isOfflineMode,
     offlineCachedAt,
+    refreshUser,
     suppressEarlyRoutineConfirmation,
     setSuppressEarlyRoutineConfirmation,
   } = useAuth();
@@ -67,7 +80,6 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     dismissSyncConflicts,
     loadTasksForPatient,
     updateTaskStatus,
-    undoTaskStatus,
     getErrorForScope,
     getStaleTimestampForScope,
     hasLoadedScope,
@@ -90,6 +102,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   const [earlyOccurrence, setEarlyOccurrence] = useState<RoutineOccurrence | null>(null);
   const [muteEarly, setMuteEarly] = useState(false);
   const [helpOccurrence, setHelpOccurrence] = useState<TaskInstructionData | null>(null);
+  const [locationWarningMissing, setLocationWarningMissing] = useState<MissingLocationRequirement[]>([]);
 
   const scrollViewRef = useRef<ScrollView | null>(null);
   const submittingIdRef = useRef<string | null>(null);
@@ -159,6 +172,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         await Promise.all([
           loadTasksForPatient(patientId, isManualRefresh || forceRoutines, currentDay),
           fetchMemoriesAvailability(),
+          ...(isManualRefresh ? [refreshUser().catch(() => undefined)] : []),
         ]);
       } finally {
         if (isManualRefresh) {
@@ -167,7 +181,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         }
       }
     },
-    [patientId, syncLocalClockAndDay, loadTasksForPatient, fetchMemoriesAvailability],
+    [patientId, syncLocalClockAndDay, loadTasksForPatient, fetchMemoriesAvailability, refreshUser],
   );
 
   // Focus & initial fetch
@@ -199,7 +213,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
   // ─── Scoped Occurrences & Derived State ─────────────────────────────────────
   const occurrences: RoutineOccurrence[] = useMemo(() => {
     if (!patientId) return [];
-    return tasks
+    const base = tasks
       .filter((t) => t.patientId === patientId && (!t.scheduledDate || t.scheduledDate === todayStr))
       .map((t) => {
         const view = taskToOccurrenceView(t);
@@ -209,7 +223,11 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         } as RoutineOccurrence;
       })
       .sort((a, b) => (a.scheduled_time || '').localeCompare(b.scheduled_time || ''));
-  }, [tasks, patientId, todayStr]);
+    return base.map((occ) => ({
+      ...occ,
+      status: resolveEffectiveOccurrenceStatus(occ, nowClock, base),
+    }));
+  }, [tasks, patientId, todayStr, nowClock]);
 
   const routineError = patientId ? getErrorForScope(patientId, todayStr) : null;
   const staleAt = patientId ? getStaleTimestampForScope(patientId, todayStr) : null;
@@ -250,7 +268,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     });
   }, [occurrences, currentOccurrence]);
 
-  // ─── Routine Sign-Off ("I've done this") + Undo + Early Confirmation ─────────
+  // ─── Routine Sign-Off ("I've done this") + Early Confirmation ───────────────
   const completeRoutine = useCallback(
     async (occurrenceId: string) => {
       if (!patientId || submittingIdRef.current !== null) return;
@@ -258,7 +276,8 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       setSubmittingId(occurrenceId);
       try {
         await updateTaskStatus(occurrenceId, 'done', 'Completed by patient');
-        setSelectedOccurrenceId(occurrenceId);
+        // Never pin a newly completed routine as the active Home card; let progression advance.
+        setSelectedOccurrenceId((prev) => (prev === occurrenceId ? null : prev));
       } catch (err: any) {
         console.warn('[PatientHomeScreen] Sign-off error:', err);
         Alert.alert(
@@ -291,30 +310,6 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
       await completeRoutine(occurrenceId);
     },
     [patientId, occurrences, earlyOccurrence, suppressEarlyRoutineConfirmation, completeRoutine],
-  );
-
-  const handleRoutineUndo = useCallback(
-    async (occurrenceId: string) => {
-      if (!patientId || submittingIdRef.current !== null) return;
-      submittingIdRef.current = occurrenceId;
-      setSubmittingId(occurrenceId);
-      try {
-        await undoTaskStatus(occurrenceId, 'Corrected by patient');
-        setSelectedOccurrenceId(occurrenceId);
-      } catch (err: any) {
-        console.warn('[PatientHomeScreen] Undo error:', err);
-        Alert.alert(
-          'Notice',
-          err?.response?.data?.error?.message ||
-            err?.message ||
-            'Could not undo routine completion.',
-        );
-      } finally {
-        submittingIdRef.current = null;
-        setSubmittingId(null);
-      }
-    },
-    [patientId, undoTaskStatus],
   );
 
   // ─── View Instructions Action ───────────────────────────────────────────────
@@ -370,84 +365,63 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     });
   }, [navigation, patientId, displayName]);
 
-  // ─── Background Telemetry (Runs silently in background) ─────────────────────
-  const locationSubRef = useRef<Location.LocationSubscription | null>(null);
-
+  // ─── Authoritative Location Tracking & Availability Warning ─────────────────
   useEffect(() => {
-    if (!patientId || locationSharingEnabled !== true) {
-      if (locationSubRef.current) {
-        locationSubRef.current.remove();
-        locationSubRef.current = null;
-      }
+    if (!patientId) {
+      setLocationWarningMissing([]);
+      void stopAllPatientLocationTracking();
       return;
     }
+
+    setActivePatientId(patientId);
     let active = true;
 
-    const startPublishing = async () => {
-      try {
-        const { status: locStatus } = await Location.requestForegroundPermissionsAsync();
-        if (locStatus !== 'granted' || !active) return;
+    const syncLocationLifecycle = async (isAppResume = false) => {
+      if (locationSharingEnabled !== true) {
+        if (active) setLocationWarningMissing([]);
+        await reconcilePatientLocationTracking({
+          patientId,
+          sharingEnabled: false,
+        });
+        return;
+      }
 
-        const [batteryPct, networkStatus] = await Promise.all([
-          getBatteryPercentage(),
-          getNetworkStatus(),
-        ]);
+      const result = await reconcilePatientLocationTracking({
+        patientId,
+        sharingEnabled: true,
+        requestPermissions: false,
+        sendImmediate: true,
+      });
+      if (!active) return;
 
-        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        if (active) {
-          await writeLocationPing({
-            patientId,
-            coords: { latitude: loc.coords.latitude, longitude: loc.coords.longitude },
-            accuracyM: loc.coords.accuracy ?? undefined,
-            batteryPct,
-            networkStatus,
-            source: 'foreground',
-          });
+      if (isAppResume) {
+        // Re-check when returning from device settings; auto-clear warning if resolved.
+        const currentAvail = await getLocationAvailabilityStatus(true);
+        if (!active) return;
+        if (currentAvail.missingRequirements.length === 0) {
+          setLocationWarningMissing([]);
         }
+        return;
+      }
 
-        locationSubRef.current = await Location.watchPositionAsync(
-          { accuracy: Location.Accuracy.Balanced, timeInterval: 30_000, distanceInterval: 10 },
-          async (l) => {
-            if (!active) return;
-            try {
-              const [bPct, nStatus] = await Promise.all([
-                getBatteryPercentage(),
-                getNetworkStatus(),
-              ]);
-              await writeLocationPing({
-                patientId,
-                coords: { latitude: l.coords.latitude, longitude: l.coords.longitude },
-                accuracyM: l.coords.accuracy ?? undefined,
-                batteryPct: bPct,
-                networkStatus: nStatus,
-                source: 'foreground',
-              });
-            } catch {
-              // Silent background failure handling
-            }
-          },
-        );
-      } catch {
-        // Silent background failure handling
+      const warnAvail = await checkLaunchLocationAvailabilityWarning(locationSharingEnabled);
+      if (active && warnAvail && warnAvail.missingRequirements.length > 0) {
+        setLocationWarningMissing(warnAvail.missingRequirements);
       }
     };
 
-    void startPublishing();
+    void syncLocationLifecycle(false);
+
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void syncLocationLifecycle(true);
+      }
+    });
+
     return () => {
       active = false;
-      locationSubRef.current?.remove();
+      appSub.remove();
     };
-  }, [patientId, locationSharingEnabled]);
-
-  useEffect(() => {
-    if (patientId) {
-      setActivePatientId(patientId);
-      if (locationSharingEnabled === true) {
-        void startBackgroundTracking(patientId);
-      } else {
-        void stopBackgroundTracking();
-      }
-    }
   }, [patientId, locationSharingEnabled, setActivePatientId]);
 
   // WebSocket listeners for safety state & relationship changes (routines sync via TaskContext)
@@ -459,17 +433,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
 
     const handleLocationRequest = async () => {
       if (locationSharingEnabled !== true) return;
-      try {
-        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        await writeLocationPing({
-          patientId,
-          coords: { latitude: loc.coords.latitude, longitude: loc.coords.longitude },
-          accuracyM: loc.coords.accuracy ?? undefined,
-          source: 'foreground',
-        });
-      } catch {
-        // Silent
-      }
+      await sendImmediateLocationPing(patientId, 'foreground').catch(() => undefined);
     };
 
     const handleStateChange = (data: any) => {
@@ -557,6 +521,69 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
             onPressMemories={() => navigation.navigate('PatientMemoriesScreen')}
           />
 
+          {locationWarningMissing.length > 0 && (
+            <View
+              accessibilityRole="alert"
+              className="mb-3 rounded-xl border p-3 gap-2"
+              style={{
+                borderColor: mode === 'dark' ? '#92400E' : '#F59E0B',
+                backgroundColor: mode === 'dark' ? '#3B2506' : '#FEF3C7',
+              }}
+            >
+              <Text
+                className="font-inter-semibold text-sm"
+                style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+              >
+                Location sharing is on, but device location needs attention
+              </Text>
+              <Text
+                className="font-inter-regular text-xs"
+                style={{ color: mode === 'dark' ? '#FCD34D' : '#78350F' }}
+              >
+                {locationWarningMissing.includes('SERVICES_OFF')
+                  ? 'Turn on device Location Services so your care circle can receive safety updates.'
+                  : locationWarningMissing.includes('FOREGROUND_DENIED')
+                    ? 'Allow location access in Location & Privacy settings for safety monitoring.'
+                    : 'Allow background ("Always") location access so safety monitoring continues when the app is closed.'}
+              </Text>
+              <View className="flex-row items-center gap-4">
+                <Pressable
+                  onPress={() => {
+                    markLaunchLocationWarningConsumed();
+                    setLocationWarningMissing([]);
+                    navigation.navigate('PatientLocationScreen');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open location settings"
+                  className="min-h-[36px] justify-center"
+                >
+                  <Text
+                    className="font-inter-semibold text-xs"
+                    style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}
+                  >
+                    Open location settings
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    markLaunchLocationWarningConsumed();
+                    setLocationWarningMissing([]);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss location availability warning"
+                  className="min-h-[36px] justify-center"
+                >
+                  <Text
+                    className="font-inter-semibold text-xs"
+                    style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+                  >
+                    Dismiss
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
           <Text className="font-inter-semibold text-[20px] leading-[27px] mb-3" style={{ color: colors.textPrimary }}>
             Current routine
           </Text>
@@ -632,7 +659,6 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
           <CurrentRoutineCard
             occurrence={currentOccurrence}
             onComplete={handleRoutineComplete}
-            onUndo={handleRoutineUndo}
             onViewInstructions={handleViewInstructions}
             loading={loading}
             error={routineError}

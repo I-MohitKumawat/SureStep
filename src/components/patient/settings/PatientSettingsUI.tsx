@@ -1,6 +1,7 @@
 import React, { type ReactNode } from 'react';
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type ViewStyle, type StyleProp } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View, type ViewStyle, type StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { AuthorizedAvatarImage } from '../../shared/AuthorizedAvatarImage';
 import { ScreenContainer } from '../../shared/ScreenContainer';
 import { useTheme } from '../../../theme/ThemeContext';
 import { HomeHeader } from '../home/HomeHeader';
@@ -32,7 +33,20 @@ export function SettingsRow({ title, subtitle, icon, onPress, danger = false }: 
 export function SettingsDivider() { const p = useSettingsPalette(); return <View style={{ height: 1, backgroundColor: p.border }} />; }
 export function SettingsNotice({ message, error = false }: { message: string; error?: boolean }) { const p = useSettingsPalette(); return <View className="rounded-[12px] p-3 flex-row items-start gap-2" style={{ backgroundColor: error ? p.dangerBg : p.tint }}><Ionicons name={error ? 'alert-circle-outline' : 'information-circle-outline'} size={20} color={error ? p.danger : p.accent} /><Text accessibilityRole={error ? 'alert' : undefined} className="flex-1 font-inter-regular text-[13px] leading-[20px]" style={{ color: error ? p.danger : p.text }}>{message}</Text></View>; }
 export function SettingsChoice({ label, detail, selected, onPress, multiple = false, disabled = false }: { label: string; detail?: string; selected: boolean; onPress: () => void; multiple?: boolean; disabled?: boolean }) { const p = useSettingsPalette(); return <Pressable accessibilityRole={multiple ? 'checkbox' : 'radio'} accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress} className="min-h-[50px] flex-row items-center gap-3 rounded-[12px] border px-3 py-3" style={{ backgroundColor: selected ? p.tint : p.soft, borderColor: selected ? p.accent : p.border, opacity: disabled ? 0.6 : 1 }} android_ripple={{ color: p.border }}><View className="flex-1 gap-1"><Text className="font-inter-medium text-[14px] leading-[21px]" style={{ color: p.text }}>{label}</Text>{!!detail && <Text className="font-inter-regular text-[13px] leading-[19px]" style={{ color: p.muted }}>{detail}</Text>}</View><Ionicons name={multiple ? (selected ? 'checkbox' : 'square-outline') : (selected ? 'radio-button-on' : 'radio-button-off')} size={22} color={selected ? p.accent : p.muted} /></Pressable>; }
-export function SettingsAvatar({ name, uri, size = 50 }: { name: string; uri?: string | null; size?: number }) { const p = useSettingsPalette(); const [failed, setFailed] = React.useState(false); React.useEffect(() => setFailed(false), [uri]); return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: p.tint, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>{uri && !failed ? <Image accessibilityLabel={`${name} profile photo`} source={{ uri }} onError={() => setFailed(true)} style={{ width: size, height: size }} /> : <Text className="font-inter-semibold text-[19px]" style={{ color: p.accent }}>{name.trim().split(/\s+/).slice(0, 2).map(s => s[0] || '').join('').toUpperCase() || '?'}</Text>}</View>; }
+export function SettingsAvatar({ name, uri, size = 50 }: { name: string; uri?: string | null; size?: number }) {
+  const p = useSettingsPalette();
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(s => s[0] || '').join('').toUpperCase() || '?';
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: p.tint, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+      <AuthorizedAvatarImage
+        uri={uri}
+        accessibilityLabel={`${name} profile photo`}
+        style={{ width: size, height: size }}
+        fallback={<Text className="font-inter-semibold text-[19px]" style={{ color: p.accent }}>{initials}</Text>}
+      />
+    </View>
+  );
+}
 
 // Presentation-only contract for the future server-backed capability settings.
 // No default selection and no persistence or authorization claims.

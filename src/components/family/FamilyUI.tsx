@@ -41,13 +41,25 @@ export function FamilyRow({icon,title,subtitle,onPress,leading,trailing,danger=f
 export function FamilyNotice({title,message,retry,error=false}: {title:string;message?:string;retry?:()=>void;error?:boolean}) {const p=useFamilyPalette();return <FamilyCard style={{backgroundColor:error?p.dangerBg:p.surface}}><FT kind="heading" color={error?p.danger:undefined}>{title}</FT>{message?<FT color={p.muted}>{message}</FT>:null}{retry?<FamilyButton label="Try again" secondary onPress={retry}/>:null}</FamilyCard>;}
 export function FamilyLoading(){const p=useFamilyPalette();return <FamilyCard><ActivityIndicator color={p.accent}/><FT color={p.muted} style={{textAlign:'center'}}>Loading…</FT></FamilyCard>;}
 export function PatientChoice({patients,selected,onSelect}: {patients:CirclePatient[];selected?:string;onSelect:(id:string)=>void}) {const p=useFamilyPalette();return <FamilyCard><FT size={13} color={p.muted}>Managing care for</FT>{patients.map(pt=><Pressable key={pt.id} accessibilityRole="radio" accessibilityState={{selected:pt.id===selected}} onPress={()=>onSelect(pt.id)} style={{flexDirection:'row',alignItems:'center',gap:10,padding:10,minHeight:58,borderRadius:14,borderWidth:1,borderColor:pt.id===selected?p.accent:p.border,backgroundColor:pt.id===selected?p.soft:p.surface}}><FamilyAvatar name={pt.name} uri={pt.photo_url} size={40}/><View className="flex-1"><FT kind="heading">{pt.name}</FT>{pt.relationship_label?<FT color={p.muted} size={12}>{pt.relationship_label}</FT>:null}</View><Ionicons name={pt.id===selected?'radio-button-on':'radio-button-off'} size={22} color={p.accent}/></Pressable>)}</FamilyCard>;}
-// Scope every result to the account/circle/patient key. Discard late responses after blur or scope changes.
+// Scope every result to the account/circle/patient key. Preserve same-key data while refreshing to avoid UI flicker, and discard late responses after blur or scope changes.
 export function useFamilyRead<T>(key:string|null, read:()=>Promise<T>){
   const [result,setResult]=useState<{key:string;value?:T;error?:boolean}|null>(null);
+  const [fetching,setFetching]=useState(false);
   const [revision,setRevision]=useState(0);
   const retry=useCallback(()=>setRevision(v=>v+1),[]);
-  useFocusEffect(useCallback(()=>{if(!key)return;let current=true;setResult(null);void read().then(value=>{if(current)setResult({key,value});}).catch(()=>{if(current)setResult({key,error:true});});return()=>{current=false;};},[key,read,revision]));
+  useFocusEffect(useCallback(()=>{
+    if(!key)return;
+    let current=true;
+    setResult(prev=>(prev&&prev.key===key?prev:null));
+    setFetching(true);
+    void read().then(value=>{
+      if(current){setResult({key,value});setFetching(false);}
+    }).catch(()=>{
+      if(current){setResult(prev=>(prev&&prev.key===key&&prev.value!==undefined?{key,value:prev.value,error:true}:{key,error:true}));setFetching(false);}
+    });
+    return()=>{current=false;};
+  },[key,read,revision]));
   const scoped=result?.key===key?result:null;
-  return {data:scoped?.value,error:!!scoped?.error,loading:!!key&&!scoped,retry};
+  return {data:scoped?.value,error:!!scoped?.error,loading:!!key&&(!scoped||fetching),retry};
 }
 export function useFamilyFocusRefresh(refresh:()=>Promise<void>){useFocusEffect(useCallback(()=>{void refresh().catch(()=>{});},[refresh]));}

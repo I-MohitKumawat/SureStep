@@ -21,6 +21,7 @@ import {
 } from '../../components/discovery/DiscoveryFilterModal';
 import { useAuth } from '../../hooks/useAuth';
 import { useFamilyContext } from '../../context/FamilyContext';
+import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import {
   fetchCaregiversDiscovery,
   type CaregiverListing,
@@ -53,9 +54,15 @@ export const CareDiscoveryScreen: React.FC = () => {
   const { user } = useAuth();
   const p=useRolePalette(user?.role==='FAMILY'?'FAMILY':'PATIENT');
 
-  const { patients, patient: familyPatient, isLoading: isFamilyLoading } = useFamilyContext();
+  const { patients, patient: familyPatient, isLoading: isFamilyLoading, isOwner, hasPermission } = useFamilyContext();
+  const careMode = usePatientCareMode();
 
   const isFamilyUser = user?.role === 'FAMILY';
+  const canDiscoverCaregivers = isFamilyUser
+    ? isOwner || hasPermission('Search/Request Caregivers')
+    : user?.role === 'PATIENT'
+      ? careMode.canFindCaregivers
+      : false;
   const routePatientId = route.params?.targetPatientId;
   const authorizedFamilyPatient = routePatientId ? patients.find((p) => p.id === routePatientId) : familyPatient;
   const effectivePatientId = isFamilyUser ? authorizedFamilyPatient?.id : (user?.role==='PATIENT'?user.id:undefined);
@@ -142,6 +149,23 @@ export const CareDiscoveryScreen: React.FC = () => {
     async (pageNum: number, isRefresh = false) => {
       const requestId=++requestSeq.current;
       inFlight.current=true;
+      if (!canDiscoverCaregivers) {
+        inFlight.current=false;
+        setRefreshing(false);
+        if (isFamilyUser && isFamilyLoading) {
+          setLoading(true);
+          return;
+        }
+        setLoading(false);
+        setCaregivers([]);
+        setTotalCount(0);
+        setError(
+          isFamilyUser
+            ? 'You need the "Search/Request Caregivers" permission in this Care Circle to browse or request caregivers.'
+            : 'Caregiver discovery is currently managed by your Care Circle.',
+        );
+        return;
+      }
       if (!effectivePatientId) {
         inFlight.current=false;
         setRefreshing(false);
@@ -187,7 +211,7 @@ export const CareDiscoveryScreen: React.FC = () => {
         if(requestId===requestSeq.current){inFlight.current=false;setLoading(false);setLoadingMore(false);setRefreshing(false);}
       }
     },
-    [getEffectiveOptions, isFamilyUser, effectivePatientId, isFamilyLoading],
+    [getEffectiveOptions, isFamilyUser, effectivePatientId, isFamilyLoading, canDiscoverCaregivers],
   );
 
   // Debounced search / filter change trigger

@@ -1,28 +1,27 @@
 import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-// import MapView, { Circle, Marker } from 'react-native-maps';
-import { LeafletMapView } from '../../components/shared/LeafletMapView';
+import { SureStepMapView } from '../../components/shared/SureStepMapView';
 import { useFocusEffect } from '@react-navigation/native';
 import { Feather, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { MapErrorBoundary } from '../../components/shared/MapErrorBoundary';
 import { MapFallback } from '../../components/shared/MapFallback';
-import { isNativeMapDisabled } from '../../utils/mapConfig';
+import { validMapCoordinate } from '../../utils/externalMapNavigation';
+import { fetchPatientTelemetry } from '../../services/safetyService';
+import { locationCoords } from '../../components/safety/SafetyUI';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { CaregiverStackParams } from '../../types/navigation.types';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import {
   fetchPatientGeofences,
-  fetchLatestPatientLocation,
   type GeofenceZone,
   type Coords,
 } from '../../utils/geofenceUtils';
@@ -92,23 +91,21 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
   const [loading, setLoading] = useState(true);
   const [patientCoords, setPatientCoords] = useState<Coords | null>(null);
 
-  // Reload zones when screen comes back into focus
+  // Reload zones when screen comes back into focus (and clear previous patient synchronously)
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
+      setPatientCoords(null);
+      setZones([]);
 
       const loadData = async () => {
         try {
           const list = await fetchPatientGeofences(patientId);
-          const location = await fetchLatestPatientLocation(patientId);
+          const location = await fetchPatientTelemetry(patientId);
           if (active) {
             setZones(list);
-            if (location) {
-              setPatientCoords({ latitude: location.latitude, longitude: location.longitude });
-            } else if (list.length > 0) {
-              setPatientCoords(list[0].center);
-            }
+            setPatientCoords(locationCoords(location));
           }
         } catch (err) {
           console.warn('Failed to load geofences in Safe Places screen:', err);
@@ -125,24 +122,7 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
     }, [patientId])
   );
 
-  // ─── Event Handlers ────────────────────────────────────────────────────────
-
-  // Safe Zone CRUD is Circle Owner-only. Caregivers can view monitored zones
-  // but cannot create, edit, toggle, or delete them.
-  const handleEditZone = (_zone: GeofenceZone) => {
-    // Read-only: no navigation to an editor.
-  };
-
-  // Determine map region centered on patient location or center of first zone
-  const getInitialRegion = () => {
-    const defaultCoords = { latitude: 12.9716, longitude: 77.5946 };
-    const center = patientCoords || (zones[0]?.center) || defaultCoords;
-    return {
-      ...center,
-      latitudeDelta: 0.015,
-      longitudeDelta: 0.015,
-    };
-  };
+  const mapCenter = patientCoords ?? zones.find(z=>validMapCoordinate(z.center))?.center ?? null;
 
   return (
     <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
@@ -154,7 +134,7 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
           android_ripple={{ color: '#E5E7EB' }}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Ionicons name="arrow-back" size={24} color="#1F2937" />
+          <Ionicons name="arrow-back" size={24} color={C.textPrimary} />
         </Pressable>
       </View>
 
@@ -163,7 +143,8 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
         {/* Title Section */}
         <View style={styles.titleSection}>
           <Text style={styles.mainTitle}>Safe Places</Text>
-          <Text style={styles.subTitle}>Monitored by the Circle Owner</Text>
+          <Text style={styles.subTitle}>View monitored places · changes are managed by the Circle owner</Text>
+          {!loading&&!patientCoords?<Text style={styles.subTitle}>Patient location unavailable. No patient marker is shown.</Text>:null}
         </View>
 
         {/* Map Preview Card */}
@@ -173,32 +154,23 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
           </View>
         ) : (
           <View style={styles.mapCard}>
-            {isNativeMapDisabled() ? (
-              <MapFallback
-                latitude={getInitialRegion().latitude}
-                longitude={getInitialRegion().longitude}
-                patientName="Patient"
-              />
+            {!mapCenter ? (
+              <MapFallback />
             ) : (
               <MapErrorBoundary>
-                <LeafletMapView
-                  center={patientCoords || (zones[0]?.center) || { latitude: 12.9716, longitude: 77.5946 }}
+                <SureStepMapView
+                  key={patientId}
+                  center={mapCenter}
                   zoom={15}
-                  zones={zones.map((z) => ({
+                  zones={zones.filter(z=>z.isActive&&validMapCoordinate(z.center)&&z.radiusM>0).map((z) => ({
                     id: z.id,
                     name: z.label,
                     center: z.center,
                     radius: z.radiusM,
                     boundaryType: z.boundaryType,
                   }))}
-                  members={[{
-                    id: 'patient-1',
-                    name: patientName || 'Margaret Davies',
-                    role: 'PATIENT',
-                    coords: patientCoords || (zones[0]?.center) || { latitude: 12.9716, longitude: 77.5946 },
-                    status: 'Patient in Safe Zone',
-                    subLabel: 'Patient',
-                  }]}
+                  members={patientCoords?[{id:'patient',name:patientName||'Patient',role:'PATIENT',coords:patientCoords,status:'Reported location',subLabel:'Reported location'}]:[]}
+                  fallbackPatientName={patientName || 'Patient'}
                   style={styles.map}
                 />
               </MapErrorBoundary>
@@ -276,7 +248,7 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
   );
 };
 
-// ─── Styles matching the "Safe Places" reference screenshot ─────────────────
+// ─── Styles matching the "Safe Places" UI ───────────────────────────────────
 const makeStyles = (C:ScreenColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: C.surface },
   header: {
@@ -294,24 +266,6 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  addPlaceBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#2563EB', // Vibrant blue
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    shadowColor: '#2563EB',
-    shadowOpacity: 0.15,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  addPlaceBtnText: {
-    fontFamily: F.bold,
-    fontSize: 14,
-    color: '#FFFFFF',
   },
   scrollContent: {
     paddingHorizontal: 24,
@@ -332,8 +286,6 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     color: C.textMuted,
     marginTop: 2,
   },
-
-  // Map Card Styling
   mapCard: {
     height: 320,
     borderRadius: 24,
@@ -358,23 +310,6 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
   map: {
     ...StyleSheet.absoluteFillObject,
   },
-  miniMarkerContainer: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'transparent',
-  },
-  miniMarker: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: C.surface,
-  },
-
   legendContainer: {
     position: 'absolute',
     bottom: 12,
@@ -407,8 +342,6 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     fontSize: 11,
     color: C.textBody,
   },
-
-  // Section Heading
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -425,8 +358,6 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     fontSize: 13,
     color: C.textMuted,
   },
-
-  // Place Cards
   placeCard: {
     backgroundColor: C.surface,
     borderRadius: 24,
@@ -468,67 +399,6 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     color: C.textMuted,
     marginTop: 2,
   },
-  cardActionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 16,
-  },
-  actionBtn: {
-    flex: 1,
-    height: 38,
-    borderRadius: 19,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  actionBtnActive: {
-    backgroundColor: '#2563EB', // Selected primary blue
-  },
-  actionBtnInactive: {
-    backgroundColor: C.surfaceAlt, // Unselected light gray
-  },
-  actionBtnText: {
-    fontFamily: F.bold,
-    fontSize: 13,
-  },
-  actionBtnTextActive: {
-    color: '#FFFFFF',
-  },
-  actionBtnTextInactive: {
-    color: C.textBody,
-  },
-  cardDivider: {
-    height: 1,
-    backgroundColor: C.surfaceAlt,
-    marginVertical: 14,
-  },
-  boundarySelectionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-  },
-  boundaryOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  boundaryDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginRight: 8,
-  },
-  boundaryText: {
-    fontFamily: F.medium,
-    fontSize: 12,
-    color: C.textMuted,
-  },
-  boundaryTextActive: {
-    color: C.textBody,
-    fontFamily: F.bold,
-  },
-
-  // Empty State
   emptyCard: {
     padding: 32,
     alignItems: 'center',
@@ -542,7 +412,6 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     fontSize: 14,
     color: C.textMuted,
   },
-
   ownerNote: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -556,26 +425,5 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     fontSize: 12,
     color: C.textSecondary,
     lineHeight: 17,
-  },
-
-  // Create Geofence Button
-  createGeofenceBtn: {
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: '#2563EB',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#2563EB',
-    shadowOpacity: 0.22,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 10,
-    elevation: 4,
-    marginTop: 16,
-  },
-  createGeofenceBtnText: {
-    fontFamily: F.bold,
-    fontSize: 16,
-    color: '#FFFFFF',
   },
 });

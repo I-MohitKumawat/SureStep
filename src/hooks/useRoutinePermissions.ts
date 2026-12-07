@@ -108,7 +108,9 @@ export function useRoutinePermissions(patientId: string): RoutinePermissions {
         return;
       }
 
-      // 2. Family branch: active membership or ownership in the Circle coordinating patientId
+      // 2. Family branch: active membership or ownership in the Circle coordinating patientId.
+      //    Circle Owner has intrinsic routine CRUD; non-owner Family members require
+      //    Circle-scoped `Manage Routines` for routine CRUD while retaining view & sign-off.
       if (user.role === 'FAMILY') {
         const circleId = await resolveCircleIdForPatient(patientId);
         if (seq !== resolveSeqRef.current) return;
@@ -128,13 +130,25 @@ export function useRoutinePermissions(patientId: string): RoutinePermissions {
         const isAuthorizedFamily = Boolean(
           hasPatient && member && member.role_in_circle !== 'CAREGIVER',
         );
+        const isCircleOwner = Boolean(
+          member && (member.is_owner || member.role_in_circle === 'OWNER'),
+        );
+        const hasManageRoutines = Boolean(
+          isCircleOwner ||
+            member?.permission_records?.some(
+              (r) => r.permission_name === MANAGE_ROUTINES_PERMISSION && !r.patient_id,
+            ) ||
+            (!member?.permission_records &&
+              member?.permissions?.includes(MANAGE_ROUTINES_PERMISSION)),
+        );
+        const canMutateRoutines = isAuthorizedFamily && hasManageRoutines;
 
         setPermissions({
           canViewRoutines: isAuthorizedFamily,
-          canCreateRoutine: isAuthorizedFamily,
-          canEditRoutine: isAuthorizedFamily,
-          canDeleteRoutine: isAuthorizedFamily,
-          canToggleRoutineActive: isAuthorizedFamily,
+          canCreateRoutine: canMutateRoutines,
+          canEditRoutine: canMutateRoutines,
+          canDeleteRoutine: canMutateRoutines,
+          canToggleRoutineActive: canMutateRoutines,
           canSignOffOccurrence: isAuthorizedFamily,
           permissionsLoading: false,
         });
@@ -174,12 +188,13 @@ export function useRoutinePermissions(patientId: string): RoutinePermissions {
           const myMember = members.find((m) => m.user_id === user.id);
           if (myMember) {
             const records = myMember.permission_records ?? [];
-            // Caregiver routine management requires an explicit non-revoked
+            // Caregiver routine management requires an explicit non-self-granted, non-revoked
             // patient-scoped `Manage Routines` record matching `patientId`.
             canManageRoutines = records.some(
               (r) =>
                 r.permission_name === MANAGE_ROUTINES_PERMISSION &&
-                r.patient_id === patientId,
+                r.patient_id === patientId &&
+                (!r.granted_by || r.granted_by !== user.id),
             );
           }
         }

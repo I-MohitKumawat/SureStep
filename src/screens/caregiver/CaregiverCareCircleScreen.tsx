@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -13,6 +13,8 @@ import {
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 
+import { RAvatar } from '../../components/ui/RoleUI';
+import { useRolePalette } from '../../theme/rolePalette';
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import type { CaregiverStackParams } from '../../types/navigation.types';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
@@ -32,6 +34,7 @@ type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverCareCircleSc
 
 export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }) => {
   const C = useScreenColors('CAREGIVER');
+  const p = useRolePalette('CAREGIVER');
   const styles = makeStyles(C);
 
   const { patientId, patientName } = route.params;
@@ -48,41 +51,57 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
   // Modal states
   const [genModalVisible, setGenModalVisible] = useState(false);
   const [newInvite, setNewInvite] = useState<{ code: string; expires_at: string } | null>(null);
+  const loadSeqRef = useRef(0);
 
   const loadData = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const resolvedCircleId = await resolveCircleIdForPatient(patientId, { throwOnError: true });
+      if (seq !== loadSeqRef.current) return;
       setCircleId(resolvedCircleId);
       if (!resolvedCircleId) {
         setMembers([]);
         setInvite(null);
         setCanManageMembers(false);
+        setActiveTab('members');
         return;
       }
 
       const memberRows = await listCircleMembers(resolvedCircleId, { throwOnError: true });
+      if (seq !== loadSeqRef.current) return;
       setMembers(memberRows);
 
       const myMembership = memberRows.find((member) => member.user_id === user?.id);
-      const canManage = !!(
-        myMembership?.is_owner ||
-        myMembership?.permissions?.includes('Manage Member Permissions')
-      );
+      const canManage =
+        user?.role !== 'CAREGIVER' &&
+        Boolean(
+          myMembership?.is_owner ||
+            myMembership?.permissions?.includes('Manage Member Permissions'),
+        );
       setCanManageMembers(canManage);
 
       if (canManage) {
-        setInvite(await getActiveCircleInvite(resolvedCircleId));
+        const activeInvite = await getActiveCircleInvite(resolvedCircleId);
+        if (seq !== loadSeqRef.current) return;
+        setInvite(activeInvite);
       } else {
         setInvite(null);
+        setActiveTab('members');
       }
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
       console.error('[CaregiverCareCircle] Failed to load data:', err);
+      setMembers([]);
+      setInvite(null);
+      setCanManageMembers(false);
       Alert.alert('Error', 'Failed to load Care Circle members.');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [patientId, user?.id]);
+  }, [patientId, user?.id, user?.role]);
 
   useEffect(() => {
     loadData();
@@ -168,11 +187,11 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
       {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => navigation.goBack()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="#111827" />
+          <Ionicons name="arrow-back" size={24} color={C.textPrimary} />
         </Pressable>
         <View style={styles.headerTextWrap}>
           <Text style={styles.headerTitle}>{patientName}'s Care Circle</Text>
-          <Text style={styles.headerSubtitle}>Manage family access and invite codes</Text>
+          <Text style={styles.headerSubtitle}>People supporting this patient</Text>
         </View>
       </View>
 
@@ -190,18 +209,20 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
           />
           <Text style={[styles.tabLabel, activeTab === 'members' && styles.tabLabelActive]}>Members</Text>
         </Pressable>
-        <Pressable
-          style={[styles.tabItem, activeTab === 'invites' && styles.tabItemActive]}
-          onPress={() => setActiveTab('invites')}
-        >
-          <Ionicons
-            name="key-outline"
-            size={18}
-            color={activeTab === 'invites' ? C.primary : '#6B7280'}
-            style={{ marginRight: 6 }}
-          />
-          <Text style={[styles.tabLabel, activeTab === 'invites' && styles.tabLabelActive]}>Invite Codes</Text>
-        </Pressable>
+        {canManageMembers ? (
+          <Pressable
+            style={[styles.tabItem, activeTab === 'invites' && styles.tabItemActive]}
+            onPress={() => setActiveTab('invites')}
+          >
+            <Ionicons
+              name="key-outline"
+              size={18}
+              color={activeTab === 'invites' ? C.primary : '#6B7280'}
+              style={{ marginRight: 6 }}
+            />
+            <Text style={[styles.tabLabel, activeTab === 'invites' && styles.tabLabelActive]}>Invite Codes</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {loading ? (
@@ -217,11 +238,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
               ) : (
                 members.map((member) => (
                   <View key={member.id} style={styles.memberCard}>
-                    <View style={styles.memberAvatar}>
-                      <Text style={styles.memberAvatarText}>
-                        {(member.name || 'M')[0].toUpperCase()}
-                      </Text>
-                    </View>
+                    <RAvatar p={p} name={member.name || "Member"} uri={member.photo_url} size={48}/>
                     <View style={styles.memberInfo}>
                       <Text style={styles.memberName}>{member.name}</Text>
                       <Text style={styles.memberRole}>

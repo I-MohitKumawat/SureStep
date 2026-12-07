@@ -586,6 +586,98 @@ export function serializeRoutineForm(
 
 import { formatLocalHHMM, formatLocalYYYYMMDD } from './dateUtils';
 
+export const ROUTINE_OVERDUE_GRACE_MINUTES = 60;
+
+function parseFlexibleHHMM(value?: string | null): string | null {
+  const match = String(value ?? '')
+    .trim()
+    .match(/^([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/);
+  if (!match) return null;
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
+function parseTimeMinutes(timeStr?: string | null): number | null {
+  const hhmm = parseFlexibleHHMM(timeStr);
+  if (!hhmm) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * Resolves the effective live status of a routine occurrence against `now`
+ * (using the routine's timezone when provided, or local device time otherwise).
+ * Preserves COMPLETED / CANCELLED / OVERDUE as immutable states, promotes
+ * ONGOING/SCHEDULED occurrences to OVERDUE once superseded by a later slot of
+ * the same routine or past the 60-minute completion grace window, and promotes
+ * arrived SCHEDULED occurrences within the active window to ONGOING.
+ */
+export function resolveEffectiveOccurrenceStatus<
+  T extends Pick<RoutineOccurrence, 'id' | 'scheduled_time' | 'status'> & {
+    routine_id?: string | null;
+    scheduled_date?: string | null;
+    schedule_timezone?: string | null;
+  },
+>(
+  occurrence: T,
+  now: Date = new Date(),
+  allOccurrences: readonly T[] = [],
+): RoutineOccurrence['status'] {
+  if (
+    occurrence.status === 'COMPLETED' ||
+    occurrence.status === 'CANCELLED' ||
+    occurrence.status === 'OVERDUE'
+  ) {
+    return occurrence.status;
+  }
+
+  const tz = occurrence.schedule_timezone?.trim();
+  const { dateStr: nowDate, timeStr: nowTimeStr } = tz
+    ? getDateAndTimeInZone(now, tz)
+    : { dateStr: formatLocalYYYYMMDD(now), timeStr: `${formatLocalHHMM(now)}:00` };
+  const schedDate =
+    String(occurrence.scheduled_date || '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || nowDate;
+
+  if (schedDate < nowDate) {
+    return 'OVERDUE';
+  }
+
+  const schedMin = parseTimeMinutes(occurrence.scheduled_time);
+  const nowMin = parseTimeMinutes(nowTimeStr);
+  const schedHHMM = parseFlexibleHHMM(occurrence.scheduled_time);
+  const nowHHMM = parseFlexibleHHMM(nowTimeStr) ?? formatLocalHHMM(now);
+
+  if (occurrence.routine_id && allOccurrences.length > 0 && schedHHMM) {
+    const supersededByLaterSlot = allOccurrences.some((other) => {
+      if (other.id === occurrence.id || other.routine_id !== occurrence.routine_id) return false;
+      if (other.status === 'CANCELLED') return false;
+      const otherDate =
+        String(other.scheduled_date || '').match(/^(\d{4}-\d{2}-\d{2})/)?.[1] || nowDate;
+      const otherHHMM = parseFlexibleHHMM(other.scheduled_time);
+      if (!otherHHMM) return false;
+      const isLaterThanOccurrence =
+        otherDate > schedDate || (otherDate === schedDate && otherHHMM > schedHHMM);
+      const hasOtherArrived =
+        otherDate < nowDate || (otherDate === nowDate && otherHHMM <= nowHHMM);
+      return isLaterThanOccurrence && hasOtherArrived;
+    });
+    if (supersededByLaterSlot) {
+      return 'OVERDUE';
+    }
+  }
+
+  if (schedDate === nowDate && schedMin !== null && nowMin !== null) {
+    const elapsedMinutes = nowMin - schedMin;
+    if (elapsedMinutes >= ROUTINE_OVERDUE_GRACE_MINUTES) {
+      return 'OVERDUE';
+    }
+    if (elapsedMinutes >= 0 && occurrence.status === 'SCHEDULED') {
+      return 'ONGOING';
+    }
+  }
+
+  return occurrence.status;
+}
+
 /**
  * Selects the current focused occurrence for Patient Home.
  *
@@ -593,14 +685,18 @@ import { formatLocalHHMM, formatLocalYYYYMMDD } from './dateUtils';
  * - Never falls back to a `CANCELLED` occurrence.
  * - Allows explicit user selection (`selectedOccurrenceId`) of any non-cancelled occurrence.
  * - Uses local device time (`now`) alongside canonical backend status:
- *   1. Earliest `ONGOING` occurrence (preferring slots <= local HH:MM)
+ *   1. Earliest `ONGOING` occurrence (within its active grace window)
  *   2. Earliest `SCHEDULED` occurrence whose local time has arrived (`<= nowHHMM`)
  *   3. Next upcoming `SCHEDULED` occurrence (`> nowHHMM`)
  *   4. Most recent `OVERDUE` occurrence (read-only informational state; not completable)
  *   5. Most recently completed occurrence
  */
 export function selectCurrentRoutineOccurrence<
-  T extends Pick<RoutineOccurrence, 'id' | 'scheduled_time' | 'status'>,
+  T extends Pick<RoutineOccurrence, 'id' | 'scheduled_time' | 'status'> & {
+    routine_id?: string | null;
+    scheduled_date?: string | null;
+    schedule_timezone?: string | null;
+  },
 >(
   occurrences: readonly T[],
   now: Date = new Date(),
@@ -609,47 +705,52 @@ export function selectCurrentRoutineOccurrence<
   if (!Array.isArray(occurrences) || occurrences.length === 0) return null;
 
   const sortKey = (timeStr?: string | null) =>
-    parseStrictHHMM(timeStr) ?? String(timeStr ?? '');
+    parseFlexibleHHMM(timeStr) ?? String(timeStr ?? '');
 
-  const sorted = [...occurrences].sort((a, b) => {
-    const cmp = sortKey(a.scheduled_time).localeCompare(sortKey(b.scheduled_time));
-    return cmp !== 0 ? cmp : String(a.id).localeCompare(String(b.id));
+  const normalized = occurrences.map((occ) => ({
+    raw: occ,
+    effectiveStatus: resolveEffectiveOccurrenceStatus(occ, now, occurrences),
+  }));
+
+  const sorted = [...normalized].sort((a, b) => {
+    const cmp = sortKey(a.raw.scheduled_time).localeCompare(sortKey(b.raw.scheduled_time));
+    return cmp !== 0 ? cmp : String(a.raw.id).localeCompare(String(b.raw.id));
   });
 
-  const nonCancelled = sorted.filter((occ) => occ.status !== 'CANCELLED');
+  const nonCancelled = sorted.filter((entry) => entry.effectiveStatus !== 'CANCELLED');
   if (nonCancelled.length === 0) return null;
 
   if (selectedOccurrenceId) {
-    const chosen = nonCancelled.find((occ) => occ.id === selectedOccurrenceId);
-    if (chosen) return chosen;
+    const chosen = nonCancelled.find((entry) => entry.raw.id === selectedOccurrenceId);
+    if (chosen) return chosen.raw;
   }
 
   const nowHHMM = formatLocalHHMM(now);
-  const ongoing = nonCancelled.filter((occ) => occ.status === 'ONGOING');
+  const ongoing = nonCancelled.filter((entry) => entry.effectiveStatus === 'ONGOING');
   if (ongoing.length > 0) {
     const arrivedOngoing = ongoing.find(
-      (occ) => sortKey(occ.scheduled_time) <= nowHHMM,
+      (entry) => sortKey(entry.raw.scheduled_time) <= nowHHMM,
     );
-    return arrivedOngoing ?? ongoing[0];
+    return (arrivedOngoing ?? ongoing[0]).raw;
   }
 
-  const scheduled = nonCancelled.filter((occ) => occ.status === 'SCHEDULED');
+  const scheduled = nonCancelled.filter((entry) => entry.effectiveStatus === 'SCHEDULED');
   if (scheduled.length > 0) {
     const arrivedScheduled = scheduled.find(
-      (occ) => sortKey(occ.scheduled_time) <= nowHHMM,
+      (entry) => sortKey(entry.raw.scheduled_time) <= nowHHMM,
     );
-    return arrivedScheduled ?? scheduled[0];
+    return (arrivedScheduled ?? scheduled[0]).raw;
   }
 
   const overdue = [...nonCancelled]
     .reverse()
-    .find((occ) => occ.status === 'OVERDUE');
-  if (overdue) return overdue;
+    .find((entry) => entry.effectiveStatus === 'OVERDUE');
+  if (overdue) return overdue.raw;
 
   const completed = [...nonCancelled]
     .reverse()
-    .find((occ) => occ.status === 'COMPLETED');
-  return completed ?? null;
+    .find((entry) => entry.effectiveStatus === 'COMPLETED');
+  return completed?.raw ?? null;
 }
 
 /**

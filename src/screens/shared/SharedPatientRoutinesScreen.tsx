@@ -26,7 +26,7 @@ import { useRoutineDefinitions } from '../../hooks/useRoutineDefinitions';
 import { useRoutinePermissions } from '../../hooks/useRoutinePermissions';
 import type { RoutineDefinition } from '../../services/routineService';
 import { useTheme } from '../../theme/ThemeContext';
-import { taskToOccurrenceView } from '../../utils/routineUtils';
+import { resolveEffectiveOccurrenceStatus, taskToOccurrenceView } from '../../utils/routineUtils';
 import { confirmEarlyRoutineCompletionIfNeeded } from '../../utils/routineConfirmation';
 
 type ScreenTab = 'daily_flow' | 'care_plan';
@@ -77,13 +77,16 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
     [contextTasks, patientId],
   );
 
-  const occurrences = useMemo(
-    () =>
-      patientTasks
-        .map((t) => taskToOccurrenceView(t))
-        .sort((a, b) => (a.scheduled_time || '').localeCompare(b.scheduled_time || '')),
-    [patientTasks],
-  );
+  const occurrences = useMemo(() => {
+    const now = new Date();
+    const mapped = patientTasks
+      .map((t) => taskToOccurrenceView(t))
+      .sort((a, b) => (a.scheduled_time || '').localeCompare(b.scheduled_time || ''));
+    return mapped.map((occ) => ({
+      ...occ,
+      status: resolveEffectiveOccurrenceStatus(occ, now, mapped),
+    }));
+  }, [patientTasks]);
 
   const hasLoadedFlowOnceRef = useRef(false);
 
@@ -151,7 +154,7 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
     ],
   );
 
-  const handleUndo = useCallback(
+  const performUndo = useCallback(
     async (occurrenceId: string) => {
       if (!perms.canSignOffOccurrence) return;
       setSigningOffId(occurrenceId);
@@ -167,6 +170,28 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
       }
     },
     [perms.canSignOffOccurrence, undoTaskStatus],
+  );
+
+  const handleUndo = useCallback(
+    (occurrenceId: string) => {
+      if (!perms.canSignOffOccurrence) return;
+      const target = occurrences.find((o) => o.id === occurrenceId);
+      Alert.alert(
+        'Undo completion?',
+        `Mark "${target?.title || 'this routine'}" as not completed yet?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Undo completion',
+            style: 'destructive',
+            onPress: () => {
+              void performUndo(occurrenceId);
+            },
+          },
+        ],
+      );
+    },
+    [occurrences, perms.canSignOffOccurrence, performUndo],
   );
 
   const editorScreenName =

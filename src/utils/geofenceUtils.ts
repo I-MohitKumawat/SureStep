@@ -10,6 +10,12 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  OFFLINE_CACHE_TTLS,
+  readEncryptedUserCache,
+  removeEncryptedUserCache,
+  writeEncryptedUserCache,
+} from './offlineCache';
+import {
   listSafeZonesForPatient,
   resolveCircleIdForPatient,
   type SafeZoneItem,
@@ -138,14 +144,35 @@ export async function fetchPatientGeofences(patientId: string): Promise<Geofence
 
 // ─── Location ping ─────────────────────────────────────────────────────────────
 
-const OFFLINE_QUEUE_KEY = '@surestep:offline_pings';
+const OFFLINE_PINGS_SCOPE = 'offline_location_pings';
+const LEGACY_OFFLINE_QUEUE_KEY = '@surestep:offline_pings';
 const ACTIVE_CONSENT_USER_KEY = '@surestep:active_location_user_id';
 const LOCATION_SHARING_CONSENT_PREFIX = '@surestep:location_sharing_enabled:';
 const CARE_LOCATION_CONSENT_PREFIX = '@surestep:care_location_sharing_enabled:';
 const LEGACY_LOCATION_SHARING_CONSENT_KEY = '@surestep:location_sharing_enabled';
 
+let consentOpQueue: Promise<unknown> = Promise.resolve();
+function enqueueConsentOp<T>(op: () => Promise<T>): Promise<T> {
+  const next = consentOpQueue.then(op, op);
+  consentOpQueue = next.catch(() => undefined);
+  return next;
+}
+
 function consentStorageKey(userId: string): string {
   return `${LOCATION_SHARING_CONSENT_PREFIX}${userId}`;
+}
+
+function normalizeRecordedAtIso(recordedAt?: number | string): string {
+  if (typeof recordedAt === 'number' && Number.isFinite(recordedAt) && recordedAt > 0) {
+    return new Date(recordedAt).toISOString();
+  }
+  if (typeof recordedAt === 'string' && recordedAt.trim()) {
+    const parsed = Date.parse(recordedAt);
+    if (Number.isFinite(parsed)) {
+      return new Date(parsed).toISOString();
+    }
+  }
+  return new Date().toISOString();
 }
 
 export async function getCareLocationSharingConsent(userId?: string | null): Promise<boolean> {
@@ -166,7 +193,9 @@ export async function setCareLocationSharingConsent(
   await AsyncStorage.setItem(`${CARE_LOCATION_CONSENT_PREFIX}${userId}`, enabled ? 'true' : 'false');
 }
 
-export async function getPersistedLocationSharingConsent(userId?: string | null): Promise<boolean> {
+async function readPersistedLocationSharingConsentUnlocked(
+  userId?: string | null,
+): Promise<boolean> {
   try {
     const activeUid = await AsyncStorage.getItem(ACTIVE_CONSENT_USER_KEY);
     if (!activeUid) return false;
@@ -178,29 +207,44 @@ export async function getPersistedLocationSharingConsent(userId?: string | null)
   }
 }
 
+export async function getPersistedLocationSharingConsent(userId?: string | null): Promise<boolean> {
+  return enqueueConsentOp(() => readPersistedLocationSharingConsentUnlocked(userId));
+}
+
 export async function setPersistedLocationSharingConsent(
   enabled: boolean,
   userId?: string | null,
 ): Promise<void> {
-  await AsyncStorage.removeItem(LEGACY_LOCATION_SHARING_CONSENT_KEY).catch(() => undefined);
-  const uid = userId || (await AsyncStorage.getItem(ACTIVE_CONSENT_USER_KEY));
-  if (userId) {
-    await AsyncStorage.setItem(ACTIVE_CONSENT_USER_KEY, userId);
-  }
-  if (uid) {
-    await AsyncStorage.setItem(consentStorageKey(uid), enabled ? 'true' : 'false');
-  }
-  if (!enabled) {
-    await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY).catch(() => undefined);
-  }
+  return enqueueConsentOp(async () => {
+    await AsyncStorage.removeItem(LEGACY_LOCATION_SHARING_CONSENT_KEY).catch(() => undefined);
+    const uid = userId || (await AsyncStorage.getItem(ACTIVE_CONSENT_USER_KEY));
+    if (userId) {
+      await AsyncStorage.setItem(ACTIVE_CONSENT_USER_KEY, userId);
+    }
+    if (uid) {
+      await AsyncStorage.setItem(consentStorageKey(uid), enabled ? 'true' : 'false');
+    }
+    if (!enabled) {
+      if (uid) {
+        await removeEncryptedUserCache(uid, OFFLINE_PINGS_SCOPE).catch(() => undefined);
+      }
+      await AsyncStorage.removeItem(LEGACY_OFFLINE_QUEUE_KEY).catch(() => undefined);
+    }
+  });
 }
 
 export async function clearPersistedLocationSharingContext(): Promise<void> {
-  await AsyncStorage.multiRemove([
-    ACTIVE_CONSENT_USER_KEY,
-    LEGACY_LOCATION_SHARING_CONSENT_KEY,
-    OFFLINE_QUEUE_KEY,
-  ]).catch(() => undefined);
+  return enqueueConsentOp(async () => {
+    const activeUid = await AsyncStorage.getItem(ACTIVE_CONSENT_USER_KEY).catch(() => null);
+    if (activeUid) {
+      await removeEncryptedUserCache(activeUid, OFFLINE_PINGS_SCOPE).catch(() => undefined);
+    }
+    await AsyncStorage.multiRemove([
+      ACTIVE_CONSENT_USER_KEY,
+      LEGACY_LOCATION_SHARING_CONSENT_KEY,
+      LEGACY_OFFLINE_QUEUE_KEY,
+    ]).catch(() => undefined);
+  });
 }
 
 /** Write a location ping to the backend. Queues offline if unavailable. */
@@ -212,6 +256,7 @@ export async function writeLocationPing(params: {
   heading?: number;
   batteryPct?: number;
   networkStatus?: string;
+  recordedAt?: number | string;
   source: 'foreground' | 'background';
 }): Promise<void> {
   if (
@@ -234,28 +279,32 @@ export async function writeLocationPing(params: {
     battery_pct: params.batteryPct,
     network_status: params.networkStatus,
     source: 'PHONE',
-    recorded_at: new Date().toISOString(),
+    recorded_at: normalizeRecordedAtIso(params.recordedAt),
   };
 
   try {
     await locationSvc.postPing(ping);
+    await AsyncStorage.removeItem(LEGACY_OFFLINE_QUEUE_KEY).catch(() => undefined);
 
-    const queued = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
-    if (queued) {
-      const pings = JSON.parse(queued);
-      if (pings.length > 0) {
-        try {
-          const { default: apiClient } = await import('./apiClientImport');
-          await apiClient.post('/location/pings/sync', pings, { timeout: 12_000 });
-          await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY);
-        } catch (_) { /* sync failed — will retry next time */ }
-      }
+    const queued = await readEncryptedUserCache<any[]>(params.patientId, OFFLINE_PINGS_SCOPE);
+    if (queued && Array.isArray(queued.value) && queued.value.length > 0) {
+      try {
+        const { default: apiClient } = await import('./apiClientImport');
+        await apiClient.post('/location/pings/sync', queued.value, { timeout: 12_000 });
+        await removeEncryptedUserCache(params.patientId, OFFLINE_PINGS_SCOPE);
+      } catch (_) { /* sync failed — will retry next time */ }
     }
   } catch (_) {
-    const queued = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
-    const existing: any[] = queued ? JSON.parse(queued) : [];
+    await AsyncStorage.removeItem(LEGACY_OFFLINE_QUEUE_KEY).catch(() => undefined);
+    const queued = await readEncryptedUserCache<any[]>(params.patientId, OFFLINE_PINGS_SCOPE);
+    const existing: any[] = queued && Array.isArray(queued.value) ? queued.value : [];
     const updated = [...existing, ping].slice(-100);
-    await AsyncStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(updated));
+    await writeEncryptedUserCache(
+      params.patientId,
+      OFFLINE_PINGS_SCOPE,
+      updated,
+      OFFLINE_CACHE_TTLS.QUEUE_MS,
+    ).catch(() => undefined);
   }
 }
 

@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { AuthorizedAvatarImage } from '../../components/shared/AuthorizedAvatarImage';
 import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors';
 import { F } from '../../theme/fonts';
 import {
@@ -106,13 +106,16 @@ export const CaregiverDetailView: React.FC<Props> = ({
         {/* Hero Card */}
         <View style={styles.heroCard}>
           <View style={styles.heroAvatarWrap}>
-            {photoUrl ? (
-              <Image source={{ uri: photoUrl }} style={styles.heroAvatar} />
-            ) : (
-              <View style={styles.heroAvatarFallback}>
-                <Feather name="user" size={44} color={C.textMuted} />
-              </View>
-            )}
+            <AuthorizedAvatarImage
+              uri={photoUrl}
+              accessibilityLabel={`${caregiver.name} profile photo`}
+              style={styles.heroAvatar}
+              fallback={
+                <View style={styles.heroAvatarFallback}>
+                  <Feather name="user" size={44} color={C.textMuted} />
+                </View>
+              }
+            />
           </View>
 
           <Text style={styles.heroName}>{caregiver.name}</Text>

@@ -51,6 +51,7 @@ export interface PatientTelemetry {
   sharing_enabled?: boolean;
   accuracy_meters?: number | null;
   accuracy_m?: number | null;
+  speed_kmh?: number | null;
   battery_pct?: number | null;
   network_status?: string | null;
   safety_state?: string;
@@ -60,7 +61,8 @@ export interface PatientTelemetry {
   last_known_zone_name?: string | null;
   last_ping_at?: string | null;
   freshness_tier?: 'CURRENT' | 'RECENT' | 'STALE' | 'UNAVAILABLE';
-  location_freshness?: 'CURRENT' | 'RECENT' | 'STALE' | 'UNAVAILABLE';
+  location_freshness?: 'CURRENT' | 'RECENT' | 'STALE' | 'UNAVAILABLE' | 'DISABLED';
+  location_access_allowed?: boolean;
   is_low_confidence?: boolean;
   monitored_zone_count?: number;
   has_active_safe_zone?: boolean;
@@ -177,14 +179,40 @@ export async function fetchPatientTelemetry(patientId: string): Promise<PatientT
       latitude: null,
       longitude: null,
       sharing_enabled: false,
+      location_access_allowed: false,
       freshness_tier: 'UNAVAILABLE',
+      location_freshness: 'DISABLED',
     };
   }
 
   const loc = payload?.location ?? (payload?.patient_id || payload?.latitude != null ? payload : null);
-  if (!loc) return null;
+  const freshnessTier =
+    loc?.freshness_tier ?? payload?.freshness_tier ?? 'UNAVAILABLE';
+  const locationFreshness =
+    loc?.location_freshness ?? payload?.location_freshness ?? freshnessTier;
+  const accessAllowed =
+    loc?.location_access_allowed !== undefined
+      ? Boolean(loc.location_access_allowed)
+      : payload?.location_access_allowed !== undefined
+        ? Boolean(payload.location_access_allowed)
+        : true;
+
+  if (!loc) {
+    return {
+      patient_id: patientId,
+      latitude: null,
+      longitude: null,
+      sharing_enabled: sharingEnabled ?? true,
+      freshness_tier: freshnessTier,
+      location_freshness: locationFreshness,
+      ...(accessAllowed !== undefined ? { location_access_allowed: accessAllowed } : {}),
+    } as PatientTelemetry;
+  }
   return {
     ...loc,
     ...(sharingEnabled !== undefined ? { sharing_enabled: sharingEnabled } : {}),
+    freshness_tier: freshnessTier,
+    location_freshness: locationFreshness,
+    location_access_allowed: accessAllowed,
   };
 }

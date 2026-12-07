@@ -81,7 +81,11 @@ function testLocationConsentPaths() {
   const locScreen = read('src/screens/patient/PatientLocationScreen.tsx');
 
   assert.ok(geo.includes('getPersistedLocationSharingConsent') && geo.includes('setPersistedLocationSharingConsent'), 'Persisted location consent helpers defined');
-  assert.ok(geo.includes("await AsyncStorage.removeItem(OFFLINE_QUEUE_KEY)"), 'Turning off sharing clears offline ping queue');
+  assert.ok(
+    geo.includes('removeEncryptedUserCache(uid, OFFLINE_PINGS_SCOPE)') &&
+      geo.includes('LEGACY_OFFLINE_QUEUE_KEY'),
+    'Turning off sharing clears encrypted user-scoped and legacy offline ping queue',
+  );
   assert.ok(app.includes('getPersistedLocationSharingConsent'), 'App.tsx FCM background LOCATION_REQUEST enforces location sharing consent');
   assert.ok(task.includes('getPersistedLocationSharingConsent'), 'locationTask background task enforces location sharing consent');
   assert.ok(bg.includes('getPersistedLocationSharingConsent'), 'backgroundLocationService task enforces location sharing consent');
