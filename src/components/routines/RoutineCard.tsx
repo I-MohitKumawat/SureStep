@@ -36,6 +36,7 @@ import {
   getCategoryVisual,
   getRoutineTimes,
 } from '../../utils/routineUtils';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineCardProps {
   routine: RoutineDefinition;
@@ -128,6 +129,7 @@ export const RoutineCard: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'common']);
 
   const { width, fontScale } =
     useWindowDimensions();
@@ -220,7 +222,7 @@ export const RoutineCard: React.FC<
   if (showEdit && onEdit) {
     actions.push({
       key: 'edit',
-      label: 'Edit',
+      label: t('common:actions.edit'),
       icon: 'edit-2',
       color: accent,
       onPress: onEdit,
@@ -231,8 +233,8 @@ export const RoutineCard: React.FC<
     actions.push({
       key: 'toggle',
       label: isPaused
-        ? 'Resume'
-        : 'Pause',
+        ? t('routines:list.resume')
+        : t('routines:list.pause'),
 
       icon: isPaused
         ? 'play-circle'
@@ -246,7 +248,7 @@ export const RoutineCard: React.FC<
   if (showDelete && onDelete) {
     actions.push({
       key: 'delete',
-      label: 'Delete',
+      label: t('common:actions.delete'),
       icon: 'trash-2',
       color: dangerColor,
       onPress: onDelete,
@@ -408,8 +410,8 @@ export const RoutineCard: React.FC<
           }}
         >
           {isPaused
-            ? 'Paused'
-            : 'Active'}
+            ? t('routines:list.statusPaused')
+            : t('routines:list.statusActive')}
         </Text>
 
       </View>
@@ -427,7 +429,7 @@ export const RoutineCard: React.FC<
                 theme.colors.textSecondary,
             }}
           >
-            View routine
+            {t('routines:list.viewRoutine')}
           </Text>
 
           <Feather
@@ -480,7 +482,7 @@ export const RoutineCard: React.FC<
             <Pressable
               onPress={onPress}
               accessibilityRole="button"
-              accessibilityLabel={`Open ${routine.title}`}
+              accessibilityLabel={t('routines:list.openRoutineA11y', { title: routine.title })}
               className="flex-1 min-h-[46px] active:opacity-75"
             >
               {heading}
@@ -499,7 +501,7 @@ export const RoutineCard: React.FC<
             <Pressable
               onPress={onOpenMenu}
               accessibilityRole="button"
-              accessibilityLabel={`Options for ${routine.title}`}
+              accessibilityLabel={t('routines:list.optionsForA11y', { title: routine.title })}
               className="h-[44px] w-[40px] items-center justify-center rounded-[10px] active:opacity-70"
             >
 
@@ -524,7 +526,7 @@ export const RoutineCard: React.FC<
           <Pressable
             onPress={onPress}
             accessibilityRole="button"
-            accessibilityLabel={`View schedule for ${routine.title}`}
+            accessibilityLabel={t('routines:list.viewScheduleA11y', { title: routine.title })}
             className="active:opacity-75"
           >
 

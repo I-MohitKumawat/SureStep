@@ -8,7 +8,9 @@ import * as Location from 'expo-location';
 import { useAuth } from '../../hooks/useAuth';
 import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import apiClient from '../../services/apiClient';
-import { getLanguageDisplayName } from '../../constants/languages';
+import { useAppTranslation } from '../../i18n';
+import { getAppLocaleOption } from '../../i18n/config';
+import { translateApiError } from '../../i18n/errorMap';
 import type { PatientStackParams } from '../../types/navigation.types';
 import {
   SettingsPage,
@@ -26,8 +28,9 @@ type Props = NativeStackScreenProps<PatientStackParams, 'PatientSettingsScreen'>
 
 export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
   const p = useSettingsPalette();
-  const rolePalette=useRolePalette('PATIENT');
-  const { user, logout, refreshUser } = useAuth();
+  const rolePalette = useRolePalette('PATIENT');
+  const { user, logout, refreshUser, appLocale } = useAuth();
+  const { t } = useAppTranslation(['patient', 'common', 'careCircle', 'safety', 'notifications', 'errors']);
   const {
     careMode,
     canManageOwnRoutines,
@@ -36,7 +39,7 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
     hasActiveCareCircle,
   } = usePatientCareMode();
 
-  const [locationPerm, setLocationPerm] = useState<string>('Checking permission…');
+  const [locationPerm, setLocationPerm] = useState<string>(() => t('common:loading'));
   const [confirm, setConfirm] = useState<'logout' | 'delete' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,20 +50,24 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
     useCallback(() => {
       let active = true;
       void refreshUser();
-      setLocationPerm('Checking permission…');
+      setLocationPerm(t('common:loading'));
       Location.getForegroundPermissionsAsync()
         .then((r) => {
           if (active) {
-            setLocationPerm(r.granted ? 'Device permission granted' : 'Permission not granted');
+            setLocationPerm(
+              r.granted
+                ? t('caregiver:dashboard.pushGranted', { defaultValue: 'Granted' })
+                : t('safety:permissions.foregroundTitle'),
+            );
           }
         })
         .catch(() => {
-          if (active) setLocationPerm('Unable to check permission');
+          if (active) setLocationPerm(t('errors:GENERIC'));
         });
       return () => {
         active = false;
       };
-    }, [refreshUser]),
+    }, [refreshUser, t]),
   );
 
   const execute = async () => {
@@ -74,10 +81,7 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
       await logout();
       setConfirm(null);
     } catch (e: any) {
-      setError(
-        e?.response?.data?.error?.message ||
-          'Could not complete this request. Please try again.',
-      );
+      setError(translateApiError(e, t));
     } finally {
       setBusy(false);
     }
@@ -85,41 +89,43 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
 
   const modeLabel =
     careMode === 'SELF'
-      ? 'Self-managed'
+      ? t('careCircle:permissions.items.selfManagedMode')
       : careMode === 'ASSISTED'
         ? hasActiveCareCircle
-          ? 'Care Circle support'
-          : 'Assisted care'
-        : 'Care settings unavailable';
+          ? t('careCircle:manage.title')
+          : t('careCircle:permissions.items.assistedMode')
+        : t('patient:settings.careCircle');
 
   const modeDetail =
     careMode === null
-      ? 'Your current care capabilities could not be determined.'
+      ? t('errors:GENERIC')
       : canManageOwnRoutines && canFindCaregivers
-        ? 'You manage your own routines and caregiver search.'
-        : canManageOwnRoutines && !canFindCaregivers
-          ? 'You manage your own routines. Caregiver discovery is handled by your care circle.'
-          : !canManageOwnRoutines && canFindCaregivers
-            ? 'Your care circle manages your routines. You can find caregivers and view/complete your daily routines.'
-            : 'Your care network manages routines and caregivers. You can still view and complete routines.';
+        ? t('careCircle:permissions.items.selfManagedMode')
+        : t('careCircle:permissions.items.assistedMode');
 
   const locationSubtitle =
     locationSharingEnabled === false
-      ? `Sharing paused · ${locationPerm}`
+      ? `${t('safety:locationConsent.disabledLabel')} · ${locationPerm}`
       : locationSharingEnabled === true
-        ? `Sharing allowed · ${locationPerm}`
+        ? `${t('safety:locationConsent.enabledLabel')} · ${locationPerm}`
         : locationPerm;
+
+  const activeLocaleOption = getAppLocaleOption(appLocale);
 
   return (
     <>
-      <SettingsPage title="Settings" patientId={patientId} onBack={() => navigation.goBack()}>
+      <SettingsPage title={t('patient:settings.title')} subtitle={t('patient:settings.subtitle')} patientId={patientId} onBack={() => navigation.goBack()}>
         <AccountPhoto p={rolePalette}/>
-        <SettingsCard><SettingsRow title="Edit personal details" icon="person-outline" onPress={()=>navigation.navigate('PatientPersonalDetailsScreen')}/><SettingsDivider/><SettingsRow title="Sign out" icon="log-out-outline" onPress={()=>{setError(null);setConfirm('logout');}}/></SettingsCard>
+        <SettingsCard>
+          <SettingsRow title={t('patient:settings.personalDetails')} subtitle={t('patient:settings.personalDetailsDesc')} icon="person-outline" onPress={()=>navigation.navigate('PatientPersonalDetailsScreen')}/>
+          <SettingsDivider/>
+          <SettingsRow title={t('common:actions.signOut')} icon="log-out-outline" onPress={()=>{setError(null);setConfirm('logout');}}/>
+        </SettingsCard>
         <AppearanceControl p={rolePalette}/>
 
-        <SettingsHeading>My care</SettingsHeading>
+        <SettingsHeading>{t('patient:care.title')}</SettingsHeading>
         <SettingsCard>
-          <SettingsText>Care management</SettingsText>
+          <SettingsText>{t('patient:settings.careCircleDesc')}</SettingsText>
           <View className="rounded-[12px] p-3 gap-1" style={{ backgroundColor: p.tint }}>
             <Text className="font-inter-semibold text-[16px]" style={{ color: p.accent }}>
               {modeLabel}
@@ -127,47 +133,47 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
             <SettingsText muted>{modeDetail}</SettingsText>
           </View>
           <SettingsRow
-            title="Care Circle"
-            subtitle="Connect with family or manage your choices"
+            title={t('patient:settings.careCircle')}
+            subtitle={t('patient:settings.careCircleDesc')}
             icon="people-outline"
             onPress={() => navigation.navigate('PatientConnectFamilyScreen')}
           />
           <SettingsDivider />
           <SettingsRow
-            title="My care team"
+            title={t('patient:people.careTeam')}
             icon="heart-outline"
             onPress={() => navigation.navigate('PatientTabs', { screen: 'CareTab' })}
           />
         </SettingsCard>
 
-        <SettingsHeading>Preferences</SettingsHeading>
+        <SettingsHeading>{t('patient:settings.title')}</SettingsHeading>
         <SettingsCard>
           <SettingsRow
-            title="Language"
-            subtitle={getLanguageDisplayName(user?.preferred_language || (user as any)?.language)}
+            title={t('patient:settings.appLanguage')}
+            subtitle={`${activeLocaleOption.nativeLabel} (${activeLocaleOption.englishLabel})`}
             icon="globe-outline"
             onPress={() => navigation.navigate('PatientLanguageScreen')}
           />
           <SettingsDivider />
           <SettingsRow
-            title="Notifications"
-            subtitle="Manage alert preferences"
+            title={t('patient:settings.notifications')}
+            subtitle={t('notifications:settings.title')}
             icon="notifications-outline"
             onPress={() => navigation.navigate('NotificationSettingsScreen')}
           />
           <SettingsDivider />
           <SettingsRow
-            title="Location & privacy"
+            title={t('patient:settings.locationSharing')}
             subtitle={locationSubtitle}
             icon="location-outline"
             onPress={() => navigation.navigate('PatientLocationScreen')}
           />
         </SettingsCard>
 
-        <SettingsHeading>Account</SettingsHeading>
+        <SettingsHeading>{t('common:account.deleteAccountTitle')}</SettingsHeading>
         <SettingsCard>
           <SettingsRow
-            title="Delete account"
+            title={t('common:account.deleteAccountTitle')}
             danger
             icon="trash-outline"
             onPress={() => {
@@ -193,23 +199,23 @@ export const PatientSettingsScreen: React.FC<Props> = ({ navigation }) => {
           <View accessibilityViewIsModal className="w-full max-w-[420px]">
             <SettingsCard>
               <SettingsHeading>
-                {confirm === 'delete' ? 'Delete your account?' : 'Sign out?'}
+                {confirm === 'delete' ? t('common:account.deleteAccountTitle') : t('common:account.signOutConfirmTitle')}
               </SettingsHeading>
               <SettingsText muted>
                 {confirm === 'delete'
-                  ? 'Your account access will be removed. This cannot be undone. Existing care records may be retained according to the account deletion policy.'
-                  : 'You can sign in again with your phone number.'}
+                  ? t('common:dates.discardMsg')
+                  : t('common:account.signOutConfirmMsg')}
               </SettingsText>
               {error && <SettingsNotice error message={error} />}
               <SettingsButton
-                label={confirm === 'delete' ? 'Delete account' : 'Sign out'}
+                label={confirm === 'delete' ? t('common:account.deleteAccountTitle') : t('common:actions.signOut')}
                 danger={confirm === 'delete'}
                 onPress={() => void execute()}
                 busy={busy}
               />
               <SettingsButton
                 secondary
-                label="Cancel"
+                label={t('common:actions.cancel')}
                 disabled={busy}
                 onPress={() => setConfirm(null)}
               />

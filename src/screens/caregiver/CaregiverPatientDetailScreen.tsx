@@ -62,6 +62,8 @@ import { getCategoryIcon } from '../../components/shared/RoutineCapsule';
 import { formatLocalYYYYMMDD } from '../../utils/dateUtils';
 import { parseRoutineContent } from '../../utils/routineUtils';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 
 type CaregiverDepartureReason =
   | 'PERSONAL_CIRCUMSTANCES'
@@ -72,14 +74,14 @@ type CaregiverDepartureReason =
   | 'ROLE_NO_LONGER_SUITABLE'
   | 'OTHER';
 
-const CAREGIVER_RESIGNATION_OPTIONS: { reason: CaregiverDepartureReason; label: string; desc: string }[] = [
-  { reason: 'PERSONAL_CIRCUMSTANCES', label: 'Personal Circumstances', desc: 'Family or personal situation requires ending care' },
-  { reason: 'SCHEDULE_CONFLICT', label: 'Schedule Conflict', desc: 'Timing or shift availability has changed' },
-  { reason: 'OUTSIDE_SERVICE_AREA', label: 'Outside Service Area', desc: 'Relocation or distance makes visits difficult' },
-  { reason: 'CARE_NEEDS_CHANGED', label: 'Care Needs Changed', desc: 'Patient requirements differ from my capabilities' },
-  { reason: 'CAPACITY_CONSTRAINT', label: 'Capacity Constraint', desc: 'Caseload or working hours are full' },
-  { reason: 'ROLE_NO_LONGER_SUITABLE', label: 'Role No Longer Suitable', desc: 'Care arrangement is no longer a mutual fit' },
-  { reason: 'OTHER', label: 'Other', desc: 'Other circumstances (specify in notes)' },
+const CAREGIVER_RESIGNATION_REASONS: CaregiverDepartureReason[] = [
+  'PERSONAL_CIRCUMSTANCES',
+  'SCHEDULE_CONFLICT',
+  'OUTSIDE_SERVICE_AREA',
+  'CARE_NEEDS_CHANGED',
+  'CAPACITY_CONSTRAINT',
+  'ROLE_NO_LONGER_SUITABLE',
+  'OTHER',
 ];
 
 import {
@@ -103,6 +105,7 @@ const TAB_ICON_COMPONENTS: Record<CaregiverTab, React.FC<{ active: boolean; colo
 };
 
 export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { t } = useAppTranslation('caregiver');
   const C = useScreenColors('CAREGIVER');
   const resignStyles=makeLocalStyles(C);
   const { styles, rSumStyles } = useDashboardStyles();
@@ -186,7 +189,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
 
   const handleSubmitNotice = async () => {
     if (!currentCircleId || !caregiverRelationship) {
-      Alert.alert('Error', 'No active care relationship found.');
+      Alert.alert(t('patientDetail.submitNoticeErrorTitle'), t('patientDetail.noActiveRel'));
       return;
     }
 
@@ -198,15 +201,15 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
       });
       setShowNoticeModal(false);
       Alert.alert(
-        isSafetyException ? 'Relationship Ended' : 'Departure Notice Submitted',
+        isSafetyException ? t('patientDetail.relEndedTitle') : t('patientDetail.noticeSubmittedTitle'),
         isSafetyException
-          ? 'Your relationship has been terminated immediately for safety reasons and the Care Circle has been notified.'
-          : 'Your departure notice has been recorded. The relationship remains active for seven days and then terminates automatically.',
+          ? t('patientDetail.relEndedBody')
+          : t('patientDetail.noticeSubmittedBody'),
       );
       void loadRelationshipInfo();
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Failed to submit departure notice.';
-      Alert.alert('Submission Error', msg);
+      const msg = translateApiError(err, t, 'caregiver:patientDetail.submitNoticeErrorBody');
+      Alert.alert(t('patientDetail.submitNoticeErrorTitle'), msg);
     } finally {
       setSubmittingNotice(false);
     }
@@ -430,16 +433,16 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
 
   const routineCallouts = useMemo(() => {
     const out: Array<{ id: string; emoji: string; title: string; message: string; severity: 'high' | 'medium' }> = [];
-    for (const t of patientTasks) {
-      if (t.status === 'overdue') out.push({ id: `overdue-${t.id}`, emoji: t.icon ?? '', title: 'Overdue — act now',   message: t.title, severity: 'high' });
+    for (const tk of patientTasks) {
+      if (tk.status === 'overdue') out.push({ id: `overdue-${tk.id}`, emoji: tk.icon ?? '', title: t('patientDetail.overdueActNow'), message: tk.title, severity: 'high' });
     }
     return out.filter(c => !dismissedCallouts.has(c.id));
-  }, [patientTasks, dismissedCallouts]);
+  }, [patientTasks, dismissedCallouts, t]);
 
   const nonRoutineAlerts = useMemo(() => {
     const out: Array<{ id: string; type: string; emoji: string; title: string; message: string; severity: 'critical' | 'high' | 'medium' | 'low' }> = [];
     if (batteryLevel !== null && batteryLevel < 20) {
-      out.push({ id: 'battery-low', type: 'battery_critical', emoji: '🔋', title: 'Critical Battery', message: `Device battery at ${batteryLevel}%`, severity: 'high' });
+      out.push({ id: 'battery-low', type: 'battery_critical', emoji: '🔋', title: t('patientDetail.criticalBattery'), message: t('patientDetail.batteryAt', { pct: batteryLevel }), severity: 'high' });
     }
     const deltaMs = Date.now() - coordsTs;
     const isFreshLocation =
@@ -449,15 +452,15 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
       (accuracyM == null || accuracyM <= 50);
     if (isFreshLocation && patientCoords && zones.length > 0) {
       const breach = checkBreach(patientCoords, zones);
-      if (breach.status === 'breach') out.push({ id: 'geo-outside', type: 'geofence_breach', emoji: '📍', title: 'Outside safe zone', message: `${Math.round(breach.distanceM)}m beyond boundary`, severity: 'high' });
-      else if (breach.status === 'approaching') out.push({ id: 'geo-approaching', type: 'geofence_approaching', emoji: '🚶', title: 'Approaching zone boundary', message: `${Math.round(breach.marginM)}m from edge`, severity: 'medium' });
+      if (breach.status === 'breach') out.push({ id: 'geo-outside', type: 'geofence_breach', emoji: '📍', title: t('patientDetail.outsideSafeZone'), message: t('patientDetail.beyondBoundary', { meters: Math.round(breach.distanceM) }), severity: 'high' });
+      else if (breach.status === 'approaching') out.push({ id: 'geo-approaching', type: 'geofence_approaching', emoji: '🚶', title: t('patientDetail.approachingBoundary'), message: t('patientDetail.fromEdge', { meters: Math.round(breach.marginM) }), severity: 'medium' });
     }
-    if (unackedAlerts > 0) out.push({ id: 'geo-unacked', type: 'geofence_unacked', emoji: '🔔', title: 'Unresolved alerts', message: `${unackedAlerts} alert${unackedAlerts > 1 ? 's' : ''} active`, severity: 'medium' });
+    if (unackedAlerts > 0) out.push({ id: 'geo-unacked', type: 'geofence_unacked', emoji: '🔔', title: t('patientDetail.unresolvedAlerts'), message: t('patientDetail.alertsActive', { count: unackedAlerts }), severity: 'medium' });
     return out.sort((a, b) => ['critical','high','medium','low'].indexOf(a.severity) - ['critical','high','medium','low'].indexOf(b.severity));
-  }, [batteryLevel, coordsTs, accuracyM, patientCoords, zones, unackedAlerts]);
+  }, [batteryLevel, coordsTs, accuracyM, patientCoords, zones, unackedAlerts, t]);
 
   if (routinePermissions.permissionsLoading || !routinePermissions.canViewRoutines) {
-    return <ScreenContainer edges={['top','bottom','left','right']} style={styles.screen}><View style={{padding:20,gap:16}}><Pressable accessibilityRole="button" onPress={()=>navigation.goBack()} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:C.accent}}>← Back</Text></Pressable>{routinePermissions.permissionsLoading?<ActivityIndicator color={C.accent}/>:<Text style={{color:C.textPrimary}}>This patient's care information is unavailable.</Text>}</View></ScreenContainer>;
+    return <ScreenContainer edges={['top','bottom','left','right']} style={styles.screen}><View style={{padding:20,gap:16}}><Pressable accessibilityRole="button" onPress={()=>navigation.goBack()} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:C.accent}}>← {t('common:actions.back')}</Text></Pressable>{routinePermissions.permissionsLoading?<ActivityIndicator color={C.accent}/>:<Text style={{color:C.textPrimary}}>{t('patientDetail.infoUnavailable')}</Text>}</View></ScreenContainer>;
   }
   return (
     <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
@@ -465,7 +468,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
         {/* Top nav row */}
         <View style={styles.topNavRow}>
           <Pressable onPress={() => navigation.goBack()} style={styles.backNavBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={styles.backNavText}>← Back</Text>
+            <Text style={styles.backNavText}>← {t('common:actions.back')}</Text>
           </Pressable>
         </View>
 
@@ -533,7 +536,9 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
             return (
               <Pressable key={tab} onPress={() => setActiveTab(tab)} style={styles.bottomTab}>
                 <View style={styles.bottomTabIconWrap}><Icon active={isActive} color={isActive?C.accent:C.textMuted} /></View>
-                <Text style={[styles.bottomLabel, isActive && styles.bottomLabelActive]}>{tab==='Home'?'Overview':tab==='Manage'?'Care plan':tab}</Text>
+                <Text style={[styles.bottomLabel, isActive && styles.bottomLabelActive]}>
+                  {tab === 'Home' ? t('patientDetail.tabOverview') : tab === 'Manage' ? t('patientDetail.tabCarePlan') : t('patientDetail.tabAlerts')}
+                </Text>
                 {isActive && <View style={styles.activeIndicator} />}
               </Pressable>
             );
@@ -546,14 +551,14 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
         <Pressable style={rSumStyles.overlay} onPress={() => setShowRoutineSummary(false)}>
           <Pressable style={rSumStyles.sheet} onPress={e => e.stopPropagation()}>
             <View style={rSumStyles.handle} />
-            <Text style={rSumStyles.sheetTitle}>Routine Overview</Text>
-            <Text style={rSumStyles.sheetSub}>Daily tasks for {patientName}</Text>
+            <Text style={rSumStyles.sheetTitle}>{t('patientDetail.routineOverviewTitle')}</Text>
+            <Text style={rSumStyles.sheetSub}>{t('patientDetail.dailyTasksFor', { name: patientName })}</Text>
             <ScrollView showsVerticalScrollIndicator={false} style={{ marginTop: 4 }}>
-              {patientTasks.length === 0 && <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 24 }}>No routines added yet.</Text>}
+              {patientTasks.length === 0 && <Text style={{ color: C.textMuted, textAlign: 'center', marginTop: 24 }}>{t('patientDetail.noRoutinesYet')}</Text>}
               {[
-                { filter: (t: typeof patientTasks[0]) => t.status === 'overdue', bg: '#FEF2F2', border: '#FECACA', label: 'Overdue',   dot: '#DC2626', textColor: '#991B1B' },
-                { filter: (t: typeof patientTasks[0]) => t.status === 'pending', bg: '#FFFBEB', border: '#FDE68A', label: 'Pending',   dot: '#F59E0B', textColor: '#92400E' },
-                { filter: (t: typeof patientTasks[0]) => t.status === 'done',    bg: '#F0FDF4', border: '#BBF7D0', label: 'Completed', dot: '#10B981', textColor: '#065F46' },
+                { filter: (tk: typeof patientTasks[0]) => tk.status === 'overdue', bg: '#FEF2F2', border: '#FECACA', label: t('patientDetail.sectionOverdue'),   dot: '#DC2626', textColor: '#991B1B' },
+                { filter: (tk: typeof patientTasks[0]) => tk.status === 'pending', bg: '#FFFBEB', border: '#FDE68A', label: t('patientDetail.sectionPending'),   dot: '#F59E0B', textColor: '#92400E' },
+                { filter: (tk: typeof patientTasks[0]) => tk.status === 'done',    bg: '#F0FDF4', border: '#BBF7D0', label: t('patientDetail.sectionCompleted'), dot: '#10B981', textColor: '#065F46' },
               ].map(section => {
                 const filtered = patientTasks.filter(section.filter);
                 if (!filtered.length) return null;
@@ -563,20 +568,20 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                       <View style={[rSumStyles.sectionDot, { backgroundColor: section.dot }]} />
                       <Text style={[rSumStyles.sectionTitle, { color: section.textColor }]}>{section.label} ({filtered.length})</Text>
                     </View>
-                    {filtered.map(t => (
+                    {filtered.map(tk => (
                       <Pressable
-                        key={t.id}
+                        key={tk.id}
                         onPress={() => {
                           setShowRoutineSummary(false);
                           setViewingOverviewTask({
-                            id: t.id,
-                            patientId: t.patientId,
-                            title: t.title,
-                            time: t.time,
-                            instructions: t.instructions ?? null,
-                            notes: t.notes ?? null,
-                            description: t.description ?? null,
-                            instructionsMd: t.instructionsMd ?? null,
+                            id: tk.id,
+                            patientId: tk.patientId,
+                            title: tk.title,
+                            time: tk.time,
+                            instructions: tk.instructions ?? null,
+                            notes: tk.notes ?? null,
+                            description: tk.description ?? null,
+                            instructionsMd: tk.instructionsMd ?? null,
                           });
                         }}
                         style={[
@@ -585,14 +590,14 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                         ]}
                       >
                         <View style={{ marginRight: 10, width: 24, alignItems: 'center', justifyContent: 'center' }}>
-                          <Feather name={getCategoryIcon(t.category) as any} size={18} color={section.textColor} />
+                          <Feather name={getCategoryIcon(tk.category) as any} size={18} color={section.textColor} />
                         </View>
                         <View style={{ flex: 1 }}>
-                          <Text style={[rSumStyles.taskTitle, { color: section.textColor }]}>{t.title}</Text>
+                          <Text style={[rSumStyles.taskTitle, { color: section.textColor }]}>{tk.title}</Text>
                           <Text style={rSumStyles.taskMeta}>
-                            {t.time}
-                            {parseRoutineContent(t).steps[0]?.title
-                              ? ` · ${parseRoutineContent(t).steps[0]!.title}`
+                            {tk.time}
+                            {parseRoutineContent(tk).steps[0]?.title
+                              ? ` · ${parseRoutineContent(tk).steps[0]!.title}`
                               : ''}
                           </Text>
                         </View>
@@ -604,7 +609,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
               })}
             </ScrollView>
             <Pressable style={rSumStyles.closeBtn} android_ripple={{ color: 'rgba(255,255,255,0.22)' }} onPress={() => setShowRoutineSummary(false)}>
-              <Text style={rSumStyles.closeBtnText}>Close</Text>
+              <Text style={rSumStyles.closeBtnText}>{t('common:actions.close')}</Text>
             </Pressable>
           </Pressable>
         </Pressable>
@@ -639,37 +644,37 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
           />
           <View style={resignStyles.modalSheet}>
             <View style={resignStyles.modalHandle} />
-            <Text style={resignStyles.modalTitle}>Submit Departure Notice</Text>
+            <Text style={resignStyles.modalTitle}>{t('patientDetail.noticeModalTitle')}</Text>
             <Text style={resignStyles.modalSub}>
-              Give notice for your care relationship with {patientName}.
+              {t('patientDetail.noticeModalSub', { name: patientName })}
             </Text>
 
             <View style={resignStyles.noticeBanner}>
               <Feather name="alert-triangle" size={18} color="#B45309" style={{ marginTop: 2 }} />
               <View style={{ flex: 1, marginLeft: 10 }}>
                 <Text style={resignStyles.noticeTitle}>
-                  {isSafetyException ? 'Immediate safety termination' : 'Care remains active for 7 days'}
+                  {isSafetyException ? t('patientDetail.safetyTermBannerTitle') : t('patientDetail.sevenDaysBannerTitle')}
                 </Text>
                 <Text style={resignStyles.noticeText}>
                   {isSafetyException
-                    ? 'Use this only when continuing care creates an immediate personal or safety risk. The relationship ends immediately and the Care Circle is notified.'
-                    : 'Your relationship stays active for the seven-day notice period, and your existing care access continues until it ends.'}
+                    ? t('patientDetail.safetyTermBannerBody')
+                    : t('patientDetail.sevenDaysBannerBody')}
                 </Text>
               </View>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} style={resignStyles.formScroll} contentContainerStyle={{ paddingBottom: 16 }}>
-              <Text style={resignStyles.fieldLabel}>REASON FOR DEPARTURE</Text>
-              {CAREGIVER_RESIGNATION_OPTIONS.map(opt => {
-                const isSelected = noticeReason === opt.reason;
+              <Text style={resignStyles.fieldLabel}>{t('patientDetail.reasonLabel')}</Text>
+              {CAREGIVER_RESIGNATION_REASONS.map(reasonKey => {
+                const isSelected = noticeReason === reasonKey;
                 return (
                   <Pressable
-                    key={opt.reason}
+                    key={reasonKey}
                     style={[
                       resignStyles.reasonOption,
                       isSelected && resignStyles.reasonOptionSelected,
                     ]}
-                    onPress={() => setNoticeReason(opt.reason)}
+                    onPress={() => setNoticeReason(reasonKey)}
                     disabled={submittingNotice}
                   >
                     <View style={[resignStyles.radioCircle, isSelected && resignStyles.radioCircleSelected]}>
@@ -677,9 +682,9 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                     </View>
                     <View style={{ flex: 1, marginLeft: 10 }}>
                       <Text style={[resignStyles.reasonTitle, isSelected && resignStyles.reasonTitleSelected]}>
-                        {opt.label}
+                        {(t as any)(`patientDetail.reasons.${reasonKey}.label`)}
                       </Text>
-                      <Text style={resignStyles.reasonDesc}>{opt.desc}</Text>
+                      <Text style={resignStyles.reasonDesc}>{(t as any)(`patientDetail.reasons.${reasonKey}.desc`)}</Text>
                     </View>
                   </Pressable>
                 );
@@ -694,9 +699,9 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                   {isSafetyException && <View style={resignStyles.radioDot} />}
                 </View>
                 <View style={{ flex: 1, marginLeft: 10 }}>
-                  <Text style={resignStyles.reasonTitle}>Immediate safety exception</Text>
+                  <Text style={resignStyles.reasonTitle}>{t('patientDetail.immediateExceptionTitle')}</Text>
                   <Text style={resignStyles.reasonDesc}>
-                    End the relationship immediately instead of serving the seven-day notice period.
+                    {t('patientDetail.immediateExceptionDesc')}
                   </Text>
                 </View>
               </Pressable>
@@ -708,7 +713,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                 onPress={() => setShowNoticeModal(false)}
                 disabled={submittingNotice}
               >
-                <Text style={resignStyles.cancelBtnText}>Cancel</Text>
+                <Text style={resignStyles.cancelBtnText}>{t('common:actions.cancel')}</Text>
               </Pressable>
               <Pressable
                 style={[resignStyles.submitBtn, submittingNotice && { opacity: 0.7 }]}
@@ -718,7 +723,7 @@ export const CaregiverPatientDetailScreen: React.FC<Props> = ({ navigation, rout
                 {submittingNotice ? (
                   <ActivityIndicator size="small" color="#fff" />
                 ) : (
-                  <Text style={resignStyles.submitBtnText}>Submit Notice</Text>
+                  <Text style={resignStyles.submitBtnText}>{t('patientDetail.submitNoticeBtn')}</Text>
                 )}
               </Pressable>
             </View>

@@ -2,21 +2,26 @@ import React, { useRef, useState } from 'react';
 import { Modal, View, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import type { FamilyStackParams } from '../../types/navigation.types';
+import { useAuth } from '../../context/AuthContext';
 import { useFamilyContext } from '../../context/FamilyContext';
 import { createCareCircle } from '../../services/careCircleService';
 import { CreateCareCircleForm } from '../../components/care-circle/CreateCareCircleForm';
 import { FamilyButton, FT, useFamilyPalette } from '../../components/family/FamilyUI';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 
-type Props = NativeStackScreenProps<FamilyStackParams, 'CreateCareCircleScreen'>;
+type Props = NativeStackScreenProps<any>;
 type Result = { title: string; message: string; success: boolean; closeScreen: boolean };
 export const CreateCareCircleScreen: React.FC<Props> = ({ navigation }) => {
+  const { user } = useAuth();
+  const { t } = useAppTranslation(['careCircle', 'common', 'errors']);
   const { reloadFamilyData, setActiveCircleId } = useFamilyContext();
   const p = useFamilyPalette();
   const [name, setName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const inFlight = useRef(false);
+  const isCaregiver = user?.role === 'CAREGIVER';
   const dismiss = () => { const goBack = result?.closeScreen; setResult(null); if (goBack) navigation.goBack(); };
   const handleCreate = async () => {
     const trimmed = name.trim();
@@ -24,18 +29,27 @@ export const CreateCareCircleScreen: React.FC<Props> = ({ navigation }) => {
     inFlight.current = true; setSubmitting(true);
     try {
       const circle = await createCareCircle(trimmed);
-      if (circle?.id) setActiveCircleId(circle.id);
-      let message = `“${trimmed}” has been created. You can now invite people to your circle.`;
-      try { await reloadFamilyData(); } catch { message = 'Your circle was created. Refresh People to load it.'; }
-      setResult({ title: 'Care Circle created', message, success: true, closeScreen: true });
+      if (!isCaregiver && circle?.id) setActiveCircleId(circle.id);
+      let message = t('careCircle:create.createdBody', { name: trimmed });
+      if (!isCaregiver) {
+        try { await reloadFamilyData(); } catch { message = t('careCircle:create.createdRefreshFallback'); }
+      }
+      setResult({ title: t('careCircle:create.createdTitle'), message, success: true, closeScreen: true });
     } catch (err: any) {
       const body = err?.response?.data;
       const code = body?.error?.code ?? body?.code ?? err?.code;
       if (code === 'ACTIVE_CIRCLE_EXISTS') {
-        try { await reloadFamilyData(); } catch { /* User can retry from People. */ }
-        setResult({ title: 'You already have a circle', message: 'Return to People to view your existing Care Circle.', success: false, closeScreen: true });
+        if (!isCaregiver) {
+          try { await reloadFamilyData(); } catch { /* User can retry from People. */ }
+        }
+        setResult({
+          title: t('careCircle:create.alreadyActiveTitle'),
+          message: isCaregiver ? t('careCircle:create.alreadyActiveCaregiver') : t('careCircle:create.alreadyActiveFamily'),
+          success: false,
+          closeScreen: true,
+        });
       } else {
-        setResult({ title: 'Could not create your circle', message: 'Please check your connection and try again.', success: false, closeScreen: false });
+        setResult({ title: t('careCircle:create.createFailedTitle'), message: translateApiError(err, t, 'careCircle:create.createFailedBody'), success: false, closeScreen: false });
       }
     } finally { inFlight.current = false; setSubmitting(false); }
   };
@@ -49,7 +63,7 @@ export const CreateCareCircleScreen: React.FC<Props> = ({ navigation }) => {
             <FT size={23} kind="heading" style={{ textAlign: 'center' }}>{result?.title}</FT>
             <FT color={p.muted} style={{ textAlign: 'center' }}>{result?.message}</FT>
           </ScrollView>
-          <FamilyButton label={result?.closeScreen ? 'Continue' : 'Try again'} onPress={dismiss} />
+          <FamilyButton label={result?.closeScreen ? t('common:actions.continue') : t('common:actions.tryAgain')} onPress={dismiss} />
         </View>
       </View>
     </Modal>

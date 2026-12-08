@@ -25,6 +25,7 @@ import {
   type GeofenceZone,
   type Coords,
 } from '../../utils/geofenceUtils';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverPatientLocationEditScreen'>;
 
@@ -82,6 +83,7 @@ const getZoneTheme = (label: string) => {
 };
 
 export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { t } = useAppTranslation('caregiver');
   const C = useScreenColors('CAREGIVER');
   const styles = makeStyles(C);
 
@@ -142,9 +144,9 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {/* Title Section */}
         <View style={styles.titleSection}>
-          <Text style={styles.mainTitle}>Safe Places</Text>
-          <Text style={styles.subTitle}>View monitored places · changes are managed by the Circle owner</Text>
-          {!loading&&!patientCoords?<Text style={styles.subTitle}>Patient location unavailable. No patient marker is shown.</Text>:null}
+          <Text style={styles.mainTitle}>{t('locationEdit.title')}</Text>
+          <Text style={styles.subTitle}>{t('locationEdit.subtitle')}</Text>
+          {!loading&&!patientCoords?<Text style={styles.subTitle}>{t('locationEdit.locationUnavailable')}</Text>:null}
         </View>
 
         {/* Map Preview Card */}
@@ -169,8 +171,8 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
                     radius: z.radiusM,
                     boundaryType: z.boundaryType,
                   }))}
-                  members={patientCoords?[{id:'patient',name:patientName||'Patient',role:'PATIENT',coords:patientCoords,status:'Reported location',subLabel:'Reported location'}]:[]}
-                  fallbackPatientName={patientName || 'Patient'}
+                  members={patientCoords?[{id:'patient',name:patientName||t('locationEdit.patientFallback'),role:'PATIENT',coords:patientCoords,status:t('locationEdit.reportedLocation'),subLabel:t('locationEdit.reportedLocation')}]:[]}
+                  fallbackPatientName={patientName || t('locationEdit.patientFallback')}
                   style={styles.map}
                 />
               </MapErrorBoundary>
@@ -198,14 +200,14 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
 
         {/* Section Heading */}
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Trusted Places</Text>
-          <Text style={styles.placesCount}>{zones.length} places</Text>
+          <Text style={styles.sectionTitle}>{t('locationEdit.trustedPlaces')}</Text>
+          <Text style={styles.placesCount}>{t('locationEdit.placesCount', { count: zones.length })}</Text>
         </View>
 
         {/* Places Card List */}
         {zones.length === 0 && !loading ? (
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>No safe places configured yet.</Text>
+            <Text style={styles.emptyText}>{t('locationEdit.emptyPlaces')}</Text>
           </View>
         ) : (
           zones.map(z => {
@@ -229,7 +231,7 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
 
                   <View style={styles.metaContainer}>
                     <Text style={styles.placeName}>{z.label}</Text>
-                    <Text style={styles.placeRadius}>{z.radiusM}m radius</Text>
+                    <Text style={styles.placeRadius}>{t('locationEdit.radiusMeters', { meters: z.radiusM })}</Text>
                   </View>
                 </View>
               </View>
@@ -240,7 +242,7 @@ export const CaregiverPatientLocationEditScreen: React.FC<Props> = ({ navigation
         <View style={styles.ownerNote}>
           <Ionicons name="information-circle-outline" size={16} color="#6B7280" />
           <Text style={styles.ownerNoteText}>
-            Only the Care Circle Owner can add or change Safe Zones.
+            {t('locationEdit.ownerOnlyNote')}
           </Text>
         </View>
       </ScrollView>

@@ -22,16 +22,26 @@ import * as Battery from 'expo-battery';
 import type { UserRoleType } from '../types/enums';
 import type { CareContext } from '../types/api.types';
 import { resolveLanguageCode } from '../constants/languages';
+import i18n, {
+  changeAuthenticatedAppLocale,
+  flushPendingAccountLocaleSync,
+  getActiveAppLocale,
+  restoreGuestAppLocale,
+  syncAccountLocaleOnSession,
+} from '../i18n';
+import type { ReleasedAppLocale } from '../i18n/config';
+import { bootstrapLocalNotifications } from '../services/localAlarmService';
 import { setFirebaseTokenResolver, clearFirebaseTokenResolver } from '../services/apiClient';
 import { connectSocket, disconnectSocket, getSocket, setSocketTokenResolver } from '../services/socketClient';
-import { getMe, getPatientProfile, updateMyPreferences } from '../services/userService';
-import { bootstrapFcmToken } from '../services/fcmTokenService';
-import { bootstrapExpoPushToken } from '../services/expoPushService';
+import { getMe, getPatientProfile, updateMe, updateMyPreferences } from '../services/userService';
+import { bootstrapFcmToken, unregisterCurrentPushDevice } from '../services/fcmTokenService';
 import locationService from '../services/locationService';
 import {
   clearPersistedLocationSharingContext,
   getCareLocationSharingConsent,
+  loadSyncedMemberLocationConsent,
   setPersistedLocationSharingConsent,
+  subscribeCareLocationConsentChanges,
 } from '../utils/geofenceUtils';
 import { stopAllPatientLocationTracking } from '../utils/locationTask';
 import {
@@ -64,6 +74,7 @@ export type AuthUser = {
   role:                UserRoleType | 'NEW_USER';
   photo_url?:          string;
   preferred_language?: string;
+  app_locale?:         string;
   city?:               string;
   date_of_birth?:      string;
   gender?:             string;
@@ -89,6 +100,11 @@ type AuthContextValue = {
   offlineCachedAt:      number | null;
   offlineEmergencyContact: OfflineCachedEmergencyContact | null;
   suppressEarlyRoutineConfirmation: boolean;
+  appLocale:            ReleasedAppLocale;
+  changeAppLocale:      (nextLocale: string) => Promise<ReleasedAppLocale>;
+  postOnboardingRoute:  'CaregiverProfileEditScreen' | 'CaregiverServicesScreen' | null;
+  setPostOnboardingRoute: (route: 'CaregiverProfileEditScreen' | 'CaregiverServicesScreen' | null) => void;
+  consumePostOnboardingRoute: () => 'CaregiverProfileEditScreen' | 'CaregiverServicesScreen' | null;
   retryAuth:            () => Promise<void>;
   refreshUser:          (force?: boolean) => Promise<RefreshUserResult>;
   enterOfflineMode:     () => Promise<boolean>;
@@ -154,6 +170,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [offlineAvailable,    setOfflineAvailable]    = useState(false);
   const [offlineCachedAt,     setOfflineCachedAt]     = useState<number | null>(null);
   const [offlineEmergencyContact, setOfflineEmergencyContact] = useState<OfflineCachedEmergencyContact | null>(null);
+  const [appLocale,           setAppLocale]           = useState<ReleasedAppLocale>(() => getActiveAppLocale());
+  const [postOnboardingRoute, setPostOnboardingRoute] = useState<'CaregiverProfileEditScreen' | 'CaregiverServicesScreen' | null>(null);
+  const postOnboardingRouteRef = useRef<'CaregiverProfileEditScreen' | 'CaregiverServicesScreen' | null>(null);
+  postOnboardingRouteRef.current = postOnboardingRoute;
+  const consumePostOnboardingRoute = useCallback(() => {
+    const r = postOnboardingRouteRef.current;
+    postOnboardingRouteRef.current = null;
+    setPostOnboardingRoute(null);
+    return r;
+  }, []);
   const resolutionSeq = useRef(0);
   const offlineSnapshotRef = useRef<OfflineAuthSnapshot | null>(null);
   const lastResolvedUserIdRef = useRef<string | null>(null);
@@ -173,8 +199,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     mountedRef.current = true;
+    const onLanguageChanged = (lng: string) => {
+      if (!mountedRef.current) return;
+      setAppLocale(getActiveAppLocale());
+      void bootstrapLocalNotifications(Boolean(lng)).catch(() => {});
+    };
+    i18n.on('languageChanged', onLanguageChanged);
     return () => {
       mountedRef.current = false;
+      i18n.off('languageChanged', onLanguageChanged);
       resolutionSeq.current++;
       inFlightResolveRef.current = null;
     };
@@ -248,6 +281,17 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       );
 
       if (!isProfileComplete) {
+        const syncedNoProfileLocale = await syncAccountLocaleOnSession(
+          dbUser.id,
+          dbUser.app_locale ?? resCareContext?.preferences?.appLocale ?? null,
+          async (locale) => {
+            await updateMe({ app_locale: locale });
+          },
+        );
+        if (currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) {
+          return { status: null };
+        }
+        setAppLocale(syncedNoProfileLocale);
         setOfflineCacheActiveUser(null);
         void purgeOfflineCacheForUser(dbUser.id, fbUser.uid);
         offlineSnapshotRef.current = null;
@@ -257,6 +301,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           name:      dbUser.name || '',
           role:      roleCandidate,
           photo_url: dbUser.photo_url || undefined,
+          preferred_language: resolveLanguageCode(dbUser.preferred_language),
+          app_locale: syncedNoProfileLocale,
           suppress_early_routine_confirmation: suppressEarly,
         });
         setCareContext(resCareContext);
@@ -272,6 +318,18 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         return { status: 'no_profile' };
       }
 
+      const syncedAccountLocale = await syncAccountLocaleOnSession(
+        dbUser.id,
+        dbUser.app_locale ?? resCareContext?.preferences?.appLocale ?? null,
+        async (locale) => {
+          await updateMe({ app_locale: locale });
+        },
+      );
+      if (!mountedRef.current || currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid) {
+        return { status: null };
+      }
+      setAppLocale(syncedAccountLocale);
+
       const resolvedUser: AuthUser = {
         id:                  dbUser.id,
         phone:               dbUser.phone || fbUser.phoneNumber || '',
@@ -279,6 +337,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         role:                roleCandidate,
         photo_url:           dbUser.photo_url || undefined,
         preferred_language:  resolveLanguageCode(dbUser.preferred_language),
+        app_locale:          syncedAccountLocale,
         city:                dbUser.city || undefined,
         date_of_birth:       dbUser.date_of_birth || undefined,
         gender:              dbUser.gender || undefined,
@@ -396,12 +455,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       console.log('[AUTH] Status transition -> authenticated');
       setStatus('authenticated');
       void (async () => {
-        if (currentSeq !== resolutionSeq.current) return;
-        const fcmRegistered = await bootstrapFcmToken();
-        if (currentSeq !== resolutionSeq.current) return;
-        if (!fcmRegistered) {
-          await bootstrapExpoPushToken();
-        }
+        await bootstrapFcmToken({
+          requestPermission: false,
+          shouldAbort: () =>
+            currentSeq !== resolutionSeq.current || getAuth().currentUser?.uid !== fbUser.uid,
+        });
       })();
       return { status: 'authenticated' };
     } catch (err: any) {
@@ -530,6 +588,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setActiveRole('PATIENT');
     setOfflineCachedAt(snap.verifiedAt);
     setOfflineEmergencyContact(snap.emergencyContact ?? null);
+    const offlineLocale = await syncAccountLocaleOnSession(
+      snap.user.id,
+      snap.user.app_locale ?? snap.careContext?.preferences?.appLocale ?? null,
+      async () => {},
+    );
+    setAppLocale(offlineLocale);
     setIsOfflineMode(true);
     setNetworkError(true);
     const sharingEnabled = snap.careContext?.profiles?.locationSharingEnabled === true;
@@ -591,6 +655,54 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }, [user?.id, user?.role]);
 
+  const changeAppLocale = useCallback(async (nextLocale: string): Promise<ReleasedAppLocale> => {
+    const activeUserId = userRef.current?.id;
+    const activeFbUid = getAuth().currentUser?.uid ?? null;
+    if (!activeUserId) {
+      return appLocale;
+    }
+
+    const updated = await changeAuthenticatedAppLocale(
+      activeUserId,
+      nextLocale,
+      async (locale) => {
+        // Strictly send app_locale only — never overwrite preferred_language or spoken languages
+        await updateMe({ app_locale: locale });
+      },
+      () => lastResolvedUserIdRef.current === activeUserId && getAuth().currentUser?.uid === activeFbUid,
+    );
+
+    if (lastResolvedUserIdRef.current === activeUserId) {
+      setAppLocale(updated);
+      setUser((prev) => (prev && prev.id === activeUserId ? { ...prev, app_locale: updated } : prev));
+      setCareContext((prev) =>
+        prev
+          ? {
+              ...prev,
+              preferences: {
+                suppressEarlyRoutineConfirmation: Boolean(prev.preferences?.suppressEarlyRoutineConfirmation),
+                appLocale: updated,
+              },
+            }
+          : prev,
+      );
+      if (userRef.current?.role === 'PATIENT' && activeFbUid) {
+        void updateOfflineAuthSnapshotFields(activeFbUid, activeUserId, (prev) => ({
+          ...prev,
+          user: { ...prev.user, app_locale: updated },
+          careContext: {
+            ...prev.careContext,
+            preferences: {
+              suppressEarlyRoutineConfirmation: Boolean(prev.careContext?.preferences?.suppressEarlyRoutineConfirmation),
+              appLocale: updated,
+            },
+          },
+        }));
+      }
+    }
+    return updated;
+  }, [appLocale]);
+
   const retryAuth = useCallback(async () => {
     const authInstance = getAuth();
     if (authInstance.currentUser) {
@@ -642,6 +754,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         setOfflineCachedAt(null);
         setOfflineEmergencyContact(null);
         setStatus('unauthenticated');
+        void restoreGuestAppLocale().then((loc) => {
+          if (mountedRef.current) setAppLocale(loc);
+        }).catch(() => {});
         void (prevUserId || prevUid ? purgeOfflineCacheForUser(prevUserId, prevUid) : purgeAllOfflineCaches());
         void clearPersistedLocationSharingContext();
         void stopAllPatientLocationTracking();
@@ -706,9 +821,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = useCallback(async () => {
     resolutionSeq.current++;
+    postOnboardingRouteRef.current = null;
+    setPostOnboardingRoute(null);
     setOfflineCacheActiveUser(null);
     const userIdToPurge = user?.id ?? lastResolvedUserIdRef.current;
     const uidToPurge = firebaseUser?.uid ?? lastFirebaseUidRef.current;
+    // Unregister only this physical device BEFORE Firebase signOut clears the auth bearer token
+    try {
+      await Promise.race([
+        unregisterCurrentPushDevice(),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    } catch {
+      // Offline/transient failure: never assume server binding was revoked
+    }
     try {
       const authInstance = getAuth();
       if (authInstance.currentUser) {
@@ -736,6 +862,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setOfflineCachedAt(null);
       setOfflineEmergencyContact(null);
       setStatus('unauthenticated');
+      void restoreGuestAppLocale().then((loc) => {
+        if (mountedRef.current) setAppLocale(loc);
+      }).catch(() => {});
       // Purge all private encrypted caches on explicit logout
       void (userIdToPurge || uidToPurge
         ? purgeOfflineCacheForUser(userIdToPurge, uidToPurge)
@@ -812,6 +941,42 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     };
   }, [isOfflineMode, offlineUid, resolveSession]);
 
+  // Retry any offline app_locale update when connectivity resumes for the active authenticated user
+  useEffect(() => {
+    const activeUid = user?.id ?? null;
+    if (!activeUid) return;
+
+    const flush = () => {
+      void flushPendingAccountLocaleSync(
+        activeUid,
+        async (locale) => {
+          await updateMe({ app_locale: locale });
+        },
+        () => lastResolvedUserIdRef.current === activeUid,
+      );
+    };
+
+    const unsubNet = NetInfo.addEventListener((netState) => {
+      if (netState.isConnected && netState.isInternetReachable !== false) {
+        flush();
+      }
+    });
+    const appSub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        void NetInfo.fetch().then((s) => {
+          if (s.isConnected && s.isInternetReachable !== false) {
+            flush();
+          }
+        });
+      }
+    });
+
+    return () => {
+      unsubNet();
+      appSub.remove();
+    };
+  }, [user?.id]);
+
   // Caregiver and Family location watching — strictly requires explicit per-account opt-in consent
   useEffect(() => {
     if (status !== 'authenticated' || !user?.id || (user.role !== 'CAREGIVER' && user.role !== 'FAMILY')) {
@@ -822,10 +987,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     let sub: Location.LocationSubscription | null = null;
     let isCleaningUp = false;
 
+    const stopWatching = () => {
+      try {
+        sub?.remove();
+      } catch {
+        // Ignore teardown race
+      }
+      sub = null;
+    };
+
     const startWatching = async () => {
       try {
-        const hasExplicitConsent = await getCareLocationSharingConsent(activeUserId);
-        if (!hasExplicitConsent || isCleaningUp) {
+        if (sub || isCleaningUp) return;
+        const hasExplicitConsent = await loadSyncedMemberLocationConsent(activeUserId);
+        if (!hasExplicitConsent || isCleaningUp || sub) {
           return;
         }
 
@@ -835,7 +1010,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           return;
         }
 
-        if (isCleaningUp) return;
+        if (isCleaningUp || sub) return;
 
         sub = await Location.watchPositionAsync(
           {
@@ -845,7 +1020,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           },
           async (loc) => {
             if (isCleaningUp) return;
-            if (!(await getCareLocationSharingConsent(activeUserId))) return;
+            if (!(await getCareLocationSharingConsent(activeUserId))) {
+              stopWatching();
+              return;
+            }
             try {
               let batteryPct: number | undefined;
               const batteryLevel = await Battery.getBatteryLevelAsync().catch(() => -1);
@@ -874,13 +1052,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
     };
 
+    const unsubscribeConsent = subscribeCareLocationConsentChanges((changedUserId, enabled) => {
+      if (changedUserId !== activeUserId || isCleaningUp) return;
+      if (!enabled) {
+        stopWatching();
+      } else {
+        void startWatching();
+      }
+    });
+
     void startWatching();
 
     return () => {
       isCleaningUp = true;
-      if (sub) {
-        sub.remove();
-      }
+      unsubscribeConsent();
+      stopWatching();
     };
   }, [status, user?.id, user?.role]);
 
@@ -904,6 +1090,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       offlineCachedAt,
       offlineEmergencyContact,
       suppressEarlyRoutineConfirmation,
+      appLocale,
+      changeAppLocale,
+      postOnboardingRoute,
+      setPostOnboardingRoute,
+      consumePostOnboardingRoute,
       retryAuth,
       refreshUser,
       enterOfflineMode,
@@ -928,6 +1119,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       offlineCachedAt,
       offlineEmergencyContact,
       suppressEarlyRoutineConfirmation,
+      appLocale,
+      changeAppLocale,
+      postOnboardingRoute,
+      setPostOnboardingRoute,
+      consumePostOnboardingRoute,
       retryAuth,
       refreshUser,
       enterOfflineMode,

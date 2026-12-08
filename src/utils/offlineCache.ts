@@ -50,6 +50,7 @@ export interface OfflineAuthSnapshot {
     role: 'PATIENT';
     photo_url?: string;
     preferred_language?: string;
+    app_locale?: string;
     city?: string;
     date_of_birth?: string;
     gender?: string;
@@ -71,6 +72,7 @@ export interface OfflineAuthSnapshot {
     };
     preferences?: {
       suppressEarlyRoutineConfirmation: boolean;
+      appLocale?: string;
     };
   };
   emergencyContact?: OfflineCachedEmergencyContact | null;

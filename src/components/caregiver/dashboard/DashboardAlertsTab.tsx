@@ -11,6 +11,7 @@ import { F } from '../../../theme/fonts';
 import { useAlerts } from '../../../context/AlertContext';
 import { AlertCard } from '../../alerts/AlertCard';
 import type { AlertProgressStatus } from '../../alerts/StatusProgression';
+import { useAppTranslation } from '../../../i18n';
 
 type FilterTab = 'active' | 'acknowledged' | 'resolved';
 
@@ -21,6 +22,7 @@ type Props = {
 
 export const DashboardAlertsTab: React.FC<Props> = ({ patientId, patientName }) => {
   const C = useScreenColors('CAREGIVER');
+  const { t } = useAppTranslation(['caregiver']);
   const styles=makeLocalStyles(C);
 
   const {
@@ -56,16 +58,16 @@ export const DashboardAlertsTab: React.FC<Props> = ({ patientId, patientName }) 
         <View style={styles.titleContainer}>
           <View style={styles.titleRow}>
             <Ionicons name="shield-checkmark" size={24} color="#3B82F6" style={styles.shieldIcon} />
-            <Text style={styles.headerTitle}>Safety Alerts</Text>
+            <Text style={styles.headerTitle}>{t('caregiver:alertsTab.title')}</Text>
           </View>
-          <Text style={styles.headerSub}>Monitoring {patientName}'s safety in real time</Text>
+          <Text style={styles.headerSub}>{t('caregiver:alertsTab.subtitle', { name: patientName })}</Text>
         </View>
 
         {/* Count Indicator */}
         {activeAlertsCount > 0 && (
           <View style={styles.countBadge}>
             <View style={styles.countDot} />
-            <Text style={styles.countBadgeText}>{activeAlertsCount} Active</Text>
+            <Text style={styles.countBadgeText}>{t('caregiver:alertsTab.activeCountBadge', { count: activeAlertsCount })}</Text>
           </View>
         )}
       </View>
@@ -74,7 +76,7 @@ export const DashboardAlertsTab: React.FC<Props> = ({ patientId, patientName }) 
       <View style={styles.tabContainer}>
         {(['active', 'acknowledged', 'resolved'] as FilterTab[]).map(tab => {
           const isActive = activeTab === tab;
-          const displayLabel = tab.charAt(0).toUpperCase() + tab.slice(1);
+          const displayLabel = t(`caregiver:alertsTab.tabs.${tab}`);
           let iconName: any = 'alert-circle-outline';
           if (tab === 'acknowledged') iconName = 'time-outline';
           if (tab === 'resolved') iconName = 'checkmark-circle-outline';
@@ -105,10 +107,10 @@ export const DashboardAlertsTab: React.FC<Props> = ({ patientId, patientName }) 
       {/* Group Title and Count label */}
       <View style={styles.sectionHeaderRow}>
         <Text style={styles.sectionTitle}>
-          {activeTab === 'active' ? 'Active' : activeTab === 'acknowledged' ? 'Acknowledged' : 'Resolved'}
+          {t(`caregiver:alertsTab.tabs.${activeTab}`)}
         </Text>
         <Text style={styles.sectionCount}>
-          {filteredAlerts.length} {filteredAlerts.length === 1 ? 'alert' : 'alerts'}
+          {t('caregiver:alertsTab.count', { count: filteredAlerts.length })}
         </Text>
       </View>
 
@@ -119,9 +121,9 @@ export const DashboardAlertsTab: React.FC<Props> = ({ patientId, patientName }) 
             <View style={styles.emptyIconWrap}>
               <Ionicons name="notifications-off-outline" size={44} color="#D1D5DB" />
             </View>
-            <Text style={styles.emptyTitle}>No Alerts Here</Text>
+            <Text style={styles.emptyTitle}>{t('caregiver:alertsTab.emptyTitle')}</Text>
             <Text style={styles.emptyText}>
-              All alerts in this category have been processed or cleared.
+              {t('caregiver:alertsTab.emptyBody')}
             </Text>
           </View>
         ) : (

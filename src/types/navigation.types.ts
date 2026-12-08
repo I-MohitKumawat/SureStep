@@ -88,7 +88,13 @@ export type CaregiverStackParams = {
   CaregiverAlertFeedScreen:       undefined;
   CaregiverProfileEditScreen:     undefined;
   CaregiverSettingsScreen:        undefined;
-  CaregiverCareCircleScreen:      { patientId: string; patientName: string };
+  CaregiverCareCircleScreen:      { circleId?: string; patientId?: string; patientName?: string };
+  CreateCareCircleScreen:         undefined;
+  CareCircleManageScreen:         { circleId: string };
+  CareCircleInviteScreen:         { circleId: string };
+  CareCirclePermissionsScreen:    { circleId: string; memberId: string; memberName: string };
+  PatientSafeZonesScreen:         { circleId: string; patientId: string; patientName?: string };
+  PatientSafeZoneEditorScreen:    { circleId: string; patientId: string; patientName?: string; existingZone?: { id: string; label: string; center: { latitude: number; longitude: number }; radiusM: number; boundaryType?: 'soft' | 'hard' } | null };
   JoinCareCircleScreen?:          undefined;
   CareActivityScreen: undefined;
   NotificationHistoryScreen:      undefined;

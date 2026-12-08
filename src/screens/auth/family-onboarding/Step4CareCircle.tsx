@@ -24,6 +24,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
 import { validateInviteCode } from '../../../services/familyService';
+import { useAppTranslation } from '../../../i18n';
+import { translateApiError } from '../../../i18n/errorMap';
 
 interface Step4Props {
   hasInvite: boolean | null;
@@ -48,6 +50,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation(['onboarding', 'errors']);
   const stepPalette=useRolePalette('FAMILY');
 
   const [checking, setChecking] = useState(false);
@@ -149,7 +152,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
 
     if (trimmed.length < 4) {
       setCheckError(
-        'Please enter a valid invitation code.'
+        t('onboarding:familySteps.step4.errors.enterValidCode')
       );
 
       return;
@@ -189,8 +192,8 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
       } else {
         setCheckError(
           data?.valid
-            ? 'Unable to identify the Care Circle. Please try again.'
-            : 'Invalid or expired invitation code.'
+            ? t('onboarding:familySteps.step4.errors.identifyCircleFailed')
+            : t('onboarding:familySteps.step4.errors.invalidOrExpired')
         );
 
         onUpdate({
@@ -203,12 +206,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
         return;
       }
 
-      const message =
-        err.response?.data?.error?.message ||
-        err.response?.data?.message ||
-        'Could not verify the code. Please try again.';
-
-      setCheckError(message);
+      setCheckError(translateApiError(err, t, 'errors:GENERIC'));
 
       onUpdate({
         verifiedPatientName: null,
@@ -229,7 +227,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
     if (hasInvite === true) {
       if (!isVerified) {
         setCheckError(
-          'Please verify your invitation code first.'
+          t('onboarding:familySteps.step4.errors.verifyFirst')
         );
 
         return;
@@ -246,20 +244,20 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
   const inviteOptions = [
     {
       value: true,
-      title: 'Yes, I have one',
+      title: t('onboarding:familySteps.step4.yesHaveOne'),
       icon: 'key-outline' as const,
     },
     {
       value: false,
-      title: 'Not yet',
+      title: t('onboarding:familySteps.step4.notYet'),
       icon: 'time-outline' as const,
     },
   ];
 
   return (
     <OnboardingLayout
-      title="Join a Care Circle"
-      subtitle="Connect with your loved one."
+      title={t('onboarding:familySteps.step4.title')}
+      subtitle={t('onboarding:familySteps.step4.subtitle')}
       currentStep={4}
       totalSteps={5}
       iconName="shield-checkmark-outline"
@@ -292,11 +290,11 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
           <View className="mb-[12px] flex-row items-center justify-between gap-[8px]">
 
             <Text className="flex-1 font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
-              Have an invite code?
+              {t('onboarding:familySteps.step4.haveCodeQuestion')}
             </Text>
 
             <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
-              Optional
+              {t('onboarding:shared.optional')}
             </Text>
 
           </View>
@@ -380,7 +378,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
               <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
               <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-                Invitation code
+                {t('onboarding:familySteps.step4.codeLabel')}
               </Text>
 
               <View className="flex-row items-stretch gap-[8px]">
@@ -406,7 +404,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
 
                   <TextInput
                     className="min-h-[50px] flex-1 font-inter-semibold text-[15px] tracking-[2px] text-care-ink dark:text-[#F5F7F6]"
-                    accessibilityLabel="Care Circle invitation code"
+                    accessibilityLabel={t('onboarding:familySteps.step4.codeLabel')}
                     placeholder="ABC123"
                     placeholderTextColor={stepPalette.muted}
                     value={inviteCode}
@@ -436,7 +434,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                   onPress={handleVerifyCode}
                   disabled={!canVerify}
                   accessibilityRole="button"
-                  accessibilityLabel="Verify invitation code"
+                  accessibilityLabel={t('onboarding:familySteps.step4.verifyBtn')}
                   accessibilityState={{
                     disabled: !canVerify,
                     busy: checking,
@@ -480,7 +478,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                           : 'text-care-muted dark:text-[#B5C4BD]'
                       }`}
                     >
-                      Verify
+                      {t('onboarding:familySteps.step4.verifyBtn')}
                     </Text>
                   )}
                 </Pressable>
@@ -504,11 +502,11 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
 
                   <View className="flex-1">
                     <Text className="font-inter-semibold text-[13px] text-brand-dark dark:text-[#9CE2D0]">
-                      Invitation verified
+                      {t('onboarding:familySteps.step4.verifiedHeading')}
                     </Text>
 
                     <Text className="mt-[3px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-                      {verifiedPatientName}&apos;s Care Circle
+                      {t('onboarding:familySteps.step4.verifiedCircleName', { name: verifiedPatientName })}
                     </Text>
                   </View>
                 </View>
@@ -544,8 +542,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
                 />
 
                 <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-                  Joining requires the Care Circle
-                  owner's approval.
+                  {t('onboarding:familySteps.step4.approvalNotice')}
                 </Text>
 
               </View>
@@ -565,7 +562,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
               />
 
               <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-                You can connect later from your dashboard.
+                {t('onboarding:familySteps.step4.connectLaterNotice')}
               </Text>
 
             </View>
@@ -581,7 +578,7 @@ export const Step4CareCircle: React.FC<Step4Props> = ({
           className="min-h-[44px] items-center justify-center active:opacity-70"
         >
           <Text className="font-inter-medium text-[13px] text-brand-dark dark:text-[#9CE2D0]">
-            Connect later
+            {t('onboarding:familySteps.step4.connectLaterBtn')}
           </Text>
         </Pressable>
 

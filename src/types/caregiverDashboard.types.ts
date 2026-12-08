@@ -56,4 +56,5 @@ export type Patient = {
   ongoingTasks: number;
   lastActivity: string;
   tasksAvailable: boolean;
+  relationshipStatus?: string | null;
 };

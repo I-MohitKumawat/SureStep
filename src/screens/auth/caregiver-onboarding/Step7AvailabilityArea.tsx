@@ -23,6 +23,8 @@ import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayou
 import {
   SHIFT_OPTIONS as AVAILABILITY_OPTIONS,
 } from '../../../types/care.types';
+import { useAppTranslation } from '../../../i18n';
+import { formatShiftLabel } from '../../../constants/careTaxonomy';
 
 interface Step7Props {
   availabilityTypes: string[];
@@ -131,6 +133,7 @@ const NumericField: React.FC<
   maxDigits,
   onChange,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -216,7 +219,7 @@ const NumericField: React.FC<
           accessibilityLiveRegion="polite"
           className="mt-[6px] font-inter-regular text-[12px] text-red-600 dark:text-[#FCA5A5]"
         >
-          Enter a positive whole number.
+          {t('caregiverSteps.step7.positiveWholeNumberError')}
         </Text>
       )}
 
@@ -304,6 +307,7 @@ export const Step7AvailabilityArea: React.FC<
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation(['onboarding', 'marketplace']);
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -381,8 +385,8 @@ export const Step7AvailabilityArea: React.FC<
 
   return (
     <OnboardingLayout
-      title="Availability & service area"
-      subtitle="Set your working preferences."
+      title={t('onboarding:caregiverSteps.step7.title')}
+      subtitle={t('onboarding:caregiverSteps.step7.subtitle')}
       currentStep={7}
       totalSteps={9}
       iconName="map-outline"
@@ -412,9 +416,9 @@ export const Step7AvailabilityArea: React.FC<
         {/* 1. Working shifts */}
 
         <SectionHeading
-          title="Working shifts *"
+          title={t('onboarding:caregiverSteps.step7.workingShiftsLabel')}
           icon="calendar-outline"
-          trailing={`${availabilityTypes.length} selected`}
+          trailing={t('onboarding:shared.selectedCount', { count: availabilityTypes.length })}
         />
 
         <View className="gap-[8px]">
@@ -432,6 +436,7 @@ export const Step7AvailabilityArea: React.FC<
                     availabilityTypes.includes(
                       item.id
                     );
+                  const shiftLabel = formatShiftLabel(item.id);
 
                   return (
                     <Pressable
@@ -442,7 +447,7 @@ export const Step7AvailabilityArea: React.FC<
                         )
                       }
                       accessibilityRole="checkbox"
-                      accessibilityLabel={item.label}
+                      accessibilityLabel={shiftLabel}
                       accessibilityState={{
                         checked: selected,
                       }}
@@ -473,7 +478,7 @@ export const Step7AvailabilityArea: React.FC<
                             : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
-                        {item.label}
+                        {shiftLabel}
                       </Text>
 
                       <Ionicons
@@ -511,9 +516,9 @@ export const Step7AvailabilityArea: React.FC<
         {/* 2. Service operating area */}
 
         <SectionHeading
-          title="Service area"
+          title={t('onboarding:caregiverSteps.step7.serviceAreaLabel')}
           icon="location-outline"
-          trailing="Optional"
+          trailing={t('onboarding:shared.optional')}
         />
 
         <View
@@ -532,8 +537,8 @@ export const Step7AvailabilityArea: React.FC<
 
           <TextInput
             className="min-h-[48px] flex-1 font-inter-regular text-[13px] text-care-ink dark:text-[#F5F7F6]"
-            accessibilityLabel="Primary service area"
-            placeholder="Enter city or locality"
+            accessibilityLabel={t('onboarding:caregiverSteps.step7.primaryServiceAreaA11y')}
+            placeholder={t('onboarding:caregiverSteps.step7.cityPlaceholder')}
             placeholderTextColor={stepPalette.muted}
             value={serviceCity}
             onChangeText={(value) =>
@@ -569,7 +574,7 @@ export const Step7AvailabilityArea: React.FC<
               <View className="flex-1">
 
                 <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-                  Uses your base city:
+                  {t('onboarding:caregiverSteps.step7.usesBaseCity')}
                 </Text>
 
                 <Text className="mt-[2px] font-inter-medium text-[13px] leading-[18px] text-care-ink dark:text-[#F5F7F6]">
@@ -587,17 +592,17 @@ export const Step7AvailabilityArea: React.FC<
         {/* 3. Travel radius */}
 
         <SectionHeading
-          title="Travel radius *"
+          title={t('onboarding:caregiverSteps.step7.travelRadiusLabel')}
           icon="navigate-outline"
         />
 
         <NumericField
-          label="Travel radius in kilometers"
+          label={t('onboarding:caregiverSteps.step7.travelRadiusA11y')}
           value={serviceRadiusKm}
-          unit="km"
-          placeholder="Enter distance"
+          unit={t('onboarding:caregiverSteps.step7.kmUnit')}
+          placeholder={t('onboarding:caregiverSteps.step7.enterDistancePlaceholder')}
           presets={RADIUS_PRESETS}
-          presetSuffix=" km"
+          presetSuffix={` ${t('onboarding:caregiverSteps.step7.kmUnit')}`}
           columns={singleColumn ? 2 : 3}
           maxDigits={3}
           onChange={(value) =>
@@ -612,23 +617,23 @@ export const Step7AvailabilityArea: React.FC<
         {/* 4. Maximum patient capacity */}
 
         <SectionHeading
-          title="Maximum patients *"
+          title={t('onboarding:caregiverSteps.step7.maxPatientsLabel')}
           icon="people-outline"
         />
 
         <Text className="mb-[10px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-          How many active patients can you safely support?
+          {t('onboarding:caregiverSteps.step7.maxPatientsHint')}
         </Text>
 
         <NumericField
-          label="Maximum active patients"
+          label={t('onboarding:caregiverSteps.step7.maxPatientsA11y')}
           value={maxPatients}
           unit={
             maxPatients === 1
-              ? 'Patient'
-              : 'Patients'
+              ? t('onboarding:caregiverSteps.step7.patientSingular')
+              : t('onboarding:caregiverSteps.step7.patientPlural')
           }
-          placeholder="Enter capacity"
+          placeholder={t('onboarding:caregiverSteps.step7.enterCapacityPlaceholder')}
           presets={CAPACITY_PRESETS}
           columns={singleColumn ? 2 : 5}
           maxDigits={2}

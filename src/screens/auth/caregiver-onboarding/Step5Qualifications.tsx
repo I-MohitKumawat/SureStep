@@ -31,6 +31,7 @@ import {
 import type {
   CaregiverQualificationItem,
 } from '../../../types/api.types';
+import { useAppTranslation } from '../../../i18n';
 
 interface Step5Props {
   qualifications: CaregiverQualificationItem[];
@@ -65,6 +66,7 @@ export const Step5Qualifications: React.FC<
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
   const insets = useSafeAreaInsets();
   const { keyboardOpen } = useKeyboardState();
@@ -214,15 +216,15 @@ export const Step5Qualifications: React.FC<
     qualification: CaregiverQualificationItem
   ) => {
     Alert.alert(
-      'Remove qualification?',
-      `Remove "${qualification.name}" from your profile?`,
+      t('caregiverSteps.step5.removeConfirmTitle'),
+      t('caregiverSteps.step5.removeConfirmBody', { name: qualification.name }),
       [
         {
-          text: 'Cancel',
+          text: t('shared.cancel'),
           style: 'cancel',
         },
         {
-          text: 'Remove',
+          text: t('shared.remove'),
           style: 'destructive',
           onPress: () => {
             onUpdate({
@@ -253,8 +255,8 @@ export const Step5Qualifications: React.FC<
 
   return (
     <OnboardingLayout
-      title="Qualifications"
-      subtitle="Add your professional credentials."
+      title={t('caregiverSteps.step5.title')}
+      subtitle={t('caregiverSteps.step5.subtitle')}
       currentStep={5}
       totalSteps={9}
       iconName="school-outline"
@@ -264,8 +266,8 @@ export const Step5Qualifications: React.FC<
       onNext={onNext}
       nextLabel={
         qualifications.length > 0
-          ? 'Continue'
-          : 'Skip for now'
+          ? t('shared.continue')
+          : t('shared.skipForNow')
       }
       isNextDisabled={false}
     >
@@ -291,13 +293,13 @@ export const Step5Qualifications: React.FC<
         <View className="mb-[14px] flex-row items-center justify-between gap-[8px]">
 
           <Text className="flex-1 font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
-            Your credentials
+            {t('caregiverSteps.step5.yourCredentials')}
           </Text>
 
           <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
             {qualifications.length > 0
-              ? `${qualifications.length} added`
-              : 'Optional'}
+              ? t('shared.addedCount', { count: qualifications.length })
+              : t('shared.optional')}
           </Text>
 
         </View>
@@ -319,11 +321,11 @@ export const Step5Qualifications: React.FC<
             </View>
 
             <Text className="text-center font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
-              No qualifications added
+              {t('caregiverSteps.step5.emptyTitle')}
             </Text>
 
             <Text className="mt-[5px] text-center font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-              Add a certificate or qualification.
+              {t('caregiverSteps.step5.emptySub')}
             </Text>
 
           </View>
@@ -371,7 +373,7 @@ export const Step5Qualifications: React.FC<
                     </Text>
 
                     <Text className="mt-[6px] font-inter-medium text-[11px] text-[#256C78] dark:text-[#9BE2E4]">
-                      Self-reported
+                      {t('caregiverSteps.step5.selfReportedBadge')}
                     </Text>
 
                   </View>
@@ -393,7 +395,7 @@ export const Step5Qualifications: React.FC<
                       handleEdit(item)
                     }
                     accessibilityRole="button"
-                    accessibilityLabel={`Edit ${item.name}`}
+                    accessibilityLabel={t('caregiverSteps.step5.editItemA11y', { name: item.name })}
                     className="min-h-[44px] flex-row items-center justify-center gap-[5px] rounded-[8px] px-[10px] active:opacity-70"
                   >
 
@@ -404,7 +406,7 @@ export const Step5Qualifications: React.FC<
                     />
 
                     <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-                      Edit
+                      {t('shared.edit')}
                     </Text>
 
                   </Pressable>
@@ -414,7 +416,7 @@ export const Step5Qualifications: React.FC<
                       handleRemove(item)
                     }
                     accessibilityRole="button"
-                    accessibilityLabel={`Remove ${item.name}`}
+                    accessibilityLabel={t('caregiverSteps.step5.removeItemA11y', { name: item.name })}
                     className="min-h-[44px] flex-row items-center justify-center gap-[5px] rounded-[8px] px-[10px] active:opacity-70"
                   >
 
@@ -425,7 +427,7 @@ export const Step5Qualifications: React.FC<
                     />
 
                     <Text className="font-inter-medium text-[12px] text-red-600 dark:text-[#FCA5A5]">
-                      Remove
+                      {t('shared.remove')}
                     </Text>
 
                   </Pressable>
@@ -444,7 +446,7 @@ export const Step5Qualifications: React.FC<
         <Pressable
           onPress={handleAdd}
           accessibilityRole="button"
-          accessibilityLabel="Add qualification"
+          accessibilityLabel={t('caregiverSteps.step5.addBtn')}
           className="min-h-[48px] flex-row items-center justify-center gap-[8px] rounded-[12px] border border-dashed border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32] px-[12px] py-[12px] active:opacity-70"
         >
 
@@ -455,7 +457,7 @@ export const Step5Qualifications: React.FC<
           />
 
           <Text className="font-inter-semibold text-[13px] text-brand-dark dark:text-[#9CE2D0]">
-            Add qualification
+            {t('caregiverSteps.step5.addBtn')}
           </Text>
 
         </Pressable>
@@ -471,8 +473,7 @@ export const Step5Qualifications: React.FC<
           />
 
           <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-            Qualifications are self-reported,
-            not verified.
+            {t('caregiverSteps.step5.selfReportedNotice')}
           </Text>
 
         </View>
@@ -498,7 +499,7 @@ export const Step5Qualifications: React.FC<
               className="absolute inset-0"
               onPress={closeModal}
               accessibilityRole="button"
-              accessibilityLabel="Close qualification form"
+              accessibilityLabel={t('caregiverSteps.step5.closeFormA11y')}
             />
 
             {/* Bottom sheet */}
@@ -544,12 +545,12 @@ export const Step5Qualifications: React.FC<
 
                   <Text className="font-inter-bold text-[19px] leading-[25px] text-care-ink dark:text-[#F5F7F6]">
                     {editingId
-                      ? 'Edit qualification'
-                      : 'Add qualification'}
+                      ? t('caregiverSteps.step5.modalEditTitle')
+                      : t('caregiverSteps.step5.modalAddTitle')}
                   </Text>
 
                   <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
-                    Self-reported credential
+                    {t('caregiverSteps.step5.modalSub')}
                   </Text>
 
                 </View>
@@ -557,7 +558,7 @@ export const Step5Qualifications: React.FC<
                 <Pressable
                   onPress={closeModal}
                   accessibilityRole="button"
-                  accessibilityLabel="Close"
+                  accessibilityLabel={t('caregiverSteps.step5.closeA11y')}
                   className="h-[44px] w-[44px] items-center justify-center rounded-full bg-care-canvas dark:bg-[#121816] active:opacity-70"
                 >
 
@@ -587,13 +588,13 @@ export const Step5Qualifications: React.FC<
                 {/* Qualification name */}
 
                 <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-                  Qualification name *
+                  {t('caregiverSteps.step5.qualNameLabel')}
                 </Text>
 
                 <TextInput
                   className={inputClass('name')}
-                  accessibilityLabel="Qualification name"
-                  placeholder="e.g. GNM, BLS, Dementia Care"
+                  accessibilityLabel={t('caregiverSteps.step5.qualNameA11y')}
+                  placeholder={t('caregiverSteps.step5.qualNamePlaceholder')}
                   placeholderTextColor={stepPalette.muted}
                   value={form.name}
                   onChangeText={(value) =>
@@ -611,13 +612,13 @@ export const Step5Qualifications: React.FC<
                 {/* Issuing organization */}
 
                 <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-                  Issuing organization *
+                  {t('caregiverSteps.step5.issuerLabel')}
                 </Text>
 
                 <TextInput
                   className={inputClass('issuer')}
-                  accessibilityLabel="Issuing organization"
-                  placeholder="Institute or organization"
+                  accessibilityLabel={t('caregiverSteps.step5.issuerA11y')}
+                  placeholder={t('caregiverSteps.step5.issuerPlaceholder')}
                   placeholderTextColor={stepPalette.muted}
                   value={form.issuer}
                   onChangeText={(value) =>
@@ -637,19 +638,19 @@ export const Step5Qualifications: React.FC<
                 <View className="mb-[6px] mt-[16px] flex-row items-center justify-between gap-[8px]">
 
                   <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-                    Year completed
+                    {t('caregiverSteps.step5.yearLabel')}
                   </Text>
 
                   <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
-                    Optional
+                    {t('shared.optional')}
                   </Text>
 
                 </View>
 
                 <TextInput
                   className={inputClass('year')}
-                  accessibilityLabel="Year completed"
-                  placeholder={`e.g. ${currentYear - 2}`}
+                  accessibilityLabel={t('caregiverSteps.step5.yearLabel')}
+                  placeholder={t('caregiverSteps.step5.yearPlaceholder', { year: currentYear - 2 })}
                   placeholderTextColor={stepPalette.muted}
                   keyboardType="number-pad"
                   maxLength={4}
@@ -670,8 +671,7 @@ export const Step5Qualifications: React.FC<
 
                 {!isYearValid && (
                   <Text className="mt-[6px] font-inter-regular text-[12px] text-red-600 dark:text-[#FCA5A5]">
-                    Enter a year between 1900
-                    and {currentYear}.
+                    {t('caregiverSteps.step5.yearError', { year: currentYear })}
                   </Text>
                 )}
 
@@ -680,19 +680,19 @@ export const Step5Qualifications: React.FC<
                 <View className="mb-[6px] mt-[16px] flex-row items-center justify-between gap-[8px]">
 
                   <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-                    Description
+                    {t('caregiverSteps.step5.descLabel')}
                   </Text>
 
                   <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
-                    Optional
+                    {t('shared.optional')}
                   </Text>
 
                 </View>
 
                 <TextInput
                   className={`${inputClass('description')} min-h-[84px]`}
-                  accessibilityLabel="Qualification description"
-                  placeholder="Skills or training covered"
+                  accessibilityLabel={t('caregiverSteps.step5.descA11y')}
+                  placeholder={t('caregiverSteps.step5.descPlaceholder')}
                   placeholderTextColor={stepPalette.muted}
                   multiline
                   numberOfLines={3}
@@ -727,7 +727,7 @@ export const Step5Qualifications: React.FC<
                   >
 
                     <Text className="font-inter-medium text-[13px] text-care-muted dark:text-[#B5C4BD]">
-                      Cancel
+                      {t('shared.cancel')}
                     </Text>
 
                   </Pressable>
@@ -770,8 +770,8 @@ export const Step5Qualifications: React.FC<
                       }}
                     >
                       {editingId
-                        ? 'Save changes'
-                        : 'Save qualification'}
+                        ? t('shared.saveChanges')
+                        : t('caregiverSteps.step5.saveQualification')}
                     </Text>
 
                   </Pressable>

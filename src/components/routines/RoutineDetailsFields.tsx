@@ -25,6 +25,7 @@ import type {
 import {
   RoutineCategorySelector,
 } from './RoutineCategorySelector';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineDetailsFieldsProps {
   title: string;
@@ -61,6 +62,7 @@ export const RoutineDetailsFields: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines']);
 
   const isDark = theme.mode === 'dark';
 
@@ -120,7 +122,7 @@ export const RoutineDetailsFields: React.FC<
             color: theme.colors.textPrimary,
           }}
         >
-          Routine details
+          {t('routines:editor.routineDetailsHeading')}
         </Text>
 
       </View>
@@ -135,7 +137,7 @@ export const RoutineDetailsFields: React.FC<
             color: theme.colors.textPrimary,
           }}
         >
-          Routine name
+          {t('routines:editor.routineNameLabel')}
 
           <Text
             style={{
@@ -163,13 +165,13 @@ export const RoutineDetailsFields: React.FC<
             onChangeText={onChangeTitle}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            placeholder="e.g. Morning medication"
+            placeholder={t('routines:editor.routineNamePlaceholder')}
             placeholderTextColor={
               theme.colors.textSecondary
             }
             autoCapitalize="sentences"
             returnKeyType="done"
-            accessibilityLabel="Routine name"
+            accessibilityLabel={t('routines:editor.routineNameLabel')}
             className="min-h-[52px] font-inter-regular text-[15px]"
             style={{
               color: theme.colors.textPrimary,

@@ -28,6 +28,8 @@ import type {
   RoutineStepDraft,
   SerializedRoutinePayload,
 } from '../types/routineForm.types';
+import { i18n } from '../i18n';
+import { formatLocalizedTime } from '../i18n/formatting';
 
 let stepSeed = 0;
 
@@ -76,10 +78,10 @@ export function formatTimeDisplay(time24?: string | null): string {
   const hh = Number(match[1]);
   const mm = match[2];
   if (Number.isNaN(hh) || hh < 0 || hh > 23) return String(time24);
-  const suffix = hh >= 12 ? 'PM' : 'AM';
-  const h12 = hh % 12 || 12;
-  return `${h12}:${mm} ${suffix}`;
+  return formatLocalizedTime(`${String(hh).padStart(2, '0')}:${mm}`) || `${hh % 12 || 12}:${mm} ${hh >= 12 ? 'PM' : 'AM'}`;
 }
+
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
 export function hhmmToDate(hhmm: string): Date {
   const valid = parseStrictHHMM(hhmm) ?? DEFAULT_ROUTINE_TIME;
@@ -117,13 +119,22 @@ export function formatRecurrenceSummary(
   const days = Array.isArray(routine.schedule_pattern?.daysOfWeek)
     ? routine.schedule_pattern.daysOfWeek
     : [];
-  if (freq === 'DAILY' || days.length === 0 || days.length === 7) return 'Daily';
-  if (arraysEqualSorted(days, WEEKDAY_INDICES)) return 'Weekdays';
-  if (arraysEqualSorted(days, WEEKEND_INDICES)) return 'Weekends';
+  if (freq === 'DAILY' || days.length === 0 || days.length === 7) {
+    return i18n.t('routines:frequencies.DAILY' as any) as unknown as string;
+  }
+  if (arraysEqualSorted(days, WEEKDAY_INDICES)) {
+    return i18n.t('routines:list.weekdays' as any) as unknown as string;
+  }
+  if (arraysEqualSorted(days, WEEKEND_INDICES)) {
+    return i18n.t('routines:list.weekends' as any) as unknown as string;
+  }
   return days
     .filter((d) => d >= 0 && d <= 6)
     .sort((a, b) => a - b)
-    .map((d) => DAYS_SHORT[d])
+    .map((d) => {
+      const k = DAY_KEYS[d];
+      return (k ? (i18n.t(`common:time.days.${k}` as any) as unknown as string) : DAYS_SHORT[d]) || DAYS_SHORT[d];
+    })
     .join(' · ');
 }
 
@@ -151,7 +162,11 @@ export function getCategoryVisual(category?: string | null, categoryLabel?: stri
       label: categoryLabel.trim(),
     };
   }
-  if (normalized) return CATEGORY_THEME_MAP[normalized];
+  if (normalized) {
+    const base = CATEGORY_THEME_MAP[normalized];
+    const translated = i18n.t(`routines:card.categories.${normalized}` as any, { defaultValue: base.label }) as unknown as string;
+    return { ...base, label: translated || base.label };
+  }
   if (category && category.trim()) {
     return {
       emoji: '📋',
@@ -160,7 +175,11 @@ export function getCategoryVisual(category?: string | null, categoryLabel?: stri
       softBg: '#F1F5F9',
     };
   }
-  return CATEGORY_THEME_MAP.APPOINTMENT;
+  const ap = CATEGORY_THEME_MAP.APPOINTMENT;
+  return {
+    ...ap,
+    label: (i18n.t('routines:card.categories.APPOINTMENT' as any, { defaultValue: ap.label }) as unknown as string) || ap.label,
+  };
 }
 
 export function getCategoryLabelForRole(
@@ -171,6 +190,8 @@ export function getCategoryLabelForRole(
   if (category === 'CUSTOM' && categoryLabel && categoryLabel.trim()) {
     return categoryLabel.trim();
   }
+  const translated = i18n.t(`routines:card.categories.${category}` as any, { defaultValue: '' }) as unknown as string;
+  if (translated) return translated;
   const option = ROUTINE_CATEGORY_OPTIONS.find((opt) => opt.category === category);
   if (option) {
     return role === 'family' && option.familyLabel ? option.familyLabel : option.label;
@@ -679,6 +700,19 @@ export function resolveEffectiveOccurrenceStatus<
 }
 
 /**
+ * Non-medication routines remain completable after passing the 60-minute
+ * overdue window; overdue MEDICATION doses stay blocked from late sign-off
+ * so the UI never encourages taking/giving a late medication dose.
+ */
+export function isOverdueOccurrenceCompletable(
+  occurrence?: Pick<RoutineOccurrence, 'status' | 'category'> | null,
+): boolean {
+  return (
+    occurrence?.status === 'OVERDUE' && occurrence?.category !== 'MEDICATION'
+  );
+}
+
+/**
  * Selects the current focused occurrence for Patient Home.
  *
  * - Sorts occurrences chronologically by 24h `scheduled_time`.
@@ -688,12 +722,13 @@ export function resolveEffectiveOccurrenceStatus<
  *   1. Earliest `ONGOING` occurrence (within its active grace window)
  *   2. Earliest `SCHEDULED` occurrence whose local time has arrived (`<= nowHHMM`)
  *   3. Next upcoming `SCHEDULED` occurrence (`> nowHHMM`)
- *   4. Most recent `OVERDUE` occurrence (read-only informational state; not completable)
+ *   4. Most recent `OVERDUE` occurrence (preferring completable non-medication items)
  *   5. Most recently completed occurrence
  */
 export function selectCurrentRoutineOccurrence<
   T extends Pick<RoutineOccurrence, 'id' | 'scheduled_time' | 'status'> & {
     routine_id?: string | null;
+    category?: RoutineOccurrence['category'] | string | null;
     scheduled_date?: string | null;
     schedule_timezone?: string | null;
   },
@@ -741,6 +776,15 @@ export function selectCurrentRoutineOccurrence<
     );
     return (arrivedScheduled ?? scheduled[0]).raw;
   }
+
+  const completableOverdue = [...nonCancelled]
+    .reverse()
+    .find(
+      (entry) =>
+        entry.effectiveStatus === 'OVERDUE' &&
+        entry.raw.category !== 'MEDICATION',
+    );
+  if (completableOverdue) return completableOverdue.raw;
 
   const overdue = [...nonCancelled]
     .reverse()
@@ -795,7 +839,10 @@ export function taskToOccurrenceView(task: any): RoutineOccurrence {
     status: canonicalStatus,
     completed_at: task.completedAt ?? null,
     completed_by: task.completedBy ?? null,
+    completed_by_name: task.completedByName ?? null,
     completion_source: task.completionSource ?? null,
+    signed_off_at: task.signedOffAt ?? task.completedAt ?? null,
+    is_late_completion: Boolean(task.isLateCompletion ?? task.is_late_completion),
     created_at: task.createdAt ?? '',
   };
 }

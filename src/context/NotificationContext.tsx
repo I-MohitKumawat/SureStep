@@ -2,9 +2,9 @@
  * SureStep — src/context/NotificationContext.tsx
  *
  * Account-scoped notification provider mounted at AppShell level.
- * Uses server-authoritative unread totals, per-notification access revalidation
- * before showing protected banner details, Socket.IO/FCM deduplication, and
- * strictly allowlisted role-appropriate navigation.
+ * Uses direct Firebase Cloud Messaging for remote delivery, `expo-notifications`
+ * + Android PermissionsAndroid for OS permissions, channel setup, foreground native
+ * presentation, and unified tap handling across foreground, background, and cold start.
  */
 import React, {
   createContext,
@@ -24,10 +24,24 @@ import messaging, {
 import { useAuth } from './AuthContext';
 import type { NotificationBannerType } from '../components/shared/NotificationBanner';
 import { getSocket } from '../services/socketClient';
-import { bootstrapLocalNotifications } from '../services/localAlarmService';
+import i18n from '../i18n';
 import {
+  bootstrapLocalNotifications,
+  presentForegroundLocalNotification,
+  type SureStepChannelId,
+} from '../services/localAlarmService';
+import {
+  bootstrapFcmToken,
+  checkNativePushPermission,
+  getOrCreateInstallationId,
+  requestNativePushPermission,
+  syncRefreshedFcmToken,
+} from '../services/fcmTokenService';
+import {
+  acknowledgeNotificationReceipt,
   fetchNotificationById,
   fetchUnreadNotificationCount,
+  resolveNotificationText,
 } from '../services/notificationService';
 
 const VALID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -61,13 +75,50 @@ function inferBannerType(notificationType?: string | null): NotificationBannerTy
   if (!notificationType) return 'GENERAL';
   const t = notificationType.toUpperCase();
   if (t.includes('SOS')) return 'SOS';
-  if (t.includes('GEOFENCE') || t.includes('ZONE') || t.includes('BREACH')) return 'GEOFENCE';
-  if (t.includes('ROUTINE') || t.includes('TASK')) return 'ROUTINE';
+  if (t.includes('GEOFENCE') || t.includes('ZONE') || t.includes('BREACH') || t.includes('NO_SIGNAL') || t.includes('BATTERY')) {
+    return 'GEOFENCE';
+  }
+  if (t.includes('ROUTINE') || t.includes('MEDICATION') || t.includes('TASK')) return 'ROUTINE';
   if (t.includes('REMINDER')) return 'REMINDER';
-  if (t.includes('RELATIONSHIP') || t.includes('REQUEST') || t.includes('JOIN') || t.includes('CIRCLE')) {
+  if (
+    t.includes('RELATIONSHIP') ||
+    t.includes('REQUEST') ||
+    t.includes('JOIN') ||
+    t.includes('CIRCLE') ||
+    t.includes('PERMISSION') ||
+    t.includes('ASSIGNMENT') ||
+    t.includes('CAPABILITY') ||
+    t.includes('MEMORY')
+  ) {
     return 'RELATIONSHIP';
   }
   return 'GENERAL';
+}
+
+function inferChannelId(notificationType?: string | null, rawChannel?: unknown): SureStepChannelId {
+  if (rawChannel === 'alerts' || rawChannel === 'routines' || rawChannel === 'care_circle' || rawChannel === 'default') {
+    return rawChannel;
+  }
+  const t = String(notificationType || '').toUpperCase();
+  if (t.includes('SOS') || t.includes('GEOFENCE') || t.includes('ZONE') || t.includes('BREACH') || t.includes('NO_SIGNAL') || t.includes('BATTERY')) {
+    return 'alerts';
+  }
+  if (t.includes('ROUTINE') || t.includes('MEDICATION') || t.includes('TASK')) {
+    return 'routines';
+  }
+  if (
+    t.includes('CARE_CIRCLE') ||
+    t.includes('CARE_REQUEST') ||
+    t.includes('INVITATION') ||
+    t.includes('PERMISSION') ||
+    t.includes('RELATIONSHIP') ||
+    t.includes('ASSIGNMENT') ||
+    t.includes('CAPABILITY') ||
+    t.includes('MEMORY')
+  ) {
+    return 'care_circle';
+  }
+  return 'default';
 }
 
 function isUuid(v: unknown): v is string {
@@ -94,7 +145,11 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
   const navigationRef = useRef<any>(null);
   const activeAccountRef = useRef<string | null>(userId);
   const activeRoleRef = useRef<string | null>(role);
+  const sessionEpochRef = useRef(0);
   const seenNotificationIdsRef = useRef<Set<string>>(new Set());
+  const osNotifiedIdsRef = useRef<Set<string>>(new Set());
+  const ackedReceivedIdsRef = useRef<Set<string>>(new Set());
+  const handledTapIdsRef = useRef<Set<string>>(new Set());
   const pendingNavTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   activeAccountRef.current = userId;
@@ -123,10 +178,14 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     }
   }, []);
 
-  // Reset per-account state on login switch / logout
+  // Reset per-account state cleanly on account switch or logout
   useEffect(() => {
+    sessionEpochRef.current += 1;
     clearPendingNavTimers();
     seenNotificationIdsRef.current.clear();
+    osNotifiedIdsRef.current.clear();
+    ackedReceivedIdsRef.current.clear();
+    handledTapIdsRef.current.clear();
     setBanner(EMPTY_BANNER);
     setUnreadCount(0);
     if (userId) {
@@ -141,19 +200,33 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     setBanner((prev) => ({ ...prev, visible: false }));
   }, []);
 
+  const addBounded = (set: Set<string>, id: string): boolean => {
+    if (set.has(id)) return true;
+    if (set.size >= 150) {
+      const oldest = set.values().next().value;
+      if (oldest) set.delete(oldest);
+    }
+    set.add(id);
+    return false;
+  };
+
   const navigateSafely = useCallback((opts: {
     notificationType?: string | null;
     contentAccessAllowed: boolean;
+    routeHint?: string | null;
     alertId?: unknown;
     circleId?: unknown;
     patientId?: unknown;
+    memoryId?: unknown;
+    requestId?: unknown;
   }) => {
     const uid = activeAccountRef.current;
     const currentRole = activeRoleRef.current;
+    const epoch = sessionEpochRef.current;
     if (!uid || !currentRole) return;
 
     const attempt = (retriesLeft: number) => {
-      if (activeAccountRef.current !== uid) return;
+      if (sessionEpochRef.current !== epoch || activeAccountRef.current !== uid) return;
       const ref = navigationRef.current;
       if (!ref?.isReady?.()) {
         if (retriesLeft <= 0) return;
@@ -165,57 +238,166 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
         return;
       }
 
+      if (!opts.contentAccessAllowed) {
+        ref.navigate('NotificationHistoryScreen');
+        return;
+      }
+
       const t = (opts.notificationType ?? '').toUpperCase();
-      const isUrgent = t.includes('SOS') || t.includes('GEOFENCE') || t.includes('ZONE') || t.includes('BREACH');
+      const hint = String(opts.routeHint || '').toLowerCase();
+      const isUrgent =
+        hint === 'alert_detail' ||
+        hint === 'alerts_feed' ||
+        t.includes('SOS') ||
+        t.includes('GEOFENCE') ||
+        t.includes('ZONE') ||
+        t.includes('BREACH') ||
+        t.includes('NO_SIGNAL') ||
+        t.includes('BATTERY');
+      const isRoutine = hint === 'routine' || t.includes('ROUTINE') || t.includes('MEDICATION') || t.includes('TASK');
+      const isMemory = hint === 'memory' || t.includes('MEMORY');
+      const isCareRequest = hint === 'care_requests' || t.includes('CARE_REQUEST');
+      const isCareCircle =
+        hint === 'care_circle' ||
+        t.includes('CARE_CIRCLE') ||
+        t.includes('INVITATION') ||
+        t.includes('PERMISSION') ||
+        t.includes('RELATIONSHIP') ||
+        t.includes('ASSIGNMENT') ||
+        t.includes('CAPABILITY') ||
+        t.includes('AGREEMENT');
 
       try {
+        if (isCareRequest) {
+          if (isUuid(opts.requestId)) {
+            ref.navigate('CareRequestDetailScreen', { requestId: opts.requestId });
+          } else {
+            ref.navigate('CareRequestsListScreen');
+          }
+          return;
+        }
+
         if (currentRole === 'PATIENT') {
-          ref.navigate('PatientHomeScreen');
+          if (isUrgent) {
+            ref.navigate('PatientHomeScreen');
+            return;
+          }
+          if (isRoutine) {
+            ref.navigate('PatientRoutinesScreen', isUuid(opts.patientId) ? { patientId: opts.patientId } : undefined);
+            return;
+          }
+          if (isMemory) {
+            if (isUuid(opts.memoryId) && isUuid(opts.patientId)) {
+              ref.navigate('PatientMemoryViewerScreen', { memoryId: opts.memoryId, patientId: opts.patientId });
+            } else {
+              ref.navigate('PatientMemoriesScreen');
+            }
+            return;
+          }
+          if (isCareCircle) {
+            if (t.includes('AGREEMENT') || t.includes('CAPABILITY')) {
+              ref.navigate('PatientConnectFamilyScreen');
+            } else {
+              ref.navigate('PatientCareScreen');
+            }
+            return;
+          }
+          ref.navigate('NotificationHistoryScreen');
           return;
         }
-        if (
-          opts.contentAccessAllowed &&
-          currentRole === 'FAMILY' &&
-          isUrgent &&
-          isUuid(opts.alertId) &&
-          isUuid(opts.circleId) &&
-          isUuid(opts.patientId)
-        ) {
-          ref.navigate('AlertDetailScreen', {
-            alertId: opts.alertId,
-            circleId: opts.circleId,
-            patientId: opts.patientId,
-          });
+
+        if (currentRole === 'FAMILY') {
+          if (isUrgent) {
+            if (isUuid(opts.alertId) && isUuid(opts.circleId) && isUuid(opts.patientId)) {
+              ref.navigate('AlertDetailScreen', {
+                alertId: opts.alertId,
+                circleId: opts.circleId,
+                patientId: opts.patientId,
+              });
+            } else {
+              ref.navigate('FamilyAlertsScreen');
+            }
+            return;
+          }
+          if (isRoutine && isUuid(opts.patientId)) {
+            ref.navigate('PatientRoutinesScreen', { patientId: opts.patientId });
+            return;
+          }
+          if (isMemory) {
+            if (isUuid(opts.memoryId) && isUuid(opts.patientId)) {
+              ref.navigate('PatientMemoryViewerScreen', { memoryId: opts.memoryId, patientId: opts.patientId });
+              return;
+            }
+            if (isUuid(opts.patientId)) {
+              ref.navigate('PatientMemoriesScreen', { patientId: opts.patientId });
+              return;
+            }
+          }
+          if (isCareCircle) {
+            if (isUuid(opts.circleId)) {
+              ref.navigate('CareCircleManageScreen', { circleId: opts.circleId });
+            } else {
+              ref.navigate('FamilyHomeScreen');
+            }
+            return;
+          }
+          ref.navigate('NotificationHistoryScreen');
           return;
         }
-        if (opts.contentAccessAllowed && currentRole === 'CAREGIVER' && isUrgent) {
-          ref.navigate('CaregiverAlertFeedScreen');
+
+        if (currentRole === 'CAREGIVER') {
+          if (isUrgent) {
+            ref.navigate('CaregiverAlertFeedScreen');
+            return;
+          }
+          if (isRoutine && isUuid(opts.patientId)) {
+            ref.navigate('CaregiverPatientRoutinesScreen', { patientId: opts.patientId });
+            return;
+          }
+          if (isMemory && isUuid(opts.patientId)) {
+            ref.navigate('CaregiverPatientDetailScreen', { patientId: opts.patientId });
+            return;
+          }
+          if (isCareCircle && isUuid(opts.circleId)) {
+            if (t.includes('JOIN_REQUEST') && !t.includes('REVIEWED')) {
+              ref.navigate('CareCircleManageScreen', { circleId: opts.circleId });
+            } else {
+              ref.navigate('CaregiverCareCircleScreen', { circleId: opts.circleId });
+            }
+            return;
+          }
+          ref.navigate('NotificationHistoryScreen');
           return;
         }
+
         ref.navigate('NotificationHistoryScreen');
       } catch (err) {
         console.warn('[NotificationContext] Safe navigation failed:', err);
       }
     };
 
-    attempt(12);
+    attempt(14);
   }, []);
 
-  const recordAndCheckDedup = useCallback((notificationId?: string | null): boolean => {
-    if (!notificationId) return false;
-    const set = seenNotificationIdsRef.current;
-    if (set.has(notificationId)) return true;
-    if (set.size >= 150) {
-      const oldest = set.values().next().value;
-      if (oldest) set.delete(oldest);
+  const sendReceiptAck = useCallback(async (notificationId: string, ackType: 'RECEIVED' | 'OPENED') => {
+    if (!isUuid(notificationId)) return;
+    if (ackType === 'RECEIVED' && addBounded(ackedReceivedIdsRef.current, notificationId)) {
+      return;
     }
-    set.add(notificationId);
-    return false;
+    try {
+      const instId = await getOrCreateInstallationId().catch(() => undefined);
+      const res = await acknowledgeNotificationReceipt(notificationId, ackType, instId);
+      if (typeof res.unread_count === 'number') {
+        setUnreadCount(res.unread_count);
+      }
+    } catch {
+      // Non-fatal
+    }
   }, []);
 
   /**
-   * Revalidate notification access with the backend before displaying details
-   * in an in-app banner or navigating to protected screens.
+   * Revalidate notification access with the backend before showing protected banner details
+   * or routing to protected screens. Deduplicates across FCM and Socket.IO.
    */
   const handleIncomingNotification = useCallback(async (raw: {
     notificationId?: string | null;
@@ -223,6 +405,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     notificationType?: string | null;
   }) => {
     const uid = activeAccountRef.current;
+    const epoch = sessionEpochRef.current;
     if (!uid) return;
     if (raw.recipientUserId && raw.recipientUserId !== uid) return;
 
@@ -230,7 +413,7 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
       ? raw.notificationId
       : null;
 
-    if (nid && recordAndCheckDedup(nid)) {
+    if (nid && addBounded(seenNotificationIdsRef.current, nid)) {
       return;
     }
 
@@ -239,8 +422,8 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
     if (!nid) {
       setBanner({
         visible: true,
-        title: 'New notification',
-        body: 'Open notifications to review your update.',
+        title: String(i18n.t('notifications:push.defaultTitle')),
+        body: String(i18n.t('notifications:push.defaultBody')),
         type: 'GENERAL',
         contentAccessAllowed: false,
         onPress: undefined,
@@ -250,138 +433,224 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
 
     try {
       const serverNotif = await fetchNotificationById(nid);
-      if (activeAccountRef.current !== uid) return;
+      if (sessionEpochRef.current !== epoch || activeAccountRef.current !== uid) return;
 
       const allowed = serverNotif.content_access_allowed === true;
       const type = allowed ? inferBannerType(serverNotif.notification_type) : 'GENERAL';
       const data = serverNotif.payload ?? {};
+      const localized = resolveNotificationText(serverNotif, (k, p) => i18n.t(k as any, p as any));
 
       setBanner({
         visible: true,
         notificationId: serverNotif.id,
-        title: allowed ? serverNotif.title : 'New notification',
-        body: allowed ? serverNotif.body : 'Open notifications to review your update.',
+        title: allowed ? localized.title : String(i18n.t('notifications:push.defaultTitle')),
+        body: allowed ? localized.body : String(i18n.t('notifications:push.defaultBody')),
         type,
         contentAccessAllowed: allowed,
-        onPress: allowed
-          ? () =>
-              navigateSafely({
-                notificationType: serverNotif.notification_type,
-                contentAccessAllowed: true,
-                alertId: serverNotif.alert_id ?? data.alert_id ?? data.alertId,
-                circleId: data.circle_id ?? data.circleId,
-                patientId: data.patient_id ?? data.patientId,
-              })
-          : undefined,
+        onPress: () => {
+          void sendReceiptAck(serverNotif.id, 'OPENED');
+          navigateSafely({
+            notificationType: serverNotif.notification_type,
+            contentAccessAllowed: allowed,
+            routeHint: data.route_hint ?? data.routeHint ?? null,
+            alertId: serverNotif.alert_id ?? data.alert_id ?? data.alertId,
+            circleId: data.circle_id ?? data.circleId,
+            patientId: data.patient_id ?? data.patientId,
+            memoryId: data.memory_id ?? data.memoryId,
+            requestId: data.request_id ?? data.requestId,
+          });
+        },
       });
     } catch {
-      if (activeAccountRef.current !== uid) return;
+      if (sessionEpochRef.current !== epoch || activeAccountRef.current !== uid) return;
       setBanner({
         visible: true,
         notificationId: nid,
-        title: 'New notification',
-        body: 'Open notifications to review your update.',
+        title: String(i18n.t('notifications:push.defaultTitle')),
+        body: String(i18n.t('notifications:push.defaultBody')),
         type: 'GENERAL',
         contentAccessAllowed: false,
-        onPress: undefined,
+        onPress: () => navigateSafely({ notificationType: null, contentAccessAllowed: false }),
       });
     }
-  }, [navigateSafely, recordAndCheckDedup, refreshUnreadCount]);
+  }, [navigateSafely, refreshUnreadCount, sendReceiptAck]);
 
-  // Bootstrap local notifications
+  // Ensure Android channels and notification presentation are configured at startup
   useEffect(() => {
+    void bootstrapLocalNotifications().catch((err) => {
+      console.warn('[NotificationContext] Local notification bootstrap failed:', err);
+    });
+  }, []);
+
+  // Keep FCM token state & sync token refresh to backend whenever authenticated
+  useEffect(() => {
+    let mounted = true;
     void (async () => {
       try {
         await bootstrapLocalNotifications();
-      } catch (err) {
-        console.warn('[NotificationContext] Local notification bootstrap failed:', err);
-      }
-    })();
-  }, []);
-
-  // FCM token listener
-  useEffect(() => {
-    const getToken = async () => {
-      try {
         const token = await messaging().getToken();
-        setFcmToken(token);
+        if (mounted && token) setFcmToken(token);
       } catch (err) {
         console.warn('[NotificationContext] Could not get FCM token:', err);
       }
-    };
-    void getToken();
+    })();
 
-    const unsubRefresh = messaging().onTokenRefresh((token) => setFcmToken(token));
-    return () => unsubRefresh();
+    const unsubRefresh = messaging().onTokenRefresh((token) => {
+      setFcmToken(token);
+      const uid = activeAccountRef.current;
+      const epoch = sessionEpochRef.current;
+      if (uid) {
+        void syncRefreshedFcmToken(
+          token,
+          () => sessionEpochRef.current !== epoch || activeAccountRef.current !== uid,
+        );
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsubRefresh();
+    };
   }, []);
 
-  // Foreground FCM messages -> server revalidation & dedup
+  // Foreground FCM messages -> ignore silent LOCATION_REQUEST, ACK receipt, present once & revalidate
   useEffect(() => {
     const unsubForeground = messaging().onMessage(
       async (remoteMessage: FirebaseMessagingTypes.RemoteMessage) => {
-        const data = remoteMessage.data as Record<string, any> | undefined;
+        const data = (remoteMessage.data || {}) as Record<string, any>;
+        if (data.type === 'LOCATION_REQUEST') {
+          return;
+        }
+
+        const uid = activeAccountRef.current;
+        if (!uid) return;
+        if (data.recipient_user_id && data.recipient_user_id !== uid) return;
+
+        const nid = typeof (data.notification_id ?? data.notificationId) === 'string'
+          ? String(data.notification_id ?? data.notificationId)
+          : null;
+
+        if (nid && isUuid(nid)) {
+          void sendReceiptAck(nid, 'RECEIVED');
+        }
+
+        if (Platform.OS !== 'web' && (!nid || !addBounded(osNotifiedIdsRef.current, nid))) {
+          const perm = await checkNativePushPermission();
+          if (perm.granted && activeAccountRef.current === uid) {
+            const channelId = inferChannelId(data.notification_type, data.channel_id);
+            await presentForegroundLocalNotification({
+              title: remoteMessage.notification?.title || String(i18n.t('notifications:push.defaultTitle')),
+              body: remoteMessage.notification?.body || String(i18n.t('notifications:push.defaultBody')),
+              channelId,
+              data,
+            }).catch(() => {});
+          }
+        }
+
         await handleIncomingNotification({
-          notificationId: data?.notification_id ?? data?.notificationId ?? null,
-          recipientUserId: data?.recipient_user_id ?? data?.recipientUserId ?? null,
-          notificationType: data?.notification_type ?? data?.type ?? null,
+          notificationId: nid,
+          recipientUserId: data.recipient_user_id ?? data.recipientUserId ?? null,
+          notificationType: data.notification_type ?? data.type ?? null,
         });
       },
     );
     return () => unsubForeground();
-  }, [handleIncomingNotification]);
+  }, [handleIncomingNotification, sendReceiptAck]);
 
-  const handleNotificationTap = useCallback(async (remoteMessage: FirebaseMessagingTypes.RemoteMessage | null) => {
-    if (!remoteMessage) return;
+  const handleNotificationTapData = useCallback(async (data?: Record<string, any> | null) => {
+    if (!data) return;
+    if (data.type === 'LOCATION_REQUEST') return;
+
     const uid = activeAccountRef.current;
+    const epoch = sessionEpochRef.current;
     if (!uid) return;
-    const data = remoteMessage.data as Record<string, any> | undefined;
-    if (data?.recipient_user_id && data.recipient_user_id !== uid) return;
+    if (data.recipient_user_id && data.recipient_user_id !== uid) return;
 
-    void refreshUnreadCount();
+    const rawNid = data.notification_id ?? data.notificationId;
+    const nid = typeof rawNid === 'string' && isUuid(rawNid) ? rawNid : null;
+    const tapDedupKey = nid || `${String(data.notification_type || 'GENERAL')}:${String(data.alert_id || data.request_id || '')}`;
 
-    const nid = typeof data?.notification_id === 'string' && isUuid(data.notification_id)
-      ? data.notification_id
-      : null;
-
-    if (!nid) {
-      navigateSafely({ notificationType: null, contentAccessAllowed: false });
+    if (tapDedupKey && addBounded(handledTapIdsRef.current, tapDedupKey)) {
       return;
     }
 
+    void refreshUnreadCount();
+
+    if (!nid) {
+      navigateSafely({
+        notificationType: data.notification_type ?? null,
+        contentAccessAllowed: true,
+        routeHint: data.route_hint ?? null,
+        alertId: data.alert_id ?? data.alertId,
+        circleId: data.circle_id ?? data.circleId,
+        patientId: data.patient_id ?? data.patientId,
+        memoryId: data.memory_id ?? data.memoryId,
+        requestId: data.request_id ?? data.requestId,
+      });
+      return;
+    }
+
+    void sendReceiptAck(nid, 'OPENED');
+
     try {
       const serverNotif = await fetchNotificationById(nid);
-      if (activeAccountRef.current !== uid) return;
+      if (sessionEpochRef.current !== epoch || activeAccountRef.current !== uid) return;
       const p = serverNotif.payload ?? {};
       navigateSafely({
         notificationType: serverNotif.notification_type,
         contentAccessAllowed: serverNotif.content_access_allowed === true,
-        alertId: serverNotif.alert_id ?? p.alert_id ?? p.alertId,
-        circleId: p.circle_id ?? p.circleId,
-        patientId: p.patient_id ?? p.patientId,
+        routeHint: p.route_hint ?? p.routeHint ?? data.route_hint ?? null,
+        alertId: serverNotif.alert_id ?? p.alert_id ?? p.alertId ?? data.alert_id,
+        circleId: p.circle_id ?? p.circleId ?? data.circle_id,
+        patientId: p.patient_id ?? p.patientId ?? data.patient_id,
+        memoryId: p.memory_id ?? p.memoryId ?? data.memory_id,
+        requestId: p.request_id ?? p.requestId ?? data.request_id,
       });
     } catch {
-      if (activeAccountRef.current === uid) {
+      if (sessionEpochRef.current === epoch && activeAccountRef.current === uid) {
         navigateSafely({ notificationType: null, contentAccessAllowed: false });
       }
     }
-  }, [navigateSafely, refreshUnreadCount]);
+  }, [navigateSafely, refreshUnreadCount, sendReceiptAck]);
 
-  // Background FCM tap
+  // Background FCM tap + Expo local notification tap (unified)
   useEffect(() => {
-    const unsubBackground = messaging().onNotificationOpenedApp((remoteMessage) => {
-      void handleNotificationTap(remoteMessage);
+    const unsubBackgroundFcm = messaging().onNotificationOpenedApp((remoteMessage) => {
+      void handleNotificationTapData(remoteMessage?.data as Record<string, any> | undefined);
     });
-    return () => unsubBackground();
-  }, [handleNotificationTap]);
 
-  // Cold-start FCM tap
+    const unsubExpoResponse = Notifications.addNotificationResponseReceivedListener((response) => {
+      const rawData = response?.notification?.request?.content?.data as Record<string, any> | undefined;
+      void handleNotificationTapData(rawData);
+    });
+
+    return () => {
+      unsubBackgroundFcm();
+      unsubExpoResponse.remove();
+    };
+  }, [handleNotificationTapData]);
+
+  // Cold-start taps from either FCM or foreground local notifications once authenticated
   useEffect(() => {
     if (!userId) return;
     void messaging()
       .getInitialNotification()
-      .then((remoteMessage) => handleNotificationTap(remoteMessage))
+      .then((remoteMessage) => {
+        if (remoteMessage?.data) {
+          return handleNotificationTapData(remoteMessage.data as Record<string, any>);
+        }
+      })
       .catch(() => {});
-  }, [userId, handleNotificationTap]);
+
+    void Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        const rawData = response?.notification?.request?.content?.data as Record<string, any> | undefined;
+        if (rawData) {
+          return handleNotificationTapData(rawData);
+        }
+      })
+      .catch(() => {});
+  }, [userId, handleNotificationTapData]);
 
   // WebSocket live notification sync + reconnection + immediate revocation invalidation
   useEffect(() => {
@@ -454,53 +723,73 @@ export const NotificationProvider = ({ children }: { children: ReactNode }) => {
 
   // Notification Permission Helpers
   const checkNotificationPermissions = useCallback(async () => {
-    const { status: permStatus } = await Notifications.getPermissionsAsync();
-    return permStatus;
+    const res = await checkNativePushPermission();
+    return res.status;
   }, []);
 
   const requestNotificationPermissions = useCallback(async () => {
-    const { status: permStatus, canAskAgain } = await Notifications.requestPermissionsAsync();
-    if (permStatus === 'granted') {
+    const perm = await requestNativePushPermission();
+    if (perm.granted) {
+      const uid = activeAccountRef.current;
+      const epoch = sessionEpochRef.current;
+      const reg = await bootstrapFcmToken({
+        requestPermission: false,
+        shouldAbort: () => sessionEpochRef.current !== epoch || activeAccountRef.current !== uid,
+      });
+      if (reg.token) setFcmToken(reg.token);
       return true;
     }
 
-    if (permStatus === 'denied' && !canAskAgain) {
+    if (!perm.canAskAgain) {
       Alert.alert(
-        'Notifications Disabled',
-        'Notification permissions are permanently denied. Please enable them in system settings to receive vital health reminders.',
+        String(i18n.t('notifications:settings.permissionBannerTitle')),
+        String(i18n.t('notifications:settings.permissionBannerBody')),
         [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Open Settings', onPress: () => Linking.openSettings() },
+          { text: String(i18n.t('common:actions.cancel')), style: 'cancel' },
+          { text: String(i18n.t('common:actions.openSettings')), onPress: () => Linking.openSettings() },
         ],
       );
       return false;
     }
 
-    if (permStatus === 'denied') {
-      Alert.alert(
-        'Permissions Required',
-        'SureStep requires notification permissions to alert you of routine reminders and safety events.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Try Again', onPress: () => void requestNotificationPermissions() },
-        ],
-      );
-      return false;
-    }
-
+    Alert.alert(
+      String(i18n.t('notifications:settings.enablePermission')),
+      String(i18n.t('notifications:settings.permissionBannerBody')),
+      [
+        { text: String(i18n.t('common:actions.cancel')), style: 'cancel' },
+        { text: String(i18n.t('common:actions.tryAgain')), onPress: () => void requestNotificationPermissions() },
+      ],
+    );
     return false;
   }, []);
 
-  // Auto-prompt patients and caregivers on native startup if permission is not granted
+  // Auto-prompt PATIENT, CAREGIVER, and FAMILY on native startup when permission isn't granted
   const notifUserRole = user?.role;
   const notifUserId = user?.id;
   useEffect(() => {
     if (!notifUserId || Platform.OS === 'web') return;
-    if (notifUserRole === 'PATIENT' || notifUserRole === 'CAREGIVER') {
+    if (notifUserRole === 'PATIENT' || notifUserRole === 'CAREGIVER' || notifUserRole === 'FAMILY') {
+      const epoch = sessionEpochRef.current;
       void (async () => {
-        const { status: permStatus } = await Notifications.getPermissionsAsync();
-        if (permStatus !== 'granted') {
-          await Notifications.requestPermissionsAsync();
+        const perm = await checkNativePushPermission();
+        if (sessionEpochRef.current !== epoch || activeAccountRef.current !== notifUserId) return;
+        if (perm.granted) {
+          const reg = await bootstrapFcmToken({
+            requestPermission: false,
+            shouldAbort: () => sessionEpochRef.current !== epoch || activeAccountRef.current !== notifUserId,
+          });
+          if (reg.token) setFcmToken(reg.token);
+          return;
+        }
+        if (perm.canAskAgain) {
+          const requested = await requestNativePushPermission();
+          if (requested.granted && sessionEpochRef.current === epoch && activeAccountRef.current === notifUserId) {
+            const reg = await bootstrapFcmToken({
+              requestPermission: false,
+              shouldAbort: () => sessionEpochRef.current !== epoch || activeAccountRef.current !== notifUserId,
+            });
+            if (reg.token) setFcmToken(reg.token);
+          }
         }
       })();
     }

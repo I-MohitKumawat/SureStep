@@ -17,6 +17,7 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
+import { useAppTranslation } from '../../../i18n';
 
 interface Step3Props {
   yearsExperience: number | null;
@@ -56,10 +57,12 @@ const ExperienceField: React.FC<
   icon,
   value,
   maximum,
-  zeroLabel = '0 years',
+  zeroLabel,
   error,
   onChange,
 }) => {
+  const { t } = useAppTranslation('onboarding');
+  const resolvedZeroLabel = zeroLabel ?? t('caregiverSteps.step3.zeroYears');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -113,7 +116,7 @@ const ExperienceField: React.FC<
         <TextInput
           className="min-h-[52px] flex-1 font-inter-semibold text-[18px] text-care-ink dark:text-[#F5F7F6]"
           accessibilityLabel={title}
-          placeholder="Enter years"
+          placeholder={t('caregiverSteps.step3.enterYearsPlaceholder')}
           placeholderTextColor={stepPalette.muted}
           keyboardType="number-pad"
           value={
@@ -132,7 +135,7 @@ const ExperienceField: React.FC<
         <View className="h-[24px] w-px bg-care-border dark:bg-[#30453B]" />
 
         <Text className="font-inter-medium text-[13px] text-care-muted dark:text-[#B5C4BD]">
-          {value === 1 ? 'Year' : 'Years'}
+          {value === 1 ? t('caregiverSteps.step3.unitYear') : t('caregiverSteps.step3.unitYears')}
         </Text>
 
       </View>
@@ -168,12 +171,8 @@ const ExperienceField: React.FC<
                   accessibilityRole="radio"
                   accessibilityLabel={
                     preset === 0
-                      ? zeroLabel
-                      : `${preset} ${
-                          preset === 1
-                            ? 'year'
-                            : 'years'
-                        }`
+                      ? resolvedZeroLabel
+                      : t('caregiverSteps.step3.presetYear', { count: preset })
                   }
                   accessibilityState={{
                     checked: selected,
@@ -204,12 +203,8 @@ const ExperienceField: React.FC<
                     }`}
                   >
                     {preset === 0
-                      ? zeroLabel
-                      : `${preset} ${
-                          preset === 1
-                            ? 'year'
-                            : 'years'
-                        }`}
+                      ? resolvedZeroLabel
+                      : t('caregiverSteps.step3.presetYear', { count: preset })}
                   </Text>
 
                 </Pressable>
@@ -256,6 +251,7 @@ export const Step3ExperienceSkills: React.FC<
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -289,8 +285,8 @@ export const Step3ExperienceSkills: React.FC<
 
   return (
     <OnboardingLayout
-      title="Your experience"
-      subtitle="Tell us about your caregiving experience."
+      title={t('caregiverSteps.step3.title')}
+      subtitle={t('caregiverSteps.step3.subtitle')}
       currentStep={3}
       totalSteps={9}
       iconName="ribbon-outline"
@@ -320,10 +316,10 @@ export const Step3ExperienceSkills: React.FC<
         {/* 1. Total experience */}
 
         <ExperienceField
-          title="Total caregiving experience *"
+          title={t('caregiverSteps.step3.totalExpLabel')}
           icon="medal-outline"
           value={yearsExperience}
-          zeroLabel="0 years"
+          zeroLabel={t('caregiverSteps.step3.zeroYears')}
           onChange={(value) =>
             onUpdate({
               yearsExperience: value,
@@ -336,14 +332,14 @@ export const Step3ExperienceSkills: React.FC<
         {/* 2. Dementia-specific experience */}
 
         <ExperienceField
-          title="Dementia care experience *"
+          title={t('caregiverSteps.step3.dementiaExpLabel')}
           icon="sparkles-outline"
           value={dementiaExperienceYears}
           maximum={yearsExperience}
-          zeroLabel="None"
+          zeroLabel={t('caregiverSteps.step3.none')}
           error={
             exceedsTotal
-              ? 'Cannot exceed total caregiving experience.'
+              ? t('caregiverSteps.step3.exceedsTotalError')
               : undefined
           }
           onChange={(value) =>
@@ -370,11 +366,11 @@ export const Step3ExperienceSkills: React.FC<
           <View className="flex-1">
 
             <Text className="font-inter-semibold text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
-              Dementia care training
+              {t('caregiverSteps.step3.trainingHeading')}
             </Text>
 
             <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted dark:text-[#B5C4BD]">
-              Completed formal training
+              {t('caregiverSteps.step3.trainingSub')}
             </Text>
 
           </View>
@@ -386,7 +382,7 @@ export const Step3ExperienceSkills: React.FC<
                 hasDementiaTraining: value,
               })
             }
-            accessibilityLabel="Completed formal dementia care training"
+            accessibilityLabel={t('caregiverSteps.step3.trainingA11y')}
             accessibilityRole="switch"
             accessibilityState={{
               checked: hasDementiaTraining === true,

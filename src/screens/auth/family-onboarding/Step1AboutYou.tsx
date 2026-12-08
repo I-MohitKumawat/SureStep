@@ -29,6 +29,7 @@ import {
   getLanguageDisplayName,
   resolveLanguageCode,
 } from '../../../constants/languages';
+import { formatLocalizedDate, useAppTranslation } from '../../../i18n';
 
 interface Step1Props {
   name: string;
@@ -69,6 +70,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
   onNext,
   onBack,
 }) => {
+  const { t, i18n } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('FAMILY');
 
 
@@ -163,8 +165,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
 
       if (status !== 'granted') {
         Alert.alert(
-          'Permission needed',
-          'Please allow access to your photos.'
+          t('shared.permissionNeeded'),
+          t('shared.photoPermissionBody')
         );
 
         return;
@@ -189,8 +191,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
       }
     } catch {
       Alert.alert(
-        'Unable to select photo',
-        'Please try again.'
+        t('shared.photoSelectError'),
+        t('shared.tryAgain')
       );
     }
   };
@@ -204,18 +206,21 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
     city.trim().length > 0;
 
   const formattedDate = dob
-    ? new Date(`${dob}T12:00:00`)
-        .toLocaleDateString('en-GB', {
+    ? formatLocalizedDate(
+        new Date(`${dob}T12:00:00`),
+        i18n.language,
+        {
           day: 'numeric',
           month: 'short',
           year: 'numeric',
-        })
+        },
+      )
     : '';
 
   return (
     <OnboardingLayout
-      title="About you"
-      subtitle="A little about yourself."
+      title={t('familySteps.step1.title')}
+      subtitle={t('familySteps.step1.subtitle')}
       currentStep={1}
       totalSteps={5}
       iconName="person-outline"
@@ -247,8 +252,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           accessibilityRole="button"
           accessibilityLabel={
             photoUri
-              ? 'Change profile photo'
-              : 'Add optional profile photo'
+              ? t('familySteps.step1.changePhotoA11y')
+              : t('familySteps.step1.addPhotoA11y')
           }
           className="mb-[16px] flex-row items-center gap-[12px] active:opacity-70"
         >
@@ -282,12 +287,12 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           <View className="flex-1">
             <Text className="font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
               {photoUri
-                ? 'Change profile photo'
-                : 'Add profile photo'}
+                ? t('familySteps.step1.changePhoto')
+                : t('familySteps.step1.addPhoto')}
             </Text>
 
             <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
-              Optional
+              {t('shared.optional')}
             </Text>
           </View>
 
@@ -303,7 +308,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
         {/* Full name */}
 
         <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Full name *
+          {t('familySteps.step1.fullName')}
         </Text>
 
         <View
@@ -325,8 +330,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
 
           <TextInput
             className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
-            accessibilityLabel="Full name"
-            placeholder="Enter your name"
+            accessibilityLabel={t('familySteps.step1.fullName')}
+            placeholder={t('familySteps.step1.namePlaceholder')}
             placeholderTextColor={stepPalette.muted}
             value={name}
             onChangeText={(text) =>
@@ -348,12 +353,12 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
 
         <View className="mb-[6px] flex-row items-center justify-between gap-[8px]">
           <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-            Date of birth *
+            {t('familySteps.step1.dobLabel')}
           </Text>
 
           {age !== null && age >= 0 && (
             <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-              {age} years old
+              {t('familySteps.step1.ageYears', { age })}
             </Text>
           )}
         </View>
@@ -364,8 +369,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
             setShowDatePicker(true);
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Date of birth, ${
-            formattedDate || 'not selected'
+          accessibilityLabel={`${t('familySteps.step1.dobLabel')}, ${
+            formattedDate || t('shared.notSelected')
           }`}
           className="min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] px-[12px] active:opacity-70"
         >
@@ -383,7 +388,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
             }`}
           >
             {formattedDate ||
-              'Select date of birth'}
+              t('familySteps.step1.selectDob')}
           </Text>
 
           <Ionicons
@@ -418,7 +423,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                 className="min-h-[44px] items-end justify-center"
               >
                 <Text className="font-inter-semibold text-brand dark:text-[#9CE2D0]">
-                  Done
+                  {t('shared.done')}
                 </Text>
               </Pressable>
             )}
@@ -428,7 +433,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
         {/* Gender */}
 
         <Text className="mb-[8px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Gender *
+          {t('familySteps.step1.genderLabel')}
         </Text>
 
         <View
@@ -477,7 +482,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                           : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
-                      {item}
+                      {t(`genderOptions.${item}` as any, { defaultValue: item })}
                     </Text>
                   </Pressable>
                 );
@@ -489,7 +494,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
         {/* City */}
 
         <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          City *
+          {t('familySteps.step1.cityLabel')}
         </Text>
 
         <View
@@ -507,8 +512,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
 
           <TextInput
             className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
-            accessibilityLabel="City"
-            placeholder="Enter your city"
+            accessibilityLabel={t('familySteps.step1.cityLabel')}
+            placeholder={t('familySteps.step1.cityPlaceholder')}
             placeholderTextColor={stepPalette.muted}
             value={city}
             onChangeText={(text) =>
@@ -527,7 +532,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
         {/* Preferred language */}
 
         <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Preferred language
+          {t('familySteps.step1.preferredLangLabel')}
         </Text>
 
         <Pressable
@@ -538,8 +543,8 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
             );
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Preferred language, ${
-            language || 'not selected'
+          accessibilityLabel={`${t('familySteps.step1.preferredLangLabel')}, ${
+            language ? t(`languageNames.${getLanguageDisplayName(language)}` as any, { defaultValue: getLanguageDisplayName(language) }) : t('shared.notSelected')
           }`}
           accessibilityState={{
             expanded: showLanguages,
@@ -557,7 +562,9 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
           />
 
           <Text className="flex-1 font-inter-medium text-[14px] text-care-ink dark:text-[#F5F7F6]">
-            {language ? getLanguageDisplayName(language) : 'Select language'}
+            {language
+              ? t(`languageNames.${getLanguageDisplayName(language)}` as any, { defaultValue: getLanguageDisplayName(language) })
+              : t('shared.selectLanguage')}
           </Text>
 
           <Ionicons
@@ -615,7 +622,7 @@ export const Step1AboutYou: React.FC<Step1Props> = ({
                           : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
-                      {item.name}
+                      {t(`languageNames.${item.name}` as any, { defaultValue: item.name })} ({item.nativeName})
                     </Text>
 
                     {selected && (

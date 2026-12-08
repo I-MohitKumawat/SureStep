@@ -23,6 +23,7 @@ import { ScreenContainer } from '../../components/shared/ScreenContainer';
 import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
 import type { AuthStackParams } from '../../types/navigation.types';
 import { setFirebaseTokenResolver } from '../../services/apiClient';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<AuthStackParams, 'PhoneAuthScreen'>;
 
@@ -37,7 +38,7 @@ const RESEND_COOLDOWN_SEC = 30;
 function normalizeSupportedPhone(
   rawInput: string,
   countryCode: string,
-): { valid: boolean; e164: string; national: string; errorMessage: string } {
+): { valid: boolean; e164: string; national: string; errorKey: string } {
   const digits = rawInput.replace(/\D/g, '');
   if (countryCode === '+91') {
     let national = digits;
@@ -48,7 +49,7 @@ function normalizeSupportedPhone(
       valid,
       e164: `+91${national}`,
       national,
-      errorMessage: 'Enter a valid 10-digit Indian mobile number.',
+      errorKey: 'auth:phone.invalidIndia',
     };
   }
   if (countryCode === '+1') {
@@ -59,7 +60,7 @@ function normalizeSupportedPhone(
       valid,
       e164: `+1${national}`,
       national,
-      errorMessage: 'Enter a valid 10-digit US or Canada phone number.',
+      errorKey: 'auth:phone.invalidUs',
     };
   }
   if (countryCode === '+44') {
@@ -71,18 +72,19 @@ function normalizeSupportedPhone(
       valid,
       e164: `+44${national}`,
       national,
-      errorMessage: 'Enter a valid UK phone number.',
+      errorKey: 'auth:phone.invalidUk',
     };
   }
   return {
     valid: false,
     e164: '',
     national: digits,
-    errorMessage: 'Unsupported country code.',
+    errorKey: 'auth:phone.unsupportedCountry',
   };
 }
 
 export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
+  const { t } = useAppTranslation(['auth', 'common']);
   const [selectedCountry, setSelectedCountry] = useState(countries[0]);
   const [countryModalVisible, setCountryModalVisible] = useState(false);
 
@@ -150,13 +152,13 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
     } catch (err: any) {
       if (!mountedRef.current || seq !== attemptSeqRef.current) return;
       // Do not log raw authentication payloads.
-      let userMsg = 'Failed to send OTP. Please try again.';
+      let userMsg = t('auth:phone.errSendFailed');
       if (err?.code === 'auth/invalid-phone-number') {
-        userMsg = 'Invalid phone number format. Please check and try again.';
+        userMsg = t('auth:phone.errInvalidPhoneFmt');
       } else if (err?.code === 'auth/too-many-requests') {
-        userMsg = 'Too many attempts. Please wait a moment and try again.';
+        userMsg = t('auth:phone.errTooMany');
       } else if (err?.code === 'auth/network-request-failed') {
-        userMsg = 'Network error while sending OTP. Check your connection and try again.';
+        userMsg = t('auth:phone.errNetworkSend');
       }
       setAuthError(userMsg);
     } finally {
@@ -177,7 +179,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
     }
 
     if (!confirmationRef.current) {
-      setAuthError('Session expired. Please go back and request a new code.');
+      setAuthError(t('auth:phone.errSessionExpired'));
       return;
     }
 
@@ -193,7 +195,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
       const fbUser = credential?.user;
 
       if (!fbUser) {
-        setAuthError('Verification failed. Please try again.');
+        setAuthError(t('auth:phone.errVerifyFailed'));
         return;
       }
 
@@ -203,15 +205,15 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
     } catch (err: any) {
       if (!mountedRef.current || seq !== attemptSeqRef.current) return;
       // Do not log raw authentication payloads.
-      let userMsg = 'Invalid code. Please try again.';
+      let userMsg = t('auth:phone.errInvalidCode');
       if (err?.code === 'auth/invalid-verification-code') {
-        userMsg = 'Incorrect verification code. Please check and try again.';
+        userMsg = t('auth:phone.errIncorrectCode');
       } else if (err?.code === 'auth/code-expired' || err?.code === 'auth/session-expired') {
-        userMsg = 'Code has expired. Please request a new verification code.';
+        userMsg = t('auth:phone.errCodeExpired');
       } else if (err?.code === 'auth/too-many-requests') {
-        userMsg = 'Too many attempts. Please wait a moment before trying again.';
+        userMsg = t('auth:phone.errTooManyVerify');
       } else if (err?.code === 'auth/network-request-failed') {
-        userMsg = 'Network error while verifying code. Check your connection and try again.';
+        userMsg = t('auth:phone.errNetworkVerify');
       }
       setAuthError(userMsg);
     } finally {
@@ -327,12 +329,12 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
 
               {/* TEXT HEADER */}
               <Text className="font-inter-bold text-[24px] leading-[32px] text-center mb-[6px]" style={{ color: theme.colors.textPrimary }}>
-                {codeSent ? 'Enter verification code' : 'Sign in to SureStep'}
+                {codeSent ? t('auth:phone.otpTitle') : t('auth:phone.signInTitle')}
               </Text>
               <Text className="font-inter-regular text-[14px] leading-[21px] text-center mb-[36px]" style={{ color: theme.colors.textSecondary }}>
                 {codeSent
-                  ? `Enter the 6-digit code sent to ${selectedCountry.code} ${phoneNumber}`
-                  : 'Enter your phone number to receive a verification code'}
+                  ? t('auth:phone.otpSentSubtitle', { code: selectedCountry.code, phone: phoneNumber })
+                  : t('auth:phone.signInSubtitle')}
               </Text>
 
               {/* FORM AREA */}
@@ -356,7 +358,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                           onPress={() => setCountryModalVisible(true)}
                           disabled={loading}
                           accessibilityRole="button"
-                          accessibilityLabel={`Country code ${selectedCountry.name} ${selectedCountry.code}`}
+                          accessibilityLabel={t('auth:phone.countryCodeA11y', { name: selectedCountry.name, code: selectedCountry.code })}
                         >
                           <Text className="font-inter-regular text-[18px]">{selectedCountry.flag}</Text>
                           <Text className="text-[15px] font-inter-medium" style={{ color: theme.colors.textPrimary }}>{selectedCountry.code}</Text>
@@ -372,29 +374,29 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                               color: theme.colors.textSecondary,
                               backgroundColor: theme.colors.surface
                             }}>
-                            Phone number
+                            {t('auth:phone.phoneLabel')}
                           </Text>
                           <TextInput
                             className="h-[100%] font-inter-medium text-[15px] p-[0px]" style={{ color: theme.colors.textPrimary }}
-                            placeholder="Phone number"
+                            placeholder={t('auth:phone.phoneLabel')}
                             placeholderTextColor={theme.colors.textSecondary}
                             keyboardType="phone-pad"
                             editable={!loading}
-                            accessibilityLabel="Phone number"
+                            accessibilityLabel={t('auth:phone.phoneLabel')}
                             autoComplete="tel-national"
                             maxLength={14}
                             value={phoneNumber}
                             onFocus={() => setIsPhoneFocused(true)}
                             onBlur={() => setIsPhoneFocused(false)}
-                            onChangeText={(t) => {
-                              setPhoneNumber(t);
+                            onChangeText={(txt) => {
+                              setPhoneNumber(txt);
                               setAuthError(null);
                               if (confirmationRef.current) invalidatePendingConfirmation();
                             }}
                           />
                         </View>
                       </View>
-                      {phoneInvalid && <Text className="font-inter-regular text-[12px] mb-[12px] ml-[4px]" style={{ color: errorColor }}>{phoneNorm.errorMessage}</Text>}
+                      {phoneInvalid && <Text className="font-inter-regular text-[12px] mb-[12px] ml-[4px]" style={{ color: errorColor }}>{t(phoneNorm.errorKey as any)}</Text>}
 
                       {authError ? (
                         <View className="my-[12px] rounded-[12px] border-[1px] px-[14px] py-[10px] flex-row items-start gap-[6px]" style={{
@@ -425,7 +427,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                           <ActivityIndicator color="#FFFFFF" />
                         ) : (
                           <>
-                            <Text className="font-inter-bold text-[16px] text-white tracking-[0.3px]" style={!isPhoneReady && {"color":disabledInk}}>Send Code</Text>
+                            <Text className="font-inter-bold text-[16px] text-white" style={!isPhoneReady && {"color":disabledInk}}>{t('auth:phone.sendCodeButton')}</Text>
                             <Text className="font-inter-medium text-[16px] text-white leading-[18px]" style={!isPhoneReady && {"color":disabledInk}}>▸</Text>
                           </>
                         )}
@@ -441,26 +443,26 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                             color: theme.colors.textSecondary,
                             backgroundColor: theme.colors.surface
                           }}>
-                          Verification code
+                          {t('auth:phone.otpLabel')}
                         </Text>
                         <TextInput
                           className="h-[100%] font-inter-medium text-[15px] p-[0px]" style={{ color: theme.colors.textPrimary }}
-                          placeholder="6-digit OTP"
+                          placeholder={t('auth:phone.otpPlaceholder')}
                           placeholderTextColor={theme.colors.textSecondary}
                           keyboardType="number-pad"
                           editable={!loading}
-                          accessibilityLabel="Verification code"
+                          accessibilityLabel={t('auth:phone.otpLabel')}
                           textContentType="oneTimeCode"
                           autoComplete="sms-otp"
                           maxLength={6}
                           value={otp}
                           onFocus={() => setIsOtpFocused(true)}
                           onBlur={() => setIsOtpFocused(false)}
-                          onChangeText={(t) => { setOtp(t); setAuthError(null); }}
+                          onChangeText={(txt) => { setOtp(txt); setAuthError(null); }}
                           autoFocus
                         />
                       </View>
-                      {otpInvalid && <Text className="font-inter-regular text-[12px] mb-[12px] ml-[4px]" style={{ color: errorColor }}>OTP must be exactly 6 digits.</Text>}
+                      {otpInvalid && <Text className="font-inter-regular text-[12px] mb-[12px] ml-[4px]" style={{ color: errorColor }}>{t('auth:phone.errOtpSixDigits')}</Text>}
 
                       {authError ? (
                         <View className="my-[12px] rounded-[12px] border-[1px] px-[14px] py-[10px] flex-row items-start gap-[6px]" style={{
@@ -491,7 +493,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                           <ActivityIndicator color="#FFFFFF" />
                         ) : (
                           <>
-                            <Text className="font-inter-bold text-[16px] text-white tracking-[0.3px]" style={!isOtpReady && {"color":disabledInk}}>Verify & Continue</Text>
+                            <Text className="font-inter-bold text-[16px] text-white" style={!isOtpReady && {"color":disabledInk}}>{t('auth:phone.verifyButton')}</Text>
                             <Text className="font-inter-medium text-[16px] text-white leading-[18px]" style={!isOtpReady && {"color":disabledInk}}>▸</Text>
                           </>
                         )}
@@ -507,7 +509,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
                           <Text className="font-inter-semibold text-[14px]" style={{ color: resendCooldown > 0 ? disabledInk : accent }}>
-                            {resendCooldown > 0 ? `Resend Code (${resendCooldown}s)` : 'Resend Code'}
+                            {resendCooldown > 0 ? t('auth:phone.resendWithCooldown', { seconds: resendCooldown }) : t('auth:phone.resendCode')}
                           </Text>
                         </TouchableOpacity>
                         <Text className="font-inter-regular text-[14px]" style={{ color: theme.colors.borderSubtle }}>•</Text>
@@ -518,7 +520,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                           activeOpacity={0.7}
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
-                          <Text className="font-inter-medium text-[14px]" style={{ color: theme.colors.textSecondary }}>Change Number</Text>
+                          <Text className="font-inter-medium text-[14px]" style={{ color: theme.colors.textSecondary }}>{t('auth:phone.changeNumberShort')}</Text>
                         </TouchableOpacity>
                       </View>
                     </>
@@ -528,10 +530,10 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                 {/* TERMS */}
                 {!codeSent && (
                   <Text className="font-inter-medium text-[12px] text-center" style={{ color: theme.colors.textSecondary, marginTop: 24 }}>
-                    Account information{"\n"}
-                    <Text className="font-inter-medium" style={{ color: accent }}>Terms and Conditions</Text>
-                    {" and "}
-                    <Text className="font-inter-medium" style={{ color: accent }}>Privacy Policy</Text>
+                    {t('auth:phone.accountInfo')}{"\n"}
+                    <Text className="font-inter-medium" style={{ color: accent }}>{t('auth:phone.termsLink')}</Text>
+                    {t('auth:phone.andWord')}
+                    <Text className="font-inter-medium" style={{ color: accent }}>{t('auth:phone.privacyLink')}</Text>
                   </Text>
                 )}
               </View>
@@ -539,12 +541,12 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
               {/* FOOTER */}
               <View className="flex-row justify-between items-center mt-[40px] border-t-[1px] pt-[20px]" style={{ borderTopColor: theme.colors.borderSubtle }}>
                 <Text className="text-[11px] font-inter-regular" style={{ color: theme.colors.textSecondary }}>
-                  Secured by <Text className="font-inter-bold" style={{ color: theme.colors.textPrimary }}>Firebase</Text>
+                  {t('auth:phone.securedBy')} <Text className="font-inter-bold" style={{ color: theme.colors.textPrimary }}>Firebase</Text>
                 </Text>
                 <View className="flex-row gap-[12px]">
-                  <Text className="text-[11px] font-inter-medium" style={{ color: theme.colors.textSecondary }}>Help</Text>
-                  <Text className="text-[11px] font-inter-medium" style={{ color: theme.colors.textSecondary }}>Privacy</Text>
-                  <Text className="text-[11px] font-inter-medium" style={{ color: theme.colors.textSecondary }}>Terms</Text>
+                  <Text className="text-[11px] font-inter-medium" style={{ color: theme.colors.textSecondary }}>{t('auth:phone.help')}</Text>
+                  <Text className="text-[11px] font-inter-medium" style={{ color: theme.colors.textSecondary }}>{t('auth:phone.privacy')}</Text>
+                  <Text className="text-[11px] font-inter-medium" style={{ color: theme.colors.textSecondary }}>{t('auth:phone.terms')}</Text>
                 </View>
               </View>
 
@@ -559,7 +561,7 @@ export const PhoneAuthScreen: React.FC<Props> = ({ navigation }) => {
                   <Pressable className="absolute top-[0px] left-[0px] right-[0px] bottom-[0px] bg-[rgba(0,0,0,0.4)]" onPress={() => setCountryModalVisible(false)} />
                   <View className="rounded-tl-[16px] rounded-tr-[16px] pt-[16px] px-[20px] pb-[40px] max-h-[40%]" style={{ backgroundColor: theme.colors.surface }}>
                     <View className="pb-[12px] border-b-[1px] mb-[8px]" style={{ borderBottomColor: theme.colors.borderSubtle }}>
-                      <Text className="font-inter-bold text-[16px] text-center" style={{ color: theme.colors.textPrimary }}>Select Country Code</Text>
+                      <Text className="font-inter-bold text-[16px] text-center" style={{ color: theme.colors.textPrimary }}>{t('auth:phone.selectCountryTitle')}</Text>
                     </View>
                     <FlatList
                       data={countries}

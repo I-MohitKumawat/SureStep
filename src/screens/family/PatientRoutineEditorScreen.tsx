@@ -14,11 +14,13 @@ import { useRoutineEditor } from '../../hooks/useRoutineEditor';
 import { useRoutinePermissions } from '../../hooks/useRoutinePermissions';
 import { useTheme } from '../../theme/ThemeContext';
 import type { FamilyStackParams } from '../../types/navigation.types';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<FamilyStackParams, 'PatientRoutineEditorScreen'>;
 
 export const PatientRoutineEditorScreen: React.FC<Props> = ({ route, navigation }) => {
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'common']);
   const patientId = route.params?.patientId ?? '';
   const patientName = route.params?.patientName;
   const mode = route.params?.mode ?? 'create';
@@ -53,7 +55,7 @@ export const PatientRoutineEditorScreen: React.FC<Props> = ({ route, navigation 
       >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common:actions.back')}
           className="p-2 rounded-xl"
         >
           <Feather name="arrow-left" size={20} color={theme.colors.textPrimary} />
@@ -62,7 +64,7 @@ export const PatientRoutineEditorScreen: React.FC<Props> = ({ route, navigation 
           className="text-base font-bold"
           style={{ color: theme.colors.textPrimary }}
         >
-          {mode === 'edit' ? 'Edit Routine' : 'Add Routine'}
+          {mode === 'edit' ? t('routines:manage.editTitle') : t('routines:manage.addRoutine')}
         </Text>
         <View className="w-9" />
       </View>
@@ -78,20 +80,20 @@ export const PatientRoutineEditorScreen: React.FC<Props> = ({ route, navigation 
             className="text-base font-bold text-center mt-3"
             style={{ color: theme.colors.textPrimary }}
           >
-            Access unavailable
+            {t('routines:editor.accessUnavailableTitle')}
           </Text>
           <Text
             className="text-xs text-center mt-1.5"
             style={{ color: theme.colors.textSecondary }}
           >
-            Active Care Circle membership for this patient is required to manage routines.
+            {t('routines:editor.familyAccessBody')}
           </Text>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             className="mt-5 px-5 py-2.5 rounded-xl"
             style={{ backgroundColor: '#0E7A67' }}
           >
-            <Text className="text-xs font-bold text-white">Go Back</Text>
+            <Text className="text-xs font-bold text-white">{t('common:actions.goBack')}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -101,7 +103,7 @@ export const PatientRoutineEditorScreen: React.FC<Props> = ({ route, navigation 
           canSubmit={canAccess}
           canDelete={perms.canDeleteRoutine}
           patientName={patientName}
-          submitLabel={mode === 'edit' ? 'Save Routine' : 'Save Routine'}
+          submitLabel={t('routines:editor.saveRoutine')}
         />
       )}
     </SafeAreaView>

@@ -92,6 +92,7 @@ export interface RoutineOccurrence {
   completion_notes?: string | null;
   signed_off_at?: string | null;
   completion_server_received_at?: string | null;
+  is_late_completion?: boolean;
   completion_event_count?: number;
   created_at: string;
 }

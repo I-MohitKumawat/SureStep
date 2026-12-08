@@ -3,6 +3,8 @@ import { Pressable, Text, View, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import type { Activity } from '../../activities/activityData';
+import i18n from '../../i18n';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
 export const useActivityPalette = () => {
@@ -20,21 +22,37 @@ const COPY: Record<string,{title:string; description:string; instruction:string;
   'meditation':{title:'Quiet moments', description:'Think about familiar, comforting things.', instruction:'Open each card and read its prompt. Take as long as you like.', icon:'heart-outline'},
   'breathing-exercise':{title:'Breathe and relax', description:'A quiet breathing guide at your own pace.', instruction:'Breathe comfortably in and out. Tap Next when you are ready.', icon:'leaf-outline'},
 };
-export function activityCopy(a: Activity) { return COPY[a.id] ?? {title:a.title,description:a.subtitle,instruction:a.instructions[0] ?? '',icon:'sparkles-outline' as Icon}; }
+const TITLE_KEY_BY_ID: Record<string, string> = {
+  'memory-match': 'patient:activities.pairsTitle',
+  'word-search': 'patient:activities.wordTitle',
+  'jigsaw-puzzle': 'patient:activities.numberTitle',
+  'sit-and-step': 'patient:activities.stepsTitle',
+  'spin-and-strengthen': 'patient:activities.armTitle',
+  'neck-relief': 'patient:activities.neckTitle',
+  'music-listen': 'patient:activities.musicTitle',
+  meditation: 'patient:activities.quietTitle',
+  'breathing-exercise': 'patient:activities.breatheTitle',
+};
+export function activityCopy(a: Activity) {
+  const base = COPY[a.id] ?? {title:a.title,description:a.subtitle,instruction:a.instructions[0] ?? '',icon:'sparkles-outline' as Icon};
+  const key = TITLE_KEY_BY_ID[a.id];
+  return key ? { ...base, title: String(i18n.t(key as any, { defaultValue: base.title })) } : base;
+}
 export function ActivityText({children, kind='body', center=false}:{children:React.ReactNode;kind?:'title'|'heading'|'body'|'small';center?:boolean}) {
   const p=useActivityPalette();
-  const classes={title:'font-inter-semibold text-[26px] leading-[34px]',heading:'font-inter-semibold text-[19px] leading-[26px]',body:'font-inter-regular text-[16px] leading-[24px]',small:'font-inter-medium text-[13px] leading-[20px]'};
-  return <Text className={classes[kind]} style={{color:kind==='small'?p.muted:p.text,textAlign:center?'center':'left'}}>{children}</Text>;
+  const size = kind==='title'?26:kind==='heading'?19:kind==='body'?16:13;
+  const cls = kind==='title'||kind==='heading'?'font-inter-semibold':kind==='body'?'font-inter-regular':'font-inter-medium';
+  return <Text className={cls} style={[{fontSize:size,color:kind==='small'?p.muted:p.text,textAlign:center?'center':'left'},getIndicSafeTextStyle(size,{latinRatio:1.42})]}>{children}</Text>;
 }
 export function ActivityPanel({children,style}:{children:React.ReactNode;style?:ViewStyle}) {
   const p=useActivityPalette(); return <View className="rounded-[20px] border p-4 gap-3" style={[{backgroundColor:p.surface,borderColor:p.border},style]}>{children}</View>;
 }
 export function ActivityButton({label,onPress,icon,secondary=false,disabled=false}:{label:string;onPress:()=>void;icon?:Icon;secondary?:boolean;disabled?:boolean}) {
   const p=useActivityPalette(); const color=secondary?p.accent:'#FFFFFF';
-  return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} android_ripple={{color:secondary?p.soft:'rgba(255,255,255,0.22)'}} className="min-h-[54px] rounded-[15px] px-4 py-3 flex-row items-center justify-center gap-2" style={{backgroundColor:secondary?p.soft:'#0E7A67',borderWidth:secondary?1:0,borderColor:secondary?p.border:'transparent',opacity:disabled?0.45:1}}>{icon&&<Ionicons name={icon} size={22} color={color}/>}<Text className="font-inter-semibold text-[16px] leading-[23px] shrink text-center" style={{color}}>{label}</Text></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} android_ripple={{color:secondary?p.soft:'rgba(255,255,255,0.22)'}} className="min-h-[54px] rounded-[15px] px-4 py-3 flex-row items-center justify-center gap-2" style={{backgroundColor:secondary?p.soft:'#0E7A67',borderWidth:secondary?1:0,borderColor:secondary?p.border:'transparent',opacity:disabled?0.45:1}}>{icon&&<Ionicons name={icon} size={22} color={color}/>}<Text className="font-inter-semibold text-[16px] shrink text-center" style={[{color},getIndicSafeTextStyle(16,{latinRatio:1.4})]}>{label}</Text></Pressable>;
 }
 export function ActivityHeader({title,onBack}:{title:string;onBack:()=>void}) {
-  const p=useActivityPalette(); return <View className="flex-row items-center gap-3 py-2"><Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} android_ripple={{color:p.soft}} className="w-12 h-12 rounded-[14px] items-center justify-center" style={{backgroundColor:p.soft}}><Ionicons name="chevron-back" size={25} color={p.accent}/></Pressable><View className="flex-1"><ActivityText kind="heading">{title}</ActivityText></View></View>;
+  const p=useActivityPalette(); return <View className="flex-row items-center gap-3 py-2"><Pressable accessibilityRole="button" accessibilityLabel={String(i18n.t('common:actions.back'))} onPress={onBack} android_ripple={{color:p.soft}} className="w-12 h-12 rounded-[14px] items-center justify-center" style={{backgroundColor:p.soft}}><Ionicons name="chevron-back" size={25} color={p.accent}/></Pressable><View className="flex-1"><ActivityText kind="heading">{title}</ActivityText></View></View>;
 }
 export function ActivitySymbol({activity,large=false}:{activity:Activity;large?:boolean}) {
  const p=useActivityPalette(); const c=activity.categoryId==='games'?(p.dark?['#C4B5FD','#302942']:['#655481','#ECE3F8']):activity.categoryId==='workout'?(p.dark?['#7DD3FC','#1D3541']:['#256C78','#D2F1F1']):[p.accent,p.soft];

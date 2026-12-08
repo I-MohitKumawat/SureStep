@@ -8,6 +8,7 @@ import apiClient, { API_BASE_URL } from './apiClient';
 import { fetchPatientMemories, type MemoryItem } from './memoryService';
 import { fetchConnectedPeople, type ConnectedPerson } from './relationshipService';
 import { classifyMemoryMediaUri } from '../utils/routineMediaUri';
+import i18n from '../i18n';
 
 export type CanonicalActivityType =
   | 'PHOTO_MATCH'
@@ -98,16 +99,42 @@ export function resolveActivityDescriptor(
   return { activityType, variant };
 }
 
+const ACTIVITY_ID_TRANSLATION_KEYS: Record<string, string> = {
+  'memory-match': 'patient:activities.pairsTitle',
+  'word-search': 'patient:activities.wordTitle',
+  'jigsaw-puzzle': 'patient:activities.numberTitle',
+  'sit-and-step': 'patient:activities.stepsTitle',
+  'spin-and-strengthen': 'patient:activities.armTitle',
+  'neck-relief': 'patient:activities.neckTitle',
+  'music-listen': 'patient:activities.musicTitle',
+  'meditation': 'patient:activities.quietTitle',
+  'breathing-exercise': 'patient:activities.breatheTitle',
+};
+
+const REPORT_TYPE_TRANSLATION_KEYS: Record<string, string> = {
+  PHOTO_MATCH: 'patient:activityReports.photoMatchingTitle',
+  MEMORY_MATCH: 'patient:activities.pairsTitle',
+  WORD_GAME: 'patient:activities.wordTitle',
+  PUZZLE: 'patient:activities.numberTitle',
+  GENTLE_MOVEMENT: 'caregiver:dashboard.gentleMovement',
+  MUSIC_LISTEN: 'patient:activities.musicTitle',
+  QUIET_REFLECTION: 'patient:activities.quietTitle',
+  BREATHING_GUIDE: 'patient:activities.breatheTitle',
+};
+
 export function resolveActivityHistoryLabel(row: Pick<ActivityAttemptRecord, 'activity_type' | 'activity_id' | 'variant'>): string {
   if (row.activity_id && ACTIVITY_TYPE_MAP[row.activity_id]) {
-    const base = ACTIVITY_TYPE_MAP[row.activity_id].title;
-    if (row.activity_type === 'PHOTO_MATCH') return 'Family photo matching';
+    const key = ACTIVITY_ID_TRANSLATION_KEYS[row.activity_id];
+    const base = key ? i18n.t(key as any) : ACTIVITY_TYPE_MAP[row.activity_id].title;
+    if (row.activity_type === 'PHOTO_MATCH') return i18n.t('patient:activityReports.photoMatchingTitle');
     if (row.variant && !['HOME', '1-4', 'seated-steps', 'arm-circles', 'neck-movement'].includes(row.variant)) {
       return `${base} · ${row.variant}`;
     }
     return base;
   }
-  return REPORT_LABELS[row.activity_type] ?? 'Activity';
+  const typeKey = REPORT_TYPE_TRANSLATION_KEYS[row.activity_type];
+  if (typeKey) return i18n.t(typeKey as any);
+  return REPORT_LABELS[row.activity_type] ?? i18n.t('patient:activityReports.genericActivity');
 }
 
 export function createClientSessionId(): string {

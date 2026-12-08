@@ -35,6 +35,7 @@ import {
 import {
   RoutineRecurrenceSelector,
 } from './RoutineRecurrenceSelector';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineScheduleFieldsProps {
   times: string[];
@@ -97,6 +98,7 @@ export const RoutineScheduleFields: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'common']);
 
   const isDark = theme.mode === 'dark';
 
@@ -157,7 +159,7 @@ export const RoutineScheduleFields: React.FC<
             color: theme.colors.textPrimary,
           }}
         >
-          Schedule
+          {t('routines:editor.scheduleHeading')}
         </Text>
 
       </View>
@@ -170,7 +172,9 @@ export const RoutineScheduleFields: React.FC<
           color: theme.colors.textPrimary,
         }}
       >
-        Scheduled {times.length === 1 ? 'time' : 'times'}
+        {times.length === 1
+          ? t('routines:editor.scheduledTimeSingular')
+          : t('routines:editor.scheduledTimePlural')}
 
         <Text style={{ color: accent }}>
           {' *'}
@@ -203,9 +207,10 @@ export const RoutineScheduleFields: React.FC<
                   onOpenTimePicker(index)
                 }
                 accessibilityRole="button"
-                accessibilityLabel={`Edit scheduled time ${
-                  index + 1
-                }, ${formattedTime}`}
+                accessibilityLabel={t('routines:editor.editTimeA11y', {
+                  index: index + 1,
+                  time: formattedTime,
+                })}
                 accessibilityState={{
                   selected: active,
                 }}
@@ -249,8 +254,8 @@ export const RoutineScheduleFields: React.FC<
                     }}
                   >
                     {times.length > 1
-                      ? `Time ${index + 1}`
-                      : 'Scheduled time'}
+                      ? t('routines:editor.timeSlotLabel', { index: index + 1 })
+                      : t('routines:editor.scheduledTimeSingular')}
                   </Text>
 
                   <Text
@@ -285,7 +290,7 @@ export const RoutineScheduleFields: React.FC<
                     onRemoveTimeSlot(index)
                   }
                   accessibilityRole="button"
-                  accessibilityLabel={`Remove scheduled time ${formattedTime}`}
+                  accessibilityLabel={t('routines:editor.removeTimeA11y', { time: formattedTime })}
                   className="h-[46px] w-[46px] items-center justify-center rounded-[12px] border active:opacity-70"
                   style={{
                     backgroundColor: softBackground,
@@ -332,7 +337,7 @@ export const RoutineScheduleFields: React.FC<
                 color: theme.colors.textPrimary,
               }}
             >
-              No time selected
+              {t('routines:editor.noTimeSelected')}
             </Text>
 
             {allowMultiTime && (
@@ -343,7 +348,7 @@ export const RoutineScheduleFields: React.FC<
                   color: theme.colors.textSecondary,
                 }}
               >
-                Add a time for this routine.
+                {t('routines:editor.addTimeHint')}
               </Text>
 
             )}
@@ -361,7 +366,7 @@ export const RoutineScheduleFields: React.FC<
         <Pressable
           onPress={onAddTimeSlot}
           accessibilityRole="button"
-          accessibilityLabel="Add scheduled time"
+          accessibilityLabel={t('routines:editor.addScheduledTimeA11y')}
           className="mt-[12px] min-h-[46px] flex-row items-center justify-center gap-[8px] rounded-[12px] active:opacity-75"
           style={{
             backgroundColor: accentBackground,
@@ -381,8 +386,8 @@ export const RoutineScheduleFields: React.FC<
             }}
           >
             {times.length === 0
-              ? 'Add time'
-              : 'Add another time'}
+              ? t('routines:editor.addTime')
+              : t('routines:editor.addAnotherTime')}
           </Text>
 
         </Pressable>
@@ -419,7 +424,7 @@ export const RoutineScheduleFields: React.FC<
                   color: theme.colors.textPrimary,
                 }}
               >
-                Select time
+                {t('routines:editor.selectTimeTitle')}
               </Text>
 
             </View>
@@ -430,7 +435,7 @@ export const RoutineScheduleFields: React.FC<
                 color: theme.colors.textSecondary,
               }}
             >
-              Enter time in 24-hour format.
+              {t('routines:editor.webTimeFormatHint')}
             </Text>
 
             <TextInput
@@ -440,7 +445,7 @@ export const RoutineScheduleFields: React.FC<
               placeholderTextColor={
                 theme.colors.textSecondary
               }
-              accessibilityLabel="Scheduled time in 24-hour format"
+              accessibilityLabel={t('routines:editor.webTimeA11y')}
               autoCapitalize="none"
               autoCorrect={false}
               className="min-h-[54px] rounded-[12px] border px-[14px] text-center font-inter-semibold text-[22px]"
@@ -469,7 +474,7 @@ export const RoutineScheduleFields: React.FC<
                     color: theme.colors.textSecondary,
                   }}
                 >
-                  Cancel
+                  {t('common:actions.cancel')}
                 </Text>
 
               </Pressable>
@@ -484,7 +489,7 @@ export const RoutineScheduleFields: React.FC<
               >
 
                 <Text className="font-inter-semibold text-[14px] text-white">
-                  Confirm
+                  {t('common:actions.confirm')}
                 </Text>
 
               </Pressable>
@@ -522,7 +527,7 @@ export const RoutineScheduleFields: React.FC<
                   color: theme.colors.textPrimary,
                 }}
               >
-                Select time
+                {t('routines:editor.selectTimeTitle')}
               </Text>
 
             )}
@@ -569,7 +574,7 @@ export const RoutineScheduleFields: React.FC<
                       color: theme.colors.textSecondary,
                     }}
                   >
-                    Cancel
+                    {t('common:actions.cancel')}
                   </Text>
 
                 </Pressable>
@@ -584,7 +589,7 @@ export const RoutineScheduleFields: React.FC<
                 >
 
                   <Text className="font-inter-semibold text-[14px] text-white">
-                    Done
+                    {t('common:actions.done')}
                   </Text>
 
                 </Pressable>

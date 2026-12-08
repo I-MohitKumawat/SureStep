@@ -1,0 +1,815 @@
+{
+  "common": {
+    "stepOf": "चरण {{current}} / {{total}}",
+    "reviewHeading": "अपने विवरण की जांच करें",
+    "finishSetup": "सेटअप पूरा करें",
+    "submitting": "आपकी प्रोफ़ाइल सहेजी जा रही है…",
+    "requiredField": "आगे बढ़ने से पहले यह जानकारी आवश्यक है।",
+    "progressA11y": "ऑनबोर्डिंग प्रगति",
+    "roleMismatchError": "खाते की भूमिका मेल नहीं खाती। कृपया साइन आउट करके फिर से साइन इन करें।",
+    "accountCreationFailed": "खाता बनाना विफल रहा। कृपया फिर से प्रयास करें।",
+    "onboardingIncompleteError": "आपकी प्रोफ़ाइल सहेजी गई है, लेकिन सर्वर ने ऑनबोर्डिंग पूर्ण चिह्नित नहीं की। कृपया फिर से प्रयास करें।",
+    "onboardingSubmitFailed": "ऑनबोर्डिंग पूरी करने में विफल। कृपया फिर से प्रयास करें।"
+  },
+  "patient": {
+    "aboutTitle": "आपके बारे में",
+    "aboutSubtitle": "बुनियादी विवरण साझा करें ताकि आपका देखभाल अनुभव व्यक्तिगत लगे।",
+    "nameLabel": "पूरा नाम",
+    "namePlaceholder": "अपना पूरा नाम दर्ज करें",
+    "dobLabel": "जन्म तिथि",
+    "genderLabel": "लिंग",
+    "cityLabel": "शहर",
+    "cityPlaceholder": "शहर दर्ज करें",
+    "commTitle": "संचार प्राथमिकताएं",
+    "commSubtitle": "हमें बताएं कि आप किस भाषा में पढ़ना और बात करना पसंद करते हैं।",
+    "primaryLangLabel": "मुख्य बोली जाने वाली भाषा",
+    "additionalLangLabel": "अतिरिक्त भाषाएं जो आप समझते हैं",
+    "livingTitle": "रहने की स्थिति",
+    "severityTitle": "सहयोग स्तर",
+    "medsTitle": "दवाइयाँ",
+    "medsQuestion": "क्या आप नियमित दवाइयाँ लेते हैं?",
+    "medsYes": "हाँ, मैं दवाइयाँ लेता हूँ",
+    "medsNo": "कोई नियमित दवाई नहीं",
+    "addMed": "दवाई जोड़ें",
+    "needsTitle": "दैनिक देखभाल आवश्यकताएं",
+    "safetyTitle": "सुरक्षा संबंधी बातें",
+    "emergencyTitle": "आपातकालीन संपर्क",
+    "emergencyDesc": "कोई ऐसा व्यक्ति जिसे जरूरत पड़ने पर हम जल्दी कॉल करने में आपकी मदद कर सकें।",
+    "comfortTitle": "आराम और अपनापन",
+    "triggersTitle": "वे बातें जिनसे तनाव होता है",
+    "comfortItemsLabel": "सुकून देने वाली चीज़ें या गतिविधियाँ",
+    "reviewTitle": "शुरू करने के लिए तैयार"
+  },
+  "family": {
+    "aboutTitle": "आपके बारे में",
+    "nameLabel": "आपका पूरा नाम",
+    "relationLabel": "मरीज़ के साथ आपका संबंध",
+    "cityLabel": "शहर",
+    "preferredLangLabel": "पसंदीदा भाषा",
+    "proximityTitle": "आप कितने पास रहते हैं?",
+    "interestsTitle": "आप कैसे मदद करना चाहेंगे?",
+    "alertsTitle": "सुरक्षा अलर्ट प्राथमिकताएं",
+    "reviewTitle": "परिवार प्रोफ़ाइल की जांच करें",
+    "inviteRedeemFallback": "आपकी परिवार प्रोफ़ाइल सहेजी गई है, लेकिन केयर सर्कल निमंत्रण कोड रिडीम नहीं हो सका। आप फिर से सबमिट कर सकते हैं या चरण 4 पर कोड बंद कर सकते हैं।",
+    "familyIncompleteError": "आपकी परिवार प्रोफ़ाइल सहेजी गई है, लेकिन सर्वर ने ऑनबोर्डिंग पूर्ण चिह्नित नहीं की। कृपया फिर से प्रयास करें।"
+  },
+  "caregiver": {
+    "aboutTitle": "व्यक्तिगत विवरण",
+    "roleTitle": "पेशेवर पृष्ठभूमि",
+    "experienceTitle": "अनुभव और कौशल",
+    "availabilityTitle": "समय और सेवा क्षेत्र",
+    "qualificationsTitle": "प्रशिक्षण और योग्यताएं",
+    "languagesTitle": "मरीज़ों के साथ बोली जाने वाली भाषाएं",
+    "languagesSubtitle": "वे भाषाएं चुनें जिन्हें आप देखभाल देते समय सहजता से बोल सकते हैं।",
+    "bioTitle": "प्रोफ़ाइल परिचय",
+    "reviewTitle": "देखभालकर्ता प्रोफ़ाइल की जांच करें",
+    "postSaveTitle": "प्रोफ़ाइल सहेजी गई",
+    "postSaveDesc": "आपकी डायरेक्टरी दृश्यता डिफ़ॉल्ट रूप से बंद है। यदि आप केवल उन्हीं केयर सर्कल का सहयोग करते हैं जिनमें आप शामिल हैं या जिन्हें आपने बनाया है, तो आप तुरंत निजी रूप से आगे बढ़ सकते हैं।",
+    "postSaveListingNote": "यदि आप चाहते हैं कि परिवार और मरीज़ खोज में आपको पा सकें, तो अपना परिचय, सेवा शहर, दृश्यता सहमति सेट करें और कम से कम एक सेवा प्रकाशित करें।",
+    "setupListing": "पेशेवर सूची सेट करें",
+    "continuePrivately": "निजी रूप से जारी रखें",
+    "selectRoleBeforeSubmit": "सेटअप पूरा करने से पहले कृपया अपनी पेशेवर भूमिका चुनें।",
+    "caregiverSubmitFailed": "पेशेवर ऑनबोर्डिंग पूरी करने में विफल। कृपया फिर से प्रयास करें।",
+    "sessionRefreshFailed": "आपकी केयरगिवर प्रोफ़ाइल सहेजी गई है, लेकिन आपका सत्र रीफ़्रेश नहीं हो सका। कृपया फिर से प्रयास करें।",
+    "enterWorkspaceFailed": "कार्यक्षेत्र में प्रवेश करने में असमर्थ। कृपया फिर से प्रयास करें।",
+    "postSavePrivateTitle": "प्रोफ़ाइल निजी तौर पर सहेजी गई"
+  },
+  "medicationModal": {
+    "editTitle": "दवा संपादित करें",
+    "addTitle": "दवा जोड़ें",
+    "dismissA11y": "दवा फ़ॉर्म बंद करें",
+    "helperNote": "डॉक्टर द्वारा बताए गए दवा निर्देशों का उपयोग करें। आप इसे बाद में भी जोड़ सकते हैं।",
+    "missingFieldsError": "दवा का नाम, निर्धारित खुराक और समय दर्ज करें। अनिश्चित होने पर आप इसे बाद में जोड़ सकते हैं।",
+    "nameLabel": "दवा का नाम",
+    "namePlaceholder": "नाम दर्ज करें",
+    "dosageLabel": "निर्धारित खुराक",
+    "dosagePlaceholder": "निर्धारित खुराक दर्ज करें",
+    "whenLabel": "आप इसे कब लेते हैं?",
+    "instructionsLabel": "निर्देश (वैकल्पिक)",
+    "instructionsPlaceholder": "निर्धारित निर्देश जोड़ें",
+    "instructionsA11y": "दवा निर्देश",
+    "saveButton": "दवा सहेजें",
+    "times": {
+      "Morning": "सुबह",
+      "Afternoon": "दोपहर",
+      "Evening": "शाम",
+      "Bedtime": "सोने से पहले"
+    }
+  },
+  "genderOptions": {
+    "Male": "पुरुष",
+    "Female": "महिला",
+    "Non-binary": "नॉन-बाइनरी",
+    "Other": "अन्य",
+    "Prefer not to say": "बताना नहीं चाहते"
+  },
+  "languageNames": {
+    "English": "अंग्रेज़ी",
+    "Hindi": "हिंदी",
+    "Kannada": "कन्नड़",
+    "Tamil": "तमिल",
+    "Telugu": "तेलुगु",
+    "Malayalam": "मलयालम",
+    "Bengali": "बंगाली",
+    "Marathi": "मराठी",
+    "Gujarati": "गुजराती",
+    "Punjabi": "पंजाबी",
+    "Urdu": "उर्दू",
+    "Odia": "ओड़िया",
+    "Assamese": "असमिया"
+  },
+  "shared": {
+    "optional": "वैकल्पिक",
+    "selectedCount": "{{count}} चयनित",
+    "addedCount": "{{count}} जोड़े गए",
+    "done": "हो गया",
+    "cancel": "रद्द करें",
+    "remove": "हटाएं",
+    "edit": "संपादित करें",
+    "saveChanges": "परिवर्तन सहेजें",
+    "continue": "जारी रखें",
+    "skipForNow": "अभी के लिए छोड़ें",
+    "notProvided": "नहीं दिया गया",
+    "notSpecified": "निर्दिष्ट नहीं",
+    "notSelected": "चयनित नहीं",
+    "noneSelected": "कुछ भी चयनित नहीं",
+    "notAdded": "नहीं जोड़ा गया",
+    "selected": "चयनित",
+    "yes": "हाँ",
+    "no": "नहीं",
+    "permissionNeeded": "अनुमति आवश्यक",
+    "photoPermissionBody": "कृपया अपनी फ़ोटो तक पहुँच की अनुमति दें।",
+    "photoSelectError": "फ़ोटो चुनने में असमर्थ",
+    "tryAgain": "कृपया फिर से प्रयास करें।",
+    "selectLanguage": "भाषा चुनें",
+    "locationPermission": "स्थान अनुमति",
+    "locationPermissionBody": "अपना शहर पहचानने के लिए कृपया स्थान की अनुमति दें।",
+    "locationNotice": "स्थान सूचना",
+    "locationDetectError": "अभी आपका शहर पता नहीं लग सका। आप इसे स्वयं दर्ज कर सकते हैं।",
+    "cityDetectedError": "निर्देशांकों से शहर का पता नहीं चल सका।",
+    "unableCompleteSetup": "सेटअप पूरा करने में असमर्थ"
+  },
+  "patientSteps": {
+    "step1": {
+      "titleSelf": "आइए आपको जानें",
+      "titleOther": "आपके प्रियजन के बारे में",
+      "subtitle": "अनुभव को व्यक्तिगत बनाने के लिए हमें थोड़ी जानकारी दें।",
+      "changePhotoA11y": "प्रोफ़ाइल फ़ोटो बदलें",
+      "addPhotoA11y": "वैकल्पिक प्रोफ़ाइल फ़ोटो जोड़ें",
+      "changePhoto": "फ़ोटो बदलें",
+      "addPhoto": "प्रोफ़ाइल फ़ोटो जोड़ें",
+      "fullNameSelf": "पूरा नाम *",
+      "fullNameOther": "उनका पूरा नाम *",
+      "namePlaceholderSelf": "अपना पूरा नाम दर्ज करें",
+      "namePlaceholderOther": "उनका पूरा नाम दर्ज करें",
+      "dobLabel": "जन्म तिथि *",
+      "ageYears": "{{age}} वर्ष",
+      "selectDob": "जन्म तिथि चुनें",
+      "genderLabel": "लिंग *"
+    },
+    "step2": {
+      "title": "भाषा और समझ",
+      "subtitle": "यह इंटरफ़ेस को आपकी सुविधा के अनुसार ढालने में मदद करता है।",
+      "primaryLangLabel": "प्राथमिक भाषा *",
+      "primaryHintSelf": "अपनी पसंदीदा भाषा चुनें",
+      "primaryHintOther": "उनकी पसंदीदा भाषा चुनें",
+      "otherLangsLabel": "अन्य भाषाएं",
+      "otherLangsHint": "वैकल्पिक · सभी लागू विकल्प चुनें",
+      "comfortLabel": "सुविधा और स्वरूप",
+      "comfortHint": "चुनें कि समझने में क्या आसान बनाता है",
+      "prefs": {
+        "simple_text": {
+          "title": "सरल पाठ",
+          "desc": "छोटे, स्पष्ट शब्द"
+        },
+        "voice_prompts": {
+          "title": "आवाज़ और ऑडियो संकेत",
+          "desc": "बोले गए सौम्य अनुस्मारक"
+        },
+        "visual_icons": {
+          "title": "दृश्य आइकन और फ़ोटो",
+          "desc": "मददगार दृश्य संकेत"
+        },
+        "large_text": {
+          "title": "बड़े उच्च-कंट्रास्ट अक्षर",
+          "desc": "अधिक स्पष्ट और बड़ा प्रदर्शन"
+        }
+      }
+    },
+    "step3": {
+      "titleSelf": "आपका घर और रहने की व्यवस्था",
+      "titleOther": "घर और रहने की व्यवस्था",
+      "subtitle": "सुरक्षा अलर्ट और दैनिक दिनचर्या तय करने में मदद करता है।",
+      "cityLabel": "शहर या क्षेत्र *",
+      "cityPlaceholder": "शहर या क्षेत्र दर्ज करें",
+      "detectLocation": "वर्तमान स्थान पहचानें",
+      "detectingLocation": "स्थान पहचाना जा रहा है…",
+      "livingLabel": "रहने की व्यवस्था *",
+      "livingHintSelf": "आप वर्तमान में किसके साथ रहते हैं?",
+      "livingHintOther": "घर पर उनके साथ कौन रहता है?",
+      "arrangements": {
+        "ALONE": "अकेले रहते हैं",
+        "WITH_SPOUSE": "जीवनसाथी के साथ",
+        "WITH_FAMILY": "परिवार के सदस्यों के साथ",
+        "WITH_CAREGIVER": "पूर्णकालिक देखभालकर्ता के साथ",
+        "ASSISTED_LIVING": "सहायक आवास",
+        "OTHER": "अन्य रहने की व्यवस्था"
+      }
+    },
+    "step4": {
+      "title": "स्वास्थ्य जानकारी",
+      "subtitle": "दैनिक सहायता को व्यक्तिगत बनाने में मदद करता है।",
+      "pageCounter": "{{total}} में से {{current}}",
+      "memoryStatusLabel": "स्मृति देखभाल स्थिति *",
+      "conditionTypeLabel": "स्थिति का प्रकार *",
+      "selectConditionPlaceholder": "स्थिति चुनें",
+      "supportNote": "यदि आप नहीं जानते हैं तो “निश्चित नहीं” चुनें।",
+      "dailySupportLabel": "दैनिक सहयोग स्तर *",
+      "dailySupportHint": "दैनिक कितनी सहायता की आवश्यकता है?",
+      "otherHealthLabel": "अन्य स्वास्थ्य कारक",
+      "otherHealthHint": "सभी लागू विकल्प चुनें।",
+      "disclaimer": "ये प्राथमिकताएं दैनिक सहायता को व्यक्तिगत बनाने में मदद करती हैं। ये कोई चिकित्सकीय मूल्यांकन नहीं हैं।",
+      "diagnosisOptions": {
+        "DIAGNOSED": "निदान हो चुका है",
+        "SUSPECTED": "औपचारिक निदान नहीं",
+        "NO_DEMENTIA": "स्मृति में कमी / बढ़ती उम्र",
+        "NOT_SURE": "बताना नहीं चाहते"
+      },
+      "dementiaTypes": {
+        "Alzheimer's": "अल्ज़ाइमर",
+        "Vascular": "वैस्कुलर",
+        "Lewy Body": "लेवी बॉडी",
+        "Frontotemporal": "फ्रंटोटेम्पोरल",
+        "MCI": "हल्की संज्ञानात्मक हानि (MCI)",
+        "Mixed / Other": "मिश्रित / अन्य",
+        "Unknown": "अज्ञात"
+      },
+      "stages": {
+        "Mild": {
+          "label": "हल्का",
+          "desc": "कभी-कभार याद दिलाने की आवश्यकता"
+        },
+        "Moderate": {
+          "label": "मध्यम",
+          "desc": "दैनिक दिनचर्या में सहायता आवश्यक"
+        },
+        "Severe": {
+          "label": "गंभीर",
+          "desc": "निरंतर दैनिक सहायता आवश्यक"
+        },
+        "Unknown": {
+          "label": "निश्चित नहीं",
+          "desc": "सहयोग स्तर के बारे में अनिश्चित"
+        }
+      },
+      "conditions": {
+        "Hypertension": "उच्च रक्तचाप",
+        "Diabetes": "मधुमेह",
+        "Heart Disease": "हृदय रोग",
+        "Mobility Impairment": "चलने-फिरने में कठिनाई",
+        "Sensory Loss": "इंद्रिय दुर्बलता",
+        "None": "कोई नहीं"
+      }
+    },
+    "step5": {
+      "title": "दैनिक दवाइयाँ",
+      "subtitle": "एक सहज दवाई समय-सारणी सेट करें।",
+      "questionSelf": "क्या आप नियमित दवाइयाँ लेते हैं?",
+      "questionOther": "क्या वे नियमित दवाइयाँ लेते हैं?",
+      "scheduleHeading": "दवाई समय-सारणी",
+      "noneAdded": "कोई दवाई नहीं जोड़ी गई",
+      "addLaterHint": "आप इन्हें बाद में भी सेट कर सकते हैं।",
+      "addMed": "दवाई जोड़ें",
+      "addAnotherMed": "एक और दवाई जोड़ें",
+      "optionalNote": "अभी सभी दवाइयों का विवरण तैयार होना ज़रूरी नहीं है। आप समय-सारणी पूरी किए बिना भी आगे बढ़ सकते हैं।",
+      "addLaterBtnSelf": "बाकी दवाइयाँ बाद में जोड़ें",
+      "addLaterBtnOther": "दवाइयाँ बाद में जोड़ें",
+      "removeAlertTitle": "दवाई हटाएं?",
+      "removeAlertBody": "यह दवाई आपकी समय-सारणी से हटा दी जाएगी।",
+      "clearAlertTitle": "दवाई समय-सारणी हटाएं?",
+      "clearAlertBody": "नहीं चुनने पर आपके द्वारा पहले से जोड़ी गई दवाइयाँ हट जाएंगी।",
+      "confirm": "पुष्टि करें",
+      "editMedA11y": "{{name}} संपादित करें",
+      "removeMedA11y": "{{name}} हटाएं"
+    },
+    "step6": {
+      "titleSelf": "हम आपकी कैसे मदद कर सकते हैं?",
+      "titleOther": "हम उनका सहयोग कैसे कर सकते हैं?",
+      "subtitle": "सभी लागू विकल्प चुनें।",
+      "options": {
+        "medications": {
+          "title": "दवाई अनुस्मारक",
+          "desc": "दवाइयों के लिए समय पर अनुस्मारक"
+        },
+        "safety_navigation": {
+          "title": "सुरक्षित आवागमन",
+          "desc": "मार्गदर्शन और सुरक्षित क्षेत्र"
+        },
+        "daily_schedule": {
+          "title": "दैनिक व्यवस्था",
+          "desc": "नियमित और शांत दिनचर्या"
+        },
+        "sos_emergency": {
+          "title": "SOS और आपातकाल",
+          "desc": "एक-टैप त्वरित अलर्ट"
+        },
+        "memory_companionship": {
+          "title": "स्मृति सहयोग",
+          "desc": "तस्वीरें और शांत गतिविधियाँ"
+        },
+        "family_coordination": {
+          "title": "परिवार समन्वय",
+          "desc": "प्रियजनों को सूचित रखें"
+        }
+      }
+    },
+    "step7": {
+      "title": "सुरक्षा और मानसिक शांति",
+      "subtitleSelf": "आप पर लागू होने वाली किसी भी चिंता को चुनें।",
+      "subtitleOther": "उन पर लागू होने वाली किसी भी चिंता को चुनें।",
+      "noConcerns": "कोई सुरक्षा चिंता नहीं",
+      "options": {
+        "wandering": {
+          "title": "घर से बाहर जाना / भटकना",
+          "desc": "बिना बताए बाहर चले जाना"
+        },
+        "falls": {
+          "title": "संतुलन या गिरने का डर",
+          "desc": "स्थिरता सहायता की आवश्यकता"
+        },
+        "confusion": {
+          "title": "शाम के समय भ्रम",
+          "desc": "गोधूलि के समय बेचैनी"
+        },
+        "night_restlessness": {
+          "title": "रात में जागना",
+          "desc": "सोने के घंटों के दौरान उठ जाना"
+        },
+        "phone_difficulty": {
+          "title": "फ़ोन चलाने में कठिनाई",
+          "desc": "कॉल या बटन दबाने में परेशानी"
+        },
+        "forgetting_meals": {
+          "title": "भोजन या पानी भूल जाना",
+          "desc": "भोजन के समय याद दिलाने की जरूरत"
+        }
+      }
+    },
+    "step8": {
+      "titleSelf": "आपका आपातकालीन संपर्क",
+      "titleOther": "आपातकालीन संपर्क",
+      "subtitle": "आपातकाल में हमें सबसे पहले किसे सूचित करना चाहिए?",
+      "nameLabel": "संपर्क का नाम",
+      "namePlaceholder": "पूरा नाम दर्ज करें",
+      "relationLabel": "संबंध",
+      "phoneLabel": "फ़ोन नंबर",
+      "phoneError": "एक मान्य फ़ोन नंबर दर्ज करें।",
+      "addLaterBtn": "संपर्क बाद में जोड़ें",
+      "laterModalTitle": "संपर्क बाद में जोड़ें?",
+      "laterModalBody": "आप सेटिंग्स में कभी भी आपातकालीन संपर्क जोड़ सकते हैं।",
+      "laterModalDiscard": "यहाँ दर्ज की गई कोई भी संपर्क जानकारी सहेजी नहीं जाएगी।",
+      "keepEditingBtn": "आपातकालीन संपर्क जोड़ें",
+      "skipBtn": "अभी के लिए छोड़ें",
+      "relations": {
+        "Spouse": "जीवनसाथी",
+        "Son": "बेटा",
+        "Daughter": "बेटी",
+        "Sibling": "भाई-बहन",
+        "Grandchild": "पोता-पोती",
+        "Caregiver": "देखभालकर्ता",
+        "Friend": "मित्र",
+        "Other": "अन्य"
+      }
+    },
+    "step9": {
+      "title": "आप लगभग तैयार हैं!",
+      "subtitle": "पूरा करने से पहले अपने विवरण की समीक्षा करें।",
+      "completeSetup": "सेटअप पूरा करें",
+      "sections": {
+        "aboutSelf": "आपके बारे में",
+        "aboutOther": "मरीज़ का विवरण",
+        "language": "भाषा और संचार",
+        "living": "घर और निवास",
+        "health": "स्मृति और स्वास्थ्य",
+        "medications": "दैनिक दवाइयाँ",
+        "careNeeds": "देखभाल प्राथमिकताएं",
+        "safety": "सुरक्षा चिंताएं",
+        "emergency": "आपातकालीन संपर्क"
+      },
+      "labels": {
+        "fullName": "पूरा नाम",
+        "dob": "जन्म तिथि",
+        "gender": "लिंग",
+        "primaryLang": "प्राथमिक भाषा",
+        "otherLangs": "अन्य भाषाएं",
+        "comfortPrefs": "सुविधा प्राथमिकताएं",
+        "city": "शहर या क्षेत्र",
+        "livingSetup": "रहने की व्यवस्था",
+        "memoryCare": "स्मृति देखभाल",
+        "conditionType": "स्थिति का प्रकार",
+        "supportLevel": "सहयोग स्तर",
+        "otherHealth": "अन्य स्वास्थ्य कारक",
+        "contactName": "नाम",
+        "relationship": "संबंध",
+        "phone": "फ़ोन",
+        "editSectionA11y": "{{title}} संपादित करें"
+      },
+      "summaries": {
+        "otherLangCount_one": "{{count}} अन्य भाषा",
+        "otherLangCount_other": "{{count}} अन्य भाषाएं",
+        "noneSet": "कोई सेट नहीं",
+        "medCount_one": "{{count}} दवाई निर्धारित",
+        "medCount_other": "{{count}} दवाइयाँ निर्धारित",
+        "needsCount_one": "{{count}} प्राथमिकता चयनित",
+        "needsCount_other": "{{count}} प्राथमिकताएं चयनित",
+        "noConcernsSelected": "कोई सुरक्षा चिंता चयनित नहीं",
+        "concernsCount_one": "{{count}} चिंता दर्ज",
+        "concernsCount_other": "{{count}} चिंताएं दर्ज",
+        "notAddedYet": "अभी नहीं जोड़ा गया",
+        "noMedicationsScheduled": "कोई दैनिक दवाई निर्धारित नहीं है।"
+      },
+      "editDetails": "विवरण संपादित करें"
+    }
+  },
+  "familySteps": {
+    "step1": {
+      "title": "आपके बारे में",
+      "subtitle": "अपने बारे में थोड़ी जानकारी दें।",
+      "changePhotoA11y": "प्रोफ़ाइल फ़ोटो बदलें",
+      "addPhotoA11y": "प्रोफ़ाइल फ़ोटो जोड़ें",
+      "changePhoto": "फ़ोटो बदलें",
+      "addPhoto": "फ़ोटो जोड़ें",
+      "fullName": "पूरा नाम *",
+      "namePlaceholder": "अपना पूरा नाम दर्ज करें",
+      "dobLabel": "जन्म तिथि *",
+      "ageYears": "{{age}} वर्ष",
+      "selectDob": "जन्म तिथि चुनें",
+      "genderLabel": "लिंग *",
+      "cityLabel": "शहर या क्षेत्र *",
+      "cityPlaceholder": "शहर दर्ज करें",
+      "detectLocation": "वर्तमान स्थान पहचानें",
+      "detectingLocation": "स्थान पहचाना जा रहा है…",
+      "preferredLangLabel": "पसंदीदा भाषा *"
+    },
+    "step2": {
+      "title": "आपका संबंध",
+      "subtitle": "हमें बताएं कि आप किस तरह जुड़े हैं।",
+      "relationshipLabel": "आपका संबंध *",
+      "proximityLabel": "आप कितने पास रहते हैं? *",
+      "relations": {
+        "Spouse or partner": "जीवनसाथी",
+        "Son or daughter": "बेटा या बेटी",
+        "Parent": "माता-पिता",
+        "Sibling": "भाई-बहन",
+        "Grandchild": "पोता-पोती",
+        "Other relative": "अन्य रिश्तेदार",
+        "Family friend": "पारिवारिक मित्र",
+        "Other": "अन्य"
+      },
+      "proximities": {
+        "TOGETHER": {
+          "title": "साथ रहते हैं",
+          "desc": "एक ही घर में"
+        },
+        "NEARBY": {
+          "title": "पास में रहते हैं",
+          "desc": "एक ही शहर या कम दूरी"
+        },
+        "DIFFERENT_CITY": {
+          "title": "अलग शहर",
+          "desc": "दूसरा शहर या कस्बा"
+        },
+        "DIFFERENT_COUNTRY": {
+          "title": "अलग देश",
+          "desc": "विदेश से सहयोग कर रहे हैं"
+        }
+      }
+    },
+    "step3": {
+      "title": "आप कैसे मदद करना चाहेंगे?",
+      "subtitle": "सभी लागू विकल्प चुनें।",
+      "note": "ये आपकी प्राथमिकताएं हैं। एक्सेस का प्रबंधन केयर सर्कल मालिक द्वारा किया जाता है।",
+      "options": {
+        "stay_connected": {
+          "title": "जुड़े रहें",
+          "desc": "नियमित अपडेट प्राप्त करें"
+        },
+        "appointments_routines": {
+          "title": "दिनचर्या और समय-सारणी",
+          "desc": "दैनिक कार्यों की योजना बनाने में मदद करें"
+        },
+        "medication": {
+          "title": "दवाइयाँ",
+          "desc": "दवाई की समय-सारणी देखें"
+        },
+        "safety_location": {
+          "title": "सुरक्षा और स्थान",
+          "desc": "सुरक्षा अलर्ट और सुरक्षित क्षेत्र"
+        },
+        "coordinate_care": {
+          "title": "देखभाल समन्वय",
+          "desc": "परिवार के सहयोग को व्यवस्थित करने में मदद करें"
+        },
+        "emergency": {
+          "title": "आपातकालीन संपर्क",
+          "desc": "SOS अलर्ट प्राप्त करें"
+        },
+        "everyday_care": {
+          "title": "दैनिक सहयोग",
+          "desc": "दैनिक देखभाल में सीधे सहायता करें"
+        }
+      }
+    },
+    "step4": {
+      "title": "केयर सर्कल से जुड़ें",
+      "subtitle": "अपने प्रियजन से जुड़ें।",
+      "haveCodeQuestion": "क्या आपके पास आमंत्रण कोड है?",
+      "yesHaveOne": "हाँ, मेरे पास है",
+      "notYet": "अभी नहीं",
+      "codeLabel": "आमंत्रण कोड",
+      "codePlaceholder": "कोड दर्ज करें",
+      "verifyBtn": "सत्यापित करें",
+      "verifiedHeading": "आमंत्रण सत्यापित",
+      "verifiedCircleName": "{{name}} का केयर सर्कल",
+      "verifiedCircleFallback": "केयर सर्कल",
+      "approvalNotice": "जुड़ने के लिए केयर सर्कल मालिक की स्वीकृति आवश्यक है।",
+      "connectLaterNotice": "आप बाद में अपने डैशबोर्ड से जुड़ सकते हैं।",
+      "connectLaterBtn": "बाद में जुड़ें",
+      "errors": {
+        "enterValidCode": "कृपया एक मान्य आमंत्रण कोड दर्ज करें।",
+        "identifyCircleFailed": "केयर सर्कल की पहचान नहीं हो सकी। कृपया फिर से प्रयास करें।",
+        "invalidOrExpired": "अमान्य या समाप्त आमंत्रण कोड।",
+        "verifyFirst": "कृपया पहले अपना आमंत्रण कोड सत्यापित करें।"
+      }
+    },
+    "step5": {
+      "title": "आप लगभग तैयार हैं!",
+      "subtitle": "पूरा करने से पहले अपने विवरण की समीक्षा करें।",
+      "completeSetup": "सेटअप पूरा करें",
+      "unverifiedBannerTitle": "अपना आमंत्रण सत्यापित करें या बाद में जुड़ना चुनें।",
+      "sections": {
+        "aboutYou": "आपके बारे में",
+        "yourConnection": "आपका संबंध",
+        "careInvolvement": "देखभाल भागीदारी",
+        "careCircle": "केयर सर्कल"
+      },
+      "labels": {
+        "fullName": "पूरा नाम",
+        "dob": "जन्म तिथि",
+        "gender": "लिंग",
+        "city": "शहर या क्षेत्र",
+        "language": "भाषा",
+        "relationship": "संबंध",
+        "proximity": "निकटता",
+        "invitationCode": "आमंत्रण कोड",
+        "connectingTo": "जुड़ रहे हैं",
+        "profilePhoto": "प्रोफ़ाइल फ़ोटो",
+        "editA11y": "{{title}} संपादित करें"
+      },
+      "summaries": {
+        "areasCount_one": "{{count}} प्राथमिकता चयनित",
+        "areasCount_other": "{{count}} प्राथमिकताएं चयनित",
+        "verifiedWithCode": "सत्यापित · कोड {{code}}",
+        "verifiedNotSpecified": "सत्यापित",
+        "verificationRequired": "सत्यापन आवश्यक",
+        "connectLater": "बाद में जुड़ें",
+        "invitationNotVerified": "आमंत्रण सत्यापित नहीं हुआ",
+        "notConnectedYet": "अभी तक जुड़ा नहीं है",
+        "noInvolvementSelected": "कोई भागीदारी प्राथमिकता चयनित नहीं।"
+      },
+      "circleStates": {
+        "verifiedTitle": "आमंत्रण सत्यापित",
+        "verifiedBody": "जब आप सेटअप पूरा करेंगे तो जुड़ने का अनुरोध सबमिट किया जाएगा।",
+        "unverifiedTitle": "आपका आमंत्रण सत्यापित नहीं हुआ है।",
+        "editInvitation": "आमंत्रण संपादित करें",
+        "connectLaterTitle": "बाद में जुड़ें",
+        "connectLaterBody": "आप बाद में अपने डैशबोर्ड से जुड़ सकते हैं।"
+      },
+      "readyNote": "आप शुरू करने से बस एक कदम दूर हैं।"
+    }
+  },
+  "caregiverSteps": {
+    "step1": {
+      "title": "आपकी पेशेवर प्रोफ़ाइल",
+      "subtitle": "अपने व्यक्तिगत विवरण से शुरुआत करें।",
+      "changePhotoA11y": "प्रोफ़ाइल फ़ोटो बदलें",
+      "addPhotoA11y": "प्रोफ़ाइल फ़ोटो जोड़ें",
+      "changePhoto": "फ़ोटो बदलें",
+      "addPhoto": "प्रोफ़ाइल फ़ोटो जोड़ें",
+      "fullName": "पूरा कानूनी नाम *",
+      "namePlaceholder": "अपना पूरा कानूनी नाम दर्ज करें",
+      "dobLabel": "जन्म तिथि *",
+      "ageYears": "{{age}} वर्ष",
+      "selectDob": "जन्म तिथि चुनें",
+      "under18Error": "देखभालकर्ताओं की आयु कम से कम 18 वर्ष होनी चाहिए।",
+      "genderLabel": "लिंग *",
+      "cityLabel": "मूल शहर / क्षेत्र *",
+      "cityPlaceholder": "शहर या क्षेत्र दर्ज करें",
+      "detectLocation": "वर्तमान स्थान पहचानें",
+      "detectingLocation": "स्थान पहचाना जा रहा है…",
+      "primaryLangLabel": "प्राथमिक कार्य भाषा *"
+    },
+    "step2": {
+      "title": "आपकी पेशेवर भूमिका",
+      "subtitle": "अपनी मुख्य देखभाल भूमिका चुनें।",
+      "roles": {
+        "DEMENTIA_SPECIALIST": {
+          "title": "डिमेंशिया देखभाल विशेषज्ञ",
+          "desc": "स्मृति और संज्ञानात्मक सहयोग"
+        },
+        "GERIATRIC_CAREGIVER": {
+          "title": "वरिष्ठ जन देखभालकर्ता",
+          "desc": "बुजुर्ग देखभाल और दैनिक दिनचर्या"
+        },
+        "NURSE_CLINICAL": {
+          "title": "नर्सिंग और क्लिनिकल सहायक",
+          "desc": "क्लिनिकल और बेडसाइड देखभाल"
+        },
+        "GENERAL_CAREGIVER": {
+          "title": "सामान्य गृह देखभाल सहायक",
+          "desc": "व्यक्तिगत देखभाल और दैनिक सहायता"
+        },
+        "PALLIATIVE_CARE": {
+          "title": "पैलिएटिव और अंतिम चरण देखभाल",
+          "desc": "आराम और करुणामय देखभाल"
+        },
+        "COMPANION": {
+          "title": "सहयोगी देखभालकर्ता",
+          "desc": "साथ और गतिविधियाँ"
+        },
+        "OTHER": {
+          "title": "अन्य देखभाल पेशेवर",
+          "desc": "अन्य पेशेवर देखभाल सेवाएं"
+        }
+      }
+    },
+    "step3": {
+      "title": "आपका अनुभव",
+      "subtitle": "हमें अपने देखभाल अनुभव के बारे में बताएं।",
+      "totalExpLabel": "कुल देखभाल अनुभव *",
+      "dementiaExpLabel": "डिमेंशिया देखभाल अनुभव *",
+      "zeroYears": "0 वर्ष",
+      "none": "कोई नहीं",
+      "enterYearsPlaceholder": "वर्ष दर्ज करें",
+      "unitYear": "वर्ष",
+      "unitYears": "वर्ष",
+      "presetYear_one": "{{count}} वर्ष",
+      "presetYear_other": "{{count}} वर्ष",
+      "exceedsTotalError": "कुल देखभाल अनुभव से अधिक नहीं हो सकता।",
+      "trainingHeading": "डिमेंशिया देखभाल प्रशिक्षण",
+      "trainingSub": "औपचारिक प्रशिक्षण पूरा किया",
+      "trainingA11y": "औपचारिक डिमेंशिया देखभाल प्रशिक्षण पूरा किया"
+    },
+    "step4": {
+      "title": "आपके देखभाल कौशल",
+      "subtitle": "वह देखभाल चुनें जो आप प्रदान कर सकते हैं।",
+      "capabilitiesHeading": "देखभाल क्षमताएं *",
+      "specializationsHeading": "विशेषज्ञताएं",
+      "specializationsA11y": "स्थिति विशेषज्ञताएं, वैकल्पिक"
+    },
+    "step5": {
+      "title": "योग्यताएं",
+      "subtitle": "अपने पेशेवर प्रमाण-पत्र जोड़ें।",
+      "yourCredentials": "आपके प्रमाण-पत्र",
+      "emptyTitle": "कोई योग्यता नहीं जोड़ी गई",
+      "emptySub": "एक प्रमाण-पत्र या योग्यता जोड़ें।",
+      "selfReportedBadge": "स्व-घोषित",
+      "editItemA11y": "{{name}} संपादित करें",
+      "removeItemA11y": "{{name}} हटाएं",
+      "addBtn": "योग्यता जोड़ें",
+      "selfReportedNotice": "योग्यताएं स्व-घोषित हैं, सत्यापित नहीं।",
+      "removeConfirmTitle": "योग्यता हटाएं?",
+      "removeConfirmBody": "अपनी प्रोफ़ाइल से \"{{name}}\" हटाएं?",
+      "closeFormA11y": "योग्यता फ़ॉर्म बंद करें",
+      "modalEditTitle": "योग्यता संपादित करें",
+      "modalAddTitle": "योग्यता जोड़ें",
+      "modalSub": "स्व-घोषित प्रमाण-पत्र",
+      "closeA11y": "बंद करें",
+      "qualNameLabel": "योग्यता का नाम *",
+      "qualNameA11y": "योग्यता का नाम",
+      "qualNamePlaceholder": "जैसे GNM, BLS, डिमेंशिया देखभाल",
+      "issuerLabel": "जारी करने वाली संस्था *",
+      "issuerA11y": "जारी करने वाली संस्था",
+      "issuerPlaceholder": "संस्थान या संगठन",
+      "yearLabel": "पूर्ण होने का वर्ष",
+      "yearPlaceholder": "जैसे {{year}}",
+      "yearError": "1900 और {{year}} के बीच का वर्ष दर्ज करें।",
+      "descLabel": "विवरण",
+      "descA11y": "योग्यता विवरण",
+      "descPlaceholder": "प्रशिक्षण या कौशल का विवरण",
+      "saveQualification": "योग्यता सहेजें"
+    },
+    "step6": {
+      "title": "आपके द्वारा बोली जाने वाली भाषाएं",
+      "subtitle": "आप मरीज़ों के साथ कैसे संवाद कर सकते हैं?",
+      "heading": "बोली जाने वाली भाषाएं *",
+      "otherLanguages": "अन्य भाषाएं",
+      "removeLangA11y": "{{language}} हटाएं",
+      "anotherLangPrompt": "कोई अन्य भाषा?",
+      "anotherLangA11y": "एक और बोली जाने वाली भाषा जोड़ें",
+      "anotherLangPlaceholder": "जैसे कोंकणी, तुलु",
+      "addLangA11y": "भाषा जोड़ें",
+      "duplicateNotice": "यह भाषा पहले से चयनित है।"
+    },
+    "step7": {
+      "title": "उपलब्धता और सेवा क्षेत्र",
+      "subtitle": "अपनी कार्य प्राथमिकताएं सेट करें।",
+      "workingShiftsLabel": "कार्य शिफ्ट *",
+      "serviceAreaLabel": "सेवा क्षेत्र",
+      "primaryServiceAreaA11y": "प्राथमिक सेवा क्षेत्र",
+      "cityPlaceholder": "शहर या क्षेत्र दर्ज करें",
+      "usesBaseCity": "आपके मूल शहर का उपयोग करता है:",
+      "travelRadiusLabel": "यात्रा दायरा *",
+      "travelRadiusA11y": "किलोमीटर में यात्रा दायरा",
+      "kmUnit": "किमी",
+      "enterDistancePlaceholder": "दूरी दर्ज करें",
+      "maxPatientsLabel": "अधिकतम मरीज़ *",
+      "maxPatientsHint": "आप कितने सक्रिय मरीज़ों का सुरक्षित रूप से सहयोग कर सकते हैं?",
+      "maxPatientsA11y": "अधिकतम सक्रिय मरीज़",
+      "patientSingular": "मरीज़",
+      "patientPlural": "मरीज़",
+      "enterCapacityPlaceholder": "क्षमता दर्ज करें",
+      "positiveWholeNumberError": "एक धनात्मक पूर्ण संख्या दर्ज करें।"
+    },
+    "step8": {
+      "title": "आपकी प्रोफ़ाइल प्राथमिकताएं",
+      "subtitle": "अपनी पेशेवर प्रोफ़ाइल को व्यक्तिगत बनाएं।",
+      "expectedRatesLabel": "अपेक्षित शुल्क",
+      "hourlyRateLabel": "प्रति घंटा शुल्क",
+      "perHour": "प्रति घंटा",
+      "dailyRateLabel": "दैनिक शुल्क",
+      "perDay": "प्रति दिन",
+      "validAmountError": "एक मान्य धनात्मक राशि दर्ज करें।",
+      "ratesBlankNote": "परिवारों के साथ सीधे शुल्क पर चर्चा करने के लिए खाली छोड़ दें।",
+      "bioLabel": "पेशेवर परिचय",
+      "bioPlaceholder": "परिवारों को अपने अनुभव और देखभाल के तरीके के बारे में बताएं।",
+      "visibilityHeading": "प्रोफ़ाइल दृश्यता",
+      "visibilityTitle": "प्रकाशित करने तक निजी",
+      "visibilityBody": "सेटअप के बाद, अपनी लिस्टिंग बनाने और स्पष्ट रूप से डायरेक्टरी दृश्यता की अनुमति देने के लिए 'मेरी सेवाएं' पर जाएं। आपकी प्रोफ़ाइल स्वचालित रूप से सूचीबद्ध नहीं होगी।"
+    },
+    "step9": {
+      "title": "आप लगभग तैयार हैं!",
+      "subtitle": "अपनी पेशेवर प्रोफ़ाइल की समीक्षा करें।",
+      "completeProfile": "प्रोफ़ाइल पूरी करें",
+      "selectedPhotoA11y": "चयनित प्रोफ़ाइल फ़ोटो",
+      "privateProfile": "निजी प्रोफ़ाइल",
+      "negotiable": "बातचीत योग्य",
+      "negotiableRates": "बातचीत योग्य शुल्क",
+      "invalidAmount": "अमान्य राशि",
+      "perHrUnit": "घंटा",
+      "perDayUnit": "दिन",
+      "sections": {
+        "personal": "व्यक्तिगत विवरण",
+        "role": "पेशेवर भूमिका",
+        "experience": "अनुभव और प्रशिक्षण",
+        "capabilities": "देखभाल क्षमताएं",
+        "qualifications": "योग्यताएं",
+        "languages": "बोली जाने वाली भाषाएं",
+        "availability": "उपलब्धता और क्षेत्र",
+        "pricing": "शुल्क और दृश्यता"
+      },
+      "labels": {
+        "fullLegalName": "पूरा कानूनी नाम",
+        "dob": "जन्म तिथि",
+        "gender": "लिंग",
+        "baseCity": "मूल शहर",
+        "primaryLang": "प्राथमिक भाषा",
+        "profilePhoto": "प्रोफ़ाइल फ़ोटो",
+        "primaryRole": "प्राथमिक भूमिका",
+        "totalExp": "कुल अनुभव",
+        "dementiaExp": "डिमेंशिया अनुभव",
+        "formalTraining": "औपचारिक डिमेंशिया प्रशिक्षण",
+        "careSkills": "देखभाल कौशल",
+        "specializations": "विशेषज्ञताएं",
+        "serviceArea": "सेवा क्षेत्र",
+        "travelRadius": "यात्रा दायरा",
+        "maxPatients": "अधिकतम मरीज़",
+        "acceptedShifts": "स्वीकृत शिफ्ट",
+        "hourlyRate": "प्रति घंटा शुल्क",
+        "dailyRate": "दैनिक शुल्क",
+        "bio": "पेशेवर परिचय",
+        "visibility": "प्रोफ़ाइल दृश्यता"
+      },
+      "summaries": {
+        "expTotalWithNone": "कुल {{total}} · डिमेंशिया अनुभव निर्दिष्ट नहीं",
+        "expTotalWithDementia": "कुल {{total}} · {{dementia}} डिमेंशिया देखभाल",
+        "skillCount_one": "{{count}} कौशल",
+        "skillCount_other": "{{count}} कौशल",
+        "specCount_one": "{{count}} विशेषज्ञता",
+        "specCount_other": "{{count}} विशेषज्ञताएं",
+        "credAdded_one": "{{count}} प्रमाण-पत्र जोड़ा गया",
+        "credAdded_other": "{{count}} प्रमाण-पत्र जोड़े गए",
+        "credNoneOptional": "कोई नहीं जोड़ा गया · वैकल्पिक",
+        "yesSelfReported": "हाँ, स्व-घोषित",
+        "noSpecializations": "कोई विशेषज्ञता चयनित नहीं।",
+        "noQualificationsOptional": "कोई योग्यता नहीं जोड़ी गई। यह अनुभाग वैकल्पिक है।",
+        "noLanguages": "कोई बोली जाने वाली भाषा चयनित नहीं।",
+        "patientCapacity_one": "{{count}} मरीज़",
+        "patientCapacity_other": "{{count}} मरीज़",
+        "dementiaExceedsTotal": "डिमेंशिया अनुभव कुल देखभाल अनुभव से अधिक नहीं हो सकता।",
+        "staysPrivateBody": "आपकी प्रोफ़ाइल निजी रहती है। सेटअप के बाद आप सेवाएं प्रकाशित कर सकते हैं।",
+        "selfReportedFooter": "आपका पेशेवर विवरण स्व-घोषित है। डायरेक्टरी दृश्यता आपकी चयनित प्राथमिकता के अनुसार रहती है।"
+      }
+    }
+  }
+}

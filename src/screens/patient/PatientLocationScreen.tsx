@@ -14,6 +14,8 @@ import {
 } from '../../utils/locationTask';
 import { setPersistedLocationSharingConsent } from '../../utils/geofenceUtils';
 import type { PatientStackParams } from '../../types/navigation.types';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 import {
   SettingsPage,
   SettingsCard,
@@ -37,6 +39,7 @@ type DevicePermissions = {
 
 export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
   const p = useSettingsPalette();
+  const { t } = useAppTranslation(['patient', 'safety', 'careCircle', 'common', 'errors']);
   const { user, refreshUser } = useAuth();
   const { locationSharingEnabled, hasActiveCareCircle } = usePatientCareMode();
 
@@ -73,11 +76,11 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
       }
     } catch {
       setStatus(null);
-      setError('Could not check your device location settings.');
+      setError(t('errors:GENERIC'));
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -100,7 +103,7 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
       const perms = await requestAuthoritativeLocationPermissions();
       await check(perms.foregroundGranted);
     } catch {
-      setError('Location permission could not be requested.');
+      setError(t('safety:permissions.foregroundTitle'));
     } finally {
       setRequesting(false);
     }
@@ -108,7 +111,7 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
 
   const openSettings = () => {
     void Linking.openSettings().catch(() =>
-      setError('Open your device settings to change location permissions.'),
+      setError(t('common:actions.openSettings')),
     );
   };
 
@@ -136,10 +139,7 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
       // Bypass SESSION_COALESCE_MS so authoritative careContext reflects the explicit toggle immediately
       await refreshUser(true);
     } catch (e: any) {
-      setConsentError(
-        e?.response?.data?.error?.message ||
-          'Could not update your location sharing preference. Please try again.',
-      );
+      setConsentError(translateApiError(e, t));
     } finally {
       setSavingConsent(false);
     }
@@ -147,8 +147,8 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
 
   return (
     <SettingsPage
-      title="Location & privacy"
-      subtitle="Control your device permissions and sharing consent separately."
+      title={t('patient:settings.locationSharing')}
+      subtitle={t('patient:settings.privacyNote')}
       patientId={user?.id || null}
       onBack={() => navigation.goBack()}
       refreshControl={
@@ -170,38 +170,38 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
         >
           <Ionicons name="location-outline" size={29} color={p.accent} />
         </View>
-        <SettingsHeading>Device permissions</SettingsHeading>
+        <SettingsHeading>{t('safety:permissions.foregroundTitle')}</SettingsHeading>
         {loading ? (
-          <SettingsText muted>Checking…</SettingsText>
+          <SettingsText muted>{t('common:loading')}</SettingsText>
         ) : status ? (
           <>
-            <SettingsText>Location services: {status.services ? 'On' : 'Off'}</SettingsText>
+            <SettingsText>GPS: {status.services ? t('common:actions.enable') : t('safety:locationConsent.disabledLabel')}</SettingsText>
             <SettingsDivider />
             <SettingsText>
-              While using the app: {status.foreground ? 'Allowed' : 'Not allowed'}
+              {t('safety:permissions.foregroundTitle')}: {status.foreground ? t('common:actions.done') : t('safety:permissions.foregroundTitle')}
             </SettingsText>
             <SettingsDivider />
             <SettingsText>
-              Background location:{' '}
+              {t('safety:permissions.backgroundTitle')}:{' '}
               {status.background === null
-                ? 'Not available to check'
+                ? t('common:account.timeUnavailable')
                 : status.background
-                  ? 'Allowed'
-                  : 'Not allowed'}
+                  ? t('common:actions.done')
+                  : t('safety:permissions.backgroundTitle')}
             </SettingsText>
           </>
         ) : (
-          <SettingsText muted>Location status unavailable.</SettingsText>
+          <SettingsText muted>{t('safety:liveMap.noReliableLocation')}</SettingsText>
         )}
         {status && !status.services && (
           <SettingsNotice
-            message="Device location services are turned off. Turn on Location in device settings if you want to share your location."
+            message={t('safety:permissions.foregroundBody')}
           />
         )}
         {status && !status.foreground && status.canAskAgain && (
           <SettingsButton
             icon="location-outline"
-            label="Allow location access"
+            label={t('common:actions.enable')}
             busy={requesting}
             onPress={() => void request()}
           />
@@ -209,12 +209,12 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
         {status && status.foreground && status.background === false && (
           <>
             <SettingsNotice
-              message="Background location is not allowed. Choose Always / Allow all the time so safety updates work when the app is closed."
+              message={t('safety:permissions.backgroundBody')}
             />
             {status.canAskBackgroundAgain !== false && (
               <SettingsButton
                 icon="navigate-outline"
-                label="Allow background location"
+                label={t('common:actions.enable')}
                 busy={requesting}
                 onPress={() => void request()}
               />
@@ -224,36 +224,31 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
         <SettingsButton
           secondary
           icon="settings-outline"
-          label="Open device settings"
+          label={t('common:actions.openSettings')}
           onPress={openSettings}
         />
         {error && <SettingsNotice error message={error} />}
       </SettingsCard>
 
       <SettingsCard>
-        <SettingsHeading>Location sharing consent</SettingsHeading>
+        <SettingsHeading>{t('safety:locationConsent.title')}</SettingsHeading>
         <SettingsText muted>
-          Device permissions and sharing with your care circle are separate. Your location is only
-          shared when this consent is turned on and you belong to an authorized Care Circle.
+          {t('safety:locationConsent.description')}
         </SettingsText>
         {locationSharingEnabled === null ? (
-          <SettingsText muted>Loading sharing preference…</SettingsText>
+          <SettingsText muted>{t('common:loading')}</SettingsText>
         ) : (
           <View className="gap-2">
             <SettingsChoice
-              label="Allow care circle location sharing"
-              detail={
-                hasActiveCareCircle
-                  ? 'Authorized members and assigned caregivers can view safety location updates.'
-                  : 'Will apply only when you join a Care Circle.'
-              }
+              label={t('safety:locationConsent.enableAction')}
+              detail={t('safety:locationConsent.enabledLabel')}
               selected={locationSharingEnabled === true}
               disabled={savingConsent}
               onPress={() => void setSharingConsent(true)}
             />
             <SettingsChoice
-              label="Pause location sharing"
-              detail="Stops sending background location updates to the server."
+              label={t('safety:locationConsent.disableAction')}
+              detail={t('safety:locationConsent.revokeNotice')}
               selected={locationSharingEnabled === false}
               disabled={savingConsent}
               onPress={() => void setSharingConsent(false)}
@@ -263,7 +258,7 @@ export const PatientLocationScreen: React.FC<Props> = ({ navigation }) => {
         {consentError && <SettingsNotice error message={consentError} />}
         <SettingsButton
           secondary
-          label="View Care Circle"
+          label={t('careCircle:manage.title')}
           onPress={() => navigation.navigate('PatientConnectFamilyScreen')}
         />
       </SettingsCard>

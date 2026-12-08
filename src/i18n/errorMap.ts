@@ -1,0 +1,122 @@
+import type { TFunction } from 'i18next';
+
+const KNOWN_ERROR_CODES = new Set([
+  'UNAUTHORIZED',
+  'USER_NOT_PROVISIONED',
+  'USER_NOT_FOUND',
+  'ROLE_NOT_PERMITTED',
+  'FORBIDDEN',
+  'PHONE_ALREADY_EXISTS',
+  'VERIFICATION_TOKEN_REQUIRED',
+  'FEATURE_DISABLED',
+  'RATE_LIMITED',
+  'INTERNAL_ERROR',
+  'VALIDATION_ERROR',
+  'INVALID_INPUT',
+  'INVALID_PROFILE_FIELDS',
+  'CONFLICT',
+  'NOT_FOUND',
+  'SERVICE_UNAVAILABLE',
+  'CIRCLE_NOT_FOUND',
+  'CIRCLE_TERMINATED',
+  'CIRCLE_ALREADY_TERMINATED',
+  'ACTIVE_CIRCLE_EXISTS',
+  'PATIENT_CANNOT_CREATE_CIRCLE',
+  'OWNER_ONLY',
+  'OWNER_CANNOT_LEAVE',
+  'CANNOT_REMOVE_OWNER',
+  'CANNOT_DELETE_CIRCLE_OWNER',
+  'ACCESS_DENIED',
+  'MEMBER_NOT_FOUND',
+  'INVALID_RECIPIENT',
+  'INVALID_DECISION',
+  'INVALID_CODE_FORMAT',
+  'CODE_GENERATION_FAILED',
+  'INVITATION_NOT_FOUND',
+  'INVITATION_INACTIVE',
+  'INVITATION_EXPIRED',
+  'INVITATION_UNAVAILABLE',
+  'ALREADY_MEMBER_OF_CIRCLE',
+  'ALREADY_IN_ACTIVE_CIRCLE',
+  'PENDING_REQUEST_EXISTS',
+  'REQUEST_NOT_FOUND',
+  'REQUEST_ALREADY_REVIEWED',
+  'CAPABILITY_CHOICES_REQUIRED',
+  'PERMISSION_DENIED',
+  'SELF_GRANT_FORBIDDEN',
+  'PATIENT_SCOPE_REQUIRED',
+  'RELATIONSHIP_REQUIRED',
+  'INSUFFICIENT_RELATIONSHIP_TIER',
+  'RELATIONSHIP_NOT_FOUND',
+  'RELATIONSHIP_ALREADY_EXISTS',
+  'INVALID_RELATIONSHIP_STATUS',
+  'ALREADY_TERMINATED',
+  'CAREGIVER_NOT_CIRCLE_MEMBER',
+  'CAREGIVER_ASSIGNMENT_REQUIRED',
+  'CAREGIVER_NOT_ASSIGNED',
+  'SELF_ASSIGNMENT_REQUIRES_PATIENT_AGREEMENT',
+  'PENDING_AGREEMENT_EXISTS',
+  'PATIENT_CONSENT_REQUIRED',
+  'PENDING_CAPABILITY_REQUEST_EXISTS',
+  'ALREADY_COMPLETED',
+  'INVALID_STATE',
+  'CAREGIVER_ROUTINE_CRUD_FORBIDDEN',
+  'ASSISTED_PATIENT_ROUTINE_CRUD_FORBIDDEN',
+  'CARE_PLAN_ADMIN_FORBIDDEN',
+  'NO_ACTIVE_CIRCLE',
+  'ALREADY_RESOLVED',
+  'MEMORY_MANAGEMENT_FORBIDDEN',
+  'DISCOVERY_MANAGED_BY_FAMILY',
+  'TARGET_PATIENT_REQUIRED',
+  'CAREGIVER_NOT_DISCOVERABLE',
+  'ACTIVE_RELATIONSHIP_EXISTS',
+  'DUPLICATE_REQUEST_PENDING',
+  'CAREGIVER_CAPACITY_EXCEEDED',
+  'REQUEST_EXPIRED',
+  'INCOMPLETE_DISCOVERY_PROFILE',
+  'INCOMPLETE_SERVICE_LISTING',
+  'MAX_SERVICES_EXCEEDED',
+  'AVAILABILITY_OVERLAP',
+  'INCOMPLETE_REQUIREMENT',
+  'MAX_ACTIVE_REQUIREMENTS_EXCEEDED',
+  'ALREADY_REPORTED',
+  'OFFLINE_QUEUE_FULL',
+  'ROUTINE_SYNC_CONFLICT',
+  'NETWORK_ERROR',
+  'TIMEOUT_ERROR',
+]);
+
+export function translateApiError(
+  error: any,
+  t: TFunction,
+  fallbackKey = 'errors:GENERIC',
+): string {
+  const errBody = error?.response?.data?.error;
+  const code = typeof errBody?.code === 'string'
+    ? errBody.code
+    : typeof error?.code === 'string'
+      ? error.code
+      : undefined;
+  const params = errBody?.params && typeof errBody.params === 'object' ? errBody.params : undefined;
+
+  if (code === 'ERR_NETWORK' || error?.message === 'Network Error') {
+    return t('errors:NETWORK_ERROR');
+  }
+  if (code === 'ECONNABORTED' || String(error?.message || '').toLowerCase().includes('timeout')) {
+    return t('errors:TIMEOUT_ERROR');
+  }
+  if (code && KNOWN_ERROR_CODES.has(code)) {
+    return String(t(`errors:${code}`, (params || {}) as Record<string, unknown>));
+  }
+
+  const httpStatus = Number(error?.response?.status);
+  if (httpStatus === 401) return t('errors:UNAUTHORIZED');
+  if (httpStatus === 403) return t('errors:FORBIDDEN');
+  if (httpStatus === 404) return t('errors:NOT_FOUND');
+  if (httpStatus === 409) return t('errors:CONFLICT');
+  if (httpStatus === 422) return t('errors:VALIDATION_ERROR');
+  if (httpStatus === 429) return t('errors:RATE_LIMITED');
+  if (httpStatus >= 500) return t('errors:INTERNAL_ERROR');
+
+  return t(fallbackKey);
+}

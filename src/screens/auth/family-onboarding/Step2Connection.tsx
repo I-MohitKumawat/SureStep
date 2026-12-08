@@ -15,6 +15,7 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
+import { useAppTranslation } from '../../../i18n';
 
 interface Step2Props {
   relationLabel: string;
@@ -117,6 +118,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('FAMILY');
 
   const { width, fontScale } = useWindowDimensions();
@@ -146,8 +148,8 @@ export const Step2Connection: React.FC<Step2Props> = ({
 
   return (
     <OnboardingLayout
-      title="Your connection"
-      subtitle="Tell us how you're connected."
+      title={t('familySteps.step2.title')}
+      subtitle={t('familySteps.step2.subtitle')}
       currentStep={2}
       totalSteps={5}
       iconName="people-outline"
@@ -177,7 +179,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
         {/* Relationship */}
 
         <Text className="mb-[12px] font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
-          Your relationship *
+          {t('familySteps.step2.relationshipLabel')}
         </Text>
 
         <View
@@ -192,6 +194,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
               {row.map((item) => {
                 const selected =
                   relationLabel === item.id;
+                const relTitle = t(`familySteps.step2.relations.${item.id}` as any, { defaultValue: item.title });
 
                 return (
                   <Pressable
@@ -202,7 +205,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
                       })
                     }
                     accessibilityRole="radio"
-                    accessibilityLabel={item.title}
+                    accessibilityLabel={relTitle}
                     accessibilityState={{
                       checked: selected,
                     }}
@@ -229,7 +232,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
                           : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
-                      {item.title}
+                      {relTitle}
                     </Text>
 
                     {selected && (
@@ -253,7 +256,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
         {/* Physical proximity */}
 
         <Text className="mb-[12px] font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
-          How close do you live? *
+          {t('familySteps.step2.proximityLabel')}
         </Text>
 
         <View
@@ -268,6 +271,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
               {row.map((item) => {
                 const selected =
                   proximity === item.id;
+                const proxTitle = t(`familySteps.step2.proximities.${item.id}.title` as any, { defaultValue: item.title });
 
                 return (
                   <Pressable
@@ -278,7 +282,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
                       })
                     }
                     accessibilityRole="radio"
-                    accessibilityLabel={item.title}
+                    accessibilityLabel={proxTitle}
                     accessibilityState={{
                       checked: selected,
                     }}
@@ -336,7 +340,7 @@ export const Step2Connection: React.FC<Step2Props> = ({
                           : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
-                      {item.title}
+                      {proxTitle}
                     </Text>
 
                   </Pressable>

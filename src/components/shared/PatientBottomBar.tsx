@@ -5,6 +5,8 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { IconHome, IconFamily, IconCare } from '../../assets/icons/NavIcons';
 import { useTheme } from '../../theme/ThemeContext';
+import { useAppTranslation } from '../../i18n';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 
 const PlayCircleIcon = ({ size = 24, color = '#52605D', strokeWidth = 1.8 }: { size?: number; color?: string; strokeWidth?: number }) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -14,15 +16,16 @@ const PlayCircleIcon = ({ size = 24, color = '#52605D', strokeWidth = 1.8 }: { s
 );
 
 const tabs = [
-  { name: 'Home', screen: 'HomeTab', Icon: IconHome },
-  { name: 'My People', screen: 'FamilyTab', Icon: IconFamily },
-  { name: 'Activities', screen: 'ActivitiesTab', Icon: PlayCircleIcon },
-  { name: 'Care', screen: 'CareTab', Icon: IconCare },
+  { labelKey: 'tabs.home', screen: 'HomeTab', Icon: IconHome },
+  { labelKey: 'tabs.myPeople', screen: 'FamilyTab', Icon: IconFamily },
+  { labelKey: 'tabs.activities', screen: 'ActivitiesTab', Icon: PlayCircleIcon },
+  { labelKey: 'tabs.care', screen: 'CareTab', Icon: IconCare },
 ] as const;
 
 export const PatientBottomBar: React.FC<BottomTabBarProps> = ({ state, navigation }) => {
   const insets = useSafeAreaInsets();
   const { mode, colors } = useTheme();
+  const { t } = useAppTranslation('common');
   const dark = mode === 'dark';
   const accent = dark ? '#6EE7B7' : '#0E7A67';
   const activeRouteName = state.routes[state.index]?.name;
@@ -41,11 +44,12 @@ export const PatientBottomBar: React.FC<BottomTabBarProps> = ({ state, navigatio
         const isActive = activeRouteName === tab.screen;
         const Icon = tab.Icon;
         const color = isActive ? accent : colors.textSecondary;
+        const label = t(tab.labelKey);
         return (
           <Pressable
             key={route.key}
             accessibilityRole="tab"
-            accessibilityLabel={tab.name}
+            accessibilityLabel={label}
             accessibilityState={{ selected: isActive }}
             onPress={() => {
               const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -57,8 +61,8 @@ export const PatientBottomBar: React.FC<BottomTabBarProps> = ({ state, navigatio
             <View style={styles.icon}>
               <Icon size={24} color={color} strokeWidth={isActive ? 2.2 : 1.8} />
             </View>
-            <Text className={isActive ? 'font-inter-semibold' : 'font-inter-medium'} style={[styles.label, { color }]}>
-              {tab.name}
+            <Text className={isActive ? 'font-inter-semibold' : 'font-inter-medium'} style={[styles.label, { color }, getIndicSafeTextStyle(12, { latinRatio: 1.42 })]}>
+              {label}
             </Text>
             <View style={[styles.indicator, { backgroundColor: isActive ? accent : 'transparent' }]} />
           </Pressable>

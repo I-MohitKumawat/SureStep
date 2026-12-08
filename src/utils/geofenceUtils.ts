@@ -193,6 +193,49 @@ export async function setCareLocationSharingConsent(
   await AsyncStorage.setItem(`${CARE_LOCATION_CONSENT_PREFIX}${userId}`, enabled ? 'true' : 'false');
 }
 
+type CareConsentListener = (userId: string, enabled: boolean) => void;
+const careConsentListeners = new Set<CareConsentListener>();
+
+export function subscribeCareLocationConsentChanges(listener: CareConsentListener): () => void {
+  careConsentListeners.add(listener);
+  return () => {
+    careConsentListeners.delete(listener);
+  };
+}
+
+export async function loadSyncedMemberLocationConsent(userId?: string | null): Promise<boolean> {
+  if (!userId) return false;
+  try {
+    const res = await locationSvc.getMemberConsent();
+    const serverEnabled = res?.data?.data?.consent?.sharing_enabled;
+    if (typeof serverEnabled === 'boolean') {
+      await setCareLocationSharingConsent(serverEnabled, userId);
+      return serverEnabled;
+    }
+  } catch {
+    // Offline fallback reads local explicit consent state for this account
+  }
+  return getCareLocationSharingConsent(userId);
+}
+
+export async function syncMemberLocationSharingConsent(
+  enabled: boolean,
+  userId?: string | null,
+): Promise<boolean> {
+  if (!userId) return false;
+  const res = await locationSvc.updateMemberConsent(enabled);
+  const confirmed = Boolean(res?.data?.data?.consent?.sharing_enabled ?? enabled);
+  await setCareLocationSharingConsent(confirmed, userId);
+  careConsentListeners.forEach((fn) => {
+    try {
+      fn(userId, confirmed);
+    } catch {
+      // Ignore subscriber error
+    }
+  });
+  return confirmed;
+}
+
 async function readPersistedLocationSharingConsentUnlocked(
   userId?: string | null,
 ): Promise<boolean> {
@@ -329,21 +372,319 @@ export async function fetchLatestPatientLocation(
   }
 }
 
+export const MAX_RELIABLE_ACCURACY_M = 50;
+export const MAX_TRAIL_AGE_MS = 6 * 60 * 60 * 1000;
+export const MAX_MEMBER_LOCATION_AGE_MS = 30 * 60 * 1000;
+export const MAX_FUTURE_CLOCK_SKEW_MS = 2 * 60 * 1000;
+export const MIN_DIRECTION_DISTANCE_M = 10;
+
+export interface ReliableLocationSample {
+  latitude: number;
+  longitude: number;
+  accuracyM: number;
+  recordedAtMs: number;
+}
+
+export interface MovementDirectionResult {
+  bearingDeg: number;
+  cardinal: string;
+  sampleCount: number;
+  displacementM: number;
+}
+
+export interface SafeZoneDistanceResult {
+  zoneId: string;
+  zoneName: string;
+  zoneRadiusM: number;
+  distanceToCenterM: number;
+  distanceToBoundaryM: number;
+  insideBoundary: boolean;
+}
+
+export interface EligibleMemberInput {
+  id: string;
+  name: string;
+  role: 'PATIENT' | 'CAREGIVER' | 'FAMILY';
+  coords: Coords | null;
+  photoUrl?: string | null;
+  sharingEnabled?: boolean;
+  accuracyM?: number | null;
+  recordedAt?: string | number | null;
+}
+
+export interface NearestResponderResult {
+  member: EligibleMemberInput & { coords: Coords; recordedAtMs: number; accuracyM: number };
+  distanceM: number;
+}
+
+export function isValidSampleCoords(lat: unknown, lng: unknown): boolean {
+  if (typeof lat !== 'number' || typeof lng !== 'number') return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+  if (Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001) return false;
+  return true;
+}
+
+function parseSampleTimeMs(recordedAt: unknown): number | null {
+  if (typeof recordedAt === 'number' && Number.isFinite(recordedAt) && recordedAt > 0) {
+    return recordedAt;
+  }
+  if (typeof recordedAt === 'string' && recordedAt.trim()) {
+    const parsed = Date.parse(recordedAt);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+  return null;
+}
+
+export function filterReliableLocationSamples<
+  T extends {
+    lat?: number | null;
+    latitude?: number | null;
+    lng?: number | null;
+    longitude?: number | null;
+    accuracy_m?: number | null;
+    accuracyM?: number | null;
+    accuracy?: number | null;
+    recorded_at?: string | number | null;
+    recordedAt?: string | number | null;
+    recordedAtMs?: number | null;
+  },
+>(
+  samples: readonly T[],
+  options?: {
+    nowMs?: number;
+    maxAgeMs?: number;
+    maxAccuracyM?: number;
+  },
+): ReliableLocationSample[] {
+  if (!Array.isArray(samples) || samples.length === 0) return [];
+  const nowMs = options?.nowMs ?? Date.now();
+  const maxAgeMs = options?.maxAgeMs ?? MAX_TRAIL_AGE_MS;
+  const maxAccuracyM = options?.maxAccuracyM ?? MAX_RELIABLE_ACCURACY_M;
+
+  const filtered: ReliableLocationSample[] = [];
+  for (const s of samples) {
+    if (!s || typeof s !== 'object') continue;
+    const lat = Number(s.latitude ?? s.lat);
+    const lng = Number(s.longitude ?? s.lng);
+    if (!isValidSampleCoords(lat, lng)) continue;
+
+    const rawAcc = s.accuracyM ?? s.accuracy_m ?? s.accuracy;
+    const acc = rawAcc != null ? Number(rawAcc) : NaN;
+    if (!Number.isFinite(acc) || acc < 0 || acc > maxAccuracyM) continue;
+
+    const recordedAtMs =
+      typeof s.recordedAtMs === 'number' && Number.isFinite(s.recordedAtMs)
+        ? s.recordedAtMs
+        : parseSampleTimeMs(s.recorded_at ?? s.recordedAt);
+    if (recordedAtMs == null) continue;
+    if (recordedAtMs > nowMs + MAX_FUTURE_CLOCK_SKEW_MS) continue;
+    if (nowMs - recordedAtMs > maxAgeMs) continue;
+
+    filtered.push({
+      latitude: lat,
+      longitude: lng,
+      accuracyM: acc,
+      recordedAtMs,
+    });
+  }
+
+  return filtered.sort((a, b) => a.recordedAtMs - b.recordedAtMs);
+}
+
+function compassCardinal(deg: number): string {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const idx = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+  return dirs[idx] ?? 'N';
+}
+
+function initialBearingDegrees(from: Coords, to: Coords): number {
+  const toRad = (v: number) => (v * Math.PI) / 180;
+  const toDeg = (v: number) => (v * 180) / Math.PI;
+  const lat1 = toRad(from.latitude);
+  const lat2 = toRad(to.latitude);
+  const dLon = toRad(to.longitude - from.longitude);
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return ((toDeg(Math.atan2(y, x)) % 360) + 360) % 360;
+}
+
+/**
+ * Derives movement direction strictly from >= 2 chronologically ordered,
+ * reliable GPS samples with measurable non-stationary displacement (>= 10 m).
+ * Returns null when samples are insufficient, stale, inaccurate, or stationary.
+ */
+export function computeMovementDirection(
+  samples: readonly ReliableLocationSample[],
+  options?: { nowMs?: number; maxAgeMs?: number; maxAccuracyM?: number },
+): MovementDirectionResult | null {
+  const reliable = filterReliableLocationSamples(samples, options);
+  if (reliable.length < 2) return null;
+
+  const latest = reliable[reliable.length - 1];
+  let anchor: ReliableLocationSample | null = null;
+  let displacementM = 0;
+
+  for (let i = reliable.length - 2; i >= 0; i--) {
+    const candidate = reliable[i];
+    if (latest.recordedAtMs - candidate.recordedAtMs <= 0) continue;
+    const dist = haversineMeters(
+      candidate.latitude,
+      candidate.longitude,
+      latest.latitude,
+      latest.longitude,
+    );
+    if (dist >= MIN_DIRECTION_DISTANCE_M) {
+      anchor = candidate;
+      displacementM = dist;
+      break;
+    }
+  }
+
+  if (!anchor) return null;
+  const bearingDeg = Math.round(initialBearingDegrees(anchor, latest)) % 360;
+  return {
+    bearingDeg,
+    cardinal: compassCardinal(bearingDeg),
+    sampleCount: reliable.length,
+    displacementM: Math.round(displacementM),
+  };
+}
+
+/**
+ * Computes exact straight-line distance from a verified position to both the
+ * relevant Safe Zone perimeter boundary and its center.
+ */
+export function computeSafeZoneDistance(
+  coords: Coords | null,
+  zones: readonly { id: string; name: string; center: Coords; radius: number }[],
+  preferredZoneId?: string | null,
+): SafeZoneDistanceResult | null {
+  if (!coords || !isValidSampleCoords(coords.latitude, coords.longitude)) return null;
+  const candidates = zones.filter(
+    (z) =>
+      z &&
+      isValidSampleCoords(z.center?.latitude, z.center?.longitude) &&
+      typeof z.radius === 'number' &&
+      Number.isFinite(z.radius) &&
+      z.radius > 0,
+  );
+  if (candidates.length === 0) return null;
+
+  const targetList = preferredZoneId
+    ? candidates.filter((z) => z.id === preferredZoneId)
+    : candidates;
+  const poolZones = targetList.length > 0 ? targetList : candidates;
+
+  let best: SafeZoneDistanceResult | null = null;
+  for (const z of poolZones) {
+    const centerDist = haversineMeters(
+      coords.latitude,
+      coords.longitude,
+      z.center.latitude,
+      z.center.longitude,
+    );
+    const inside = centerDist <= z.radius;
+    const boundaryDist = Math.abs(z.radius - centerDist);
+    const result: SafeZoneDistanceResult = {
+      zoneId: z.id,
+      zoneName: z.name,
+      zoneRadiusM: z.radius,
+      distanceToCenterM: centerDist,
+      distanceToBoundaryM: boundaryDist,
+      insideBoundary: inside,
+    };
+    if (!best) {
+      best = result;
+      continue;
+    }
+    // Prefer closest boundary distance; prioritize inside-boundary zones over outside ones
+    if (result.insideBoundary && !best.insideBoundary) {
+      best = result;
+    } else if (
+      result.insideBoundary === best.insideBoundary &&
+      result.distanceToBoundaryM < best.distanceToBoundaryM
+    ) {
+      best = result;
+    }
+  }
+  return best;
+}
+
+/**
+ * Finds the nearest authorized Care Circle responder ONLY from members with
+ * explicit sharing consent enabled, fresh GPS reports, and reliable accuracy.
+ */
+export function findNearestEligibleResponder(
+  patientCoords: Coords | null,
+  members: readonly EligibleMemberInput[],
+  nowMs = Date.now(),
+): NearestResponderResult | null {
+  if (!patientCoords || !isValidSampleCoords(patientCoords.latitude, patientCoords.longitude)) {
+    return null;
+  }
+
+  let nearest: NearestResponderResult | null = null;
+  for (const m of members) {
+    if (!m || m.role === 'PATIENT' || m.sharingEnabled === false) continue;
+    if (!m.coords || !isValidSampleCoords(m.coords.latitude, m.coords.longitude)) continue;
+
+    const acc = m.accuracyM != null ? Number(m.accuracyM) : NaN;
+    if (!Number.isFinite(acc) || acc < 0 || acc > MAX_RELIABLE_ACCURACY_M) continue;
+
+    const recordedAtMs = parseSampleTimeMs(m.recordedAt);
+    if (recordedAtMs == null) continue;
+    if (recordedAtMs > nowMs + MAX_FUTURE_CLOCK_SKEW_MS) continue;
+    if (nowMs - recordedAtMs > MAX_MEMBER_LOCATION_AGE_MS) continue;
+
+    const distanceM = haversineMeters(
+      patientCoords.latitude,
+      patientCoords.longitude,
+      m.coords.latitude,
+      m.coords.longitude,
+    );
+    if (!nearest || distanceM < nearest.distanceM) {
+      nearest = {
+        member: {
+          ...m,
+          coords: m.coords,
+          recordedAtMs,
+          accuracyM: acc,
+        },
+        distanceM,
+      };
+    }
+  }
+  return nearest;
+}
+
+/** Fetch filtered, reliable chronological patient location trail samples. */
+export async function fetchReliableLocationTrail(
+  patientId: string,
+  limit = 50,
+  nowMs = Date.now(),
+): Promise<ReliableLocationSample[]> {
+  try {
+    const res = await locationSvc.getTrail(patientId, limit);
+    if (res?.data?.data?.sharing_enabled === false) {
+      return [];
+    }
+    const pings = res?.data?.data?.pings ?? [];
+    return filterReliableLocationSamples(pings, { nowMs }).slice(-limit);
+  } catch {
+    return [];
+  }
+}
+
 /** Fetch the last N location pings for trail display. */
 export async function fetchLocationTrail(
   patientId: string,
   limit = 20,
 ): Promise<Coords[]> {
-  try {
-    const res = await locationSvc.getTrail(patientId);
-    const pings = res?.data?.data?.pings ?? [];
-    return pings.slice(0, limit).map((p: any) => ({
-      latitude: p.lat,
-      longitude: p.lng,
-    }));
-  } catch {
-    return [];
-  }
+  const samples = await fetchReliableLocationTrail(patientId, limit);
+  return samples.map((s) => ({ latitude: s.latitude, longitude: s.longitude }));
 }
 
 /** Log a breach alert (called from background task). Handled server-side. */

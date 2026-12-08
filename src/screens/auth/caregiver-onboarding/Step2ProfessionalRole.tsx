@@ -13,6 +13,7 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
+import { useAppTranslation } from '../../../i18n';
 
 interface Step2Props {
   role: string;
@@ -86,14 +87,16 @@ export const Step2ProfessionalRole: React.FC<
   onBack,
 }) => {
 
+  const { t } = useAppTranslation('onboarding');
+
   const isSelected = ROLE_OPTIONS.some(
     (item) => item.id === role
   );
 
   return (
     <OnboardingLayout
-      title="Your professional role"
-      subtitle="Choose your primary care role."
+      title={t('caregiverSteps.step2.title')}
+      subtitle={t('caregiverSteps.step2.subtitle')}
       currentStep={2}
       totalSteps={9}
       iconName="briefcase-outline"
@@ -123,6 +126,8 @@ export const Step2ProfessionalRole: React.FC<
 
         {ROLE_OPTIONS.map((item) => {
           const selected = role === item.id;
+          const localizedTitle = t(`caregiverSteps.step2.roles.${item.id}.title` as any, { defaultValue: item.title });
+          const localizedDesc = t(`caregiverSteps.step2.roles.${item.id}.desc` as any, { defaultValue: item.description });
 
           return (
             <Pressable
@@ -133,7 +138,7 @@ export const Step2ProfessionalRole: React.FC<
                 })
               }
               accessibilityRole="radio"
-              accessibilityLabel={`${item.title}. ${item.description}`}
+              accessibilityLabel={`${localizedTitle}. ${localizedDesc}`}
               accessibilityState={{
                 checked: selected,
               }}
@@ -175,11 +180,11 @@ export const Step2ProfessionalRole: React.FC<
                       : 'text-care-ink dark:text-[#F5F7F6]'
                   }`}
                 >
-                  {item.title}
+                  {localizedTitle}
                 </Text>
 
                 <Text className="mt-[3px] font-inter-regular text-[12px] leading-[17px] text-care-muted dark:text-[#B5C4BD]">
-                  {item.description}
+                  {localizedDesc}
                 </Text>
 
               </View>

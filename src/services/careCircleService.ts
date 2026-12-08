@@ -9,10 +9,19 @@ export interface CareCircle {
   id: string;
   name: string;
   owner_id: string;
+  owner_role?: 'FAMILY' | 'CAREGIVER' | 'PATIENT' | string;
   created_at: string;
   role_in_circle?: 'OWNER' | 'MEMBER' | 'CAREGIVER';
+  callerRole?: 'OWNER' | 'MEMBER' | 'CAREGIVER' | 'PATIENT';
   is_owner?: boolean;
+  isOwner?: boolean;
   owner_name?: string;
+  relationshipId?: string | null;
+  relationshipStatus?: 'ACTIVE' | 'NOTICE_PERIOD' | 'SUSPENDED' | 'TERMINATED' | null;
+  noticeExpiresAt?: string | null;
+  assignedPatientIds?: string[];
+  members?: CircleMember[];
+  patients?: CirclePatient[];
 }
 
 export type SafeZone = SafeZoneItem;
@@ -44,13 +53,18 @@ export interface CircleMember {
 
 export interface CirclePatient {
   id: string;
+  patient_id?: string;
   name: string;
   photo_url?: string | null;
-  phone?: string;
-  gender?: string;
+  phone?: string | null;
+  gender?: string | null;
   relationship_label?: string;
   care_mode?: 'SELF' | 'ASSISTED';
-  safety_state?: string;
+  can_manage_own_routines?: boolean;
+  can_find_caregivers?: boolean;
+  is_assigned?: boolean;
+  clinical_access_allowed?: boolean;
+  safety_state?: string | null;
   current_zone_name?: string | null;
   last_known_lat?: number | null;
   last_known_lng?: number | null;
@@ -304,6 +318,53 @@ export async function listCircleCaregivers(
   }
 }
 
+export async function establishCaregiverRelationship(
+  circleId: string,
+  caregiverId: string,
+  options?: { careRequestId?: string },
+): Promise<CaregiverRelationship> {
+  const res = await apiClient.post(`/care-circles/${circleId}/caregivers`, {
+    caregiverId,
+    ...(options?.careRequestId ? { careRequestId: options.careRequestId } : {}),
+  });
+  return res.data?.data ?? res.data;
+}
+
+export async function suspendCaregiverRelationship(
+  circleId: string,
+  relationshipId: string,
+): Promise<CaregiverRelationship> {
+  const res = await apiClient.post(`/care-circles/${circleId}/caregivers/${relationshipId}/suspend`, {});
+  return res.data?.data ?? res.data;
+}
+
+export async function restoreCaregiverRelationship(
+  circleId: string,
+  relationshipId: string,
+): Promise<CaregiverRelationship> {
+  const res = await apiClient.post(`/care-circles/${circleId}/caregivers/${relationshipId}/restore`, {});
+  return res.data?.data ?? res.data;
+}
+
+export async function assignCaregiverToPatient(
+  circleId: string,
+  relationshipId: string,
+  patientId: string,
+): Promise<CaregiverAssignment> {
+  const res = await apiClient.post(`/care-circles/${circleId}/caregivers/${relationshipId}/assignments`, {
+    patientId,
+  });
+  return res.data?.data ?? res.data;
+}
+
+export async function revokeCaregiverAssignment(
+  circleId: string,
+  relationshipId: string,
+  patientId: string,
+): Promise<void> {
+  await apiClient.delete(`/care-circles/${circleId}/caregivers/${relationshipId}/assignments/${patientId}`);
+}
+
 export async function submitCaregiverNotice(
   circleId: string,
   relationshipId: string,
@@ -419,6 +480,7 @@ export async function lookupCircleInvite(code: string): Promise<{
   circleId: string;
   circleName: string;
   ownerName: string;
+  ownerRole?: 'FAMILY' | 'CAREGIVER' | string;
   expiresAt: string;
   status: string;
 }> {
@@ -430,6 +492,7 @@ export async function lookupCircleInvite(code: string): Promise<{
     circleId: data.circleId ?? data.circle_id,
     circleName: data.circleName ?? data.circle_name,
     ownerName: data.ownerName ?? data.owner_name,
+    ownerRole: data.ownerRole ?? data.owner_role,
     expiresAt: data.expiresAt ?? data.expires_at,
     status: data.status,
   };
@@ -437,12 +500,101 @@ export async function lookupCircleInvite(code: string): Promise<{
 
 export async function redeemCircleInvite(
   code: string,
-  capabilities?: { manageOwnRoutines?: boolean; findCaregivers?: boolean },
+  capabilities?: {
+    manageOwnRoutines?: boolean;
+    findCaregivers?: boolean;
+    approveOwnerCareAssignment?: boolean;
+  },
 ): Promise<any> {
   const clean = (code || '').trim();
   const res = await apiClient.post(
     `/care-circles/invitations/${encodeURIComponent(clean)}/join`,
     capabilities ?? {},
+  );
+  return res.data?.data ?? res.data;
+}
+
+export interface PatientOwnerCareAgreement {
+  id: string;
+  circle_id: string;
+  patient_id: string;
+  caregiver_owner_id: string;
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED' | 'REVOKED';
+  allow_memory_management: boolean;
+  reason?: string | null;
+  owner_name?: string;
+  patient_name?: string;
+  created_at: string;
+}
+
+export async function listOwnerCareAgreements(
+  circleId: string,
+  patientId: string,
+): Promise<PatientOwnerCareAgreement[]> {
+  const res = await apiClient.get(`/care-circles/${circleId}/patients/${patientId}/owner-care-agreements`);
+  const data = res.data?.data ?? res.data;
+  return Array.isArray(data) ? data : [];
+}
+
+export async function proposeOwnerCareAgreement(
+  circleId: string,
+  patientId: string,
+  dto: { allowMemoryManagement?: boolean; reason?: string },
+): Promise<PatientOwnerCareAgreement> {
+  const res = await apiClient.post(`/care-circles/${circleId}/patients/${patientId}/owner-care-agreements`, dto);
+  return res.data?.data ?? res.data;
+}
+
+export async function respondOwnerCareAgreement(
+  circleId: string,
+  patientId: string,
+  agreementId: string,
+  decision: 'ACCEPT' | 'DECLINE' | 'CANCEL',
+  allowMemoryManagement?: boolean,
+): Promise<{ agreement: PatientOwnerCareAgreement; assignment: any }> {
+  const res = await apiClient.post(
+    `/care-circles/${circleId}/patients/${patientId}/owner-care-agreements/${agreementId}/respond`,
+    { decision, ...(allowMemoryManagement !== undefined ? { allowMemoryManagement } : {}) },
+  );
+  return res.data?.data ?? res.data;
+}
+
+export async function revokeOwnerCareAgreement(
+  circleId: string,
+  patientId: string,
+  agreementId: string,
+): Promise<{ agreement: PatientOwnerCareAgreement }> {
+  const res = await apiClient.post(
+    `/care-circles/${circleId}/patients/${patientId}/owner-care-agreements/${agreementId}/revoke`,
+    {},
+  );
+  return res.data?.data ?? res.data;
+}
+
+export async function createCapabilityChangeRequest(
+  circleId: string,
+  patientId: string,
+  dto: { can_manage_own_routines?: boolean; can_find_caregivers?: boolean; reason?: string },
+): Promise<any> {
+  const res = await apiClient.post(`/care-circles/${circleId}/patients/${patientId}/capability-requests`, dto);
+  return res.data?.data ?? res.data;
+}
+
+export async function listCapabilityChangeRequests(circleId: string, patientId: string): Promise<any[]> {
+  const res = await apiClient.get(`/care-circles/${circleId}/patients/${patientId}/capability-requests`);
+  const data = res.data?.data ?? res.data;
+  return Array.isArray(data) ? data : [];
+}
+
+export async function respondCapabilityChangeRequest(
+  circleId: string,
+  patientId: string,
+  requestId: string,
+  decision: 'ACCEPT' | 'DECLINE' | 'CANCEL',
+): Promise<any> {
+  const res = await apiClient.post(
+    `/care-circles/${circleId}/patients/${patientId}/capability-requests/${requestId}/respond`,
+    { decision },
   );
   return res.data?.data ?? res.data;
 }
@@ -518,11 +670,15 @@ export async function listCirclePatients(
     return rawList.map((p: any) => ({
       id: p.id || p.patient_id || p.association_id,
       name: p.name || 'Patient',
-      photo_url: p.photo_url,
-      phone: p.phone,
-      gender: p.gender,
+      photo_url: p.photo_url ?? null,
+      phone: p.phone ?? null,
+      gender: p.gender ?? null,
       relationship_label: p.relationship_label,
       care_mode: p.care_mode,
+      can_manage_own_routines: p.can_manage_own_routines,
+      can_find_caregivers: p.can_find_caregivers,
+      is_assigned: p.is_assigned,
+      clinical_access_allowed: p.clinical_access_allowed,
       safety_state: p.safety_state,
       current_zone_name: p.current_zone_name,
       last_known_lat: p.last_known_lat,

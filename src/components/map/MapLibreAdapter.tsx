@@ -22,6 +22,7 @@ import { LeafletMapView } from '../shared/LeafletMapView';
 import { MapFallback } from '../shared/MapFallback';
 import { MemberMarkerContent } from '../shared/MemberMarkerContent';
 import type { SureStepMapViewProps } from './map.types';
+import i18n from '../../i18n';
 
 function safeHexColor(val: string | undefined, fallback: string): string {
   return typeof val === 'string' && /^#[0-9A-Fa-f]{3,8}$/.test(val.trim())
@@ -34,6 +35,8 @@ export const MapLibreAdapter: React.FC<SureStepMapViewProps> = ({
   zoom = 15,
   zones = [],
   members = [],
+  trail = [],
+  trailColor,
   isBreach = false,
   interactive = true,
   draggablePin = false,
@@ -122,6 +125,31 @@ export const MapLibreAdapter: React.FC<SureStepMapViewProps> = ({
     [validZones, isBreach],
   );
 
+  const validTrail = useMemo(
+    () => (Array.isArray(trail) ? trail.filter((pt) => pt && isValidMapCoord(pt.latitude, pt.longitude)) : []),
+    [trail],
+  );
+  const resolvedTrailColor = safeHexColor(trailColor, isBreach ? '#DC2626' : '#0E7A67');
+  const trailGeoJSON = useMemo<GeoJSON.FeatureCollection>(
+    () => ({
+      type: 'FeatureCollection',
+      features:
+        validTrail.length >= 2
+          ? [
+              {
+                type: 'Feature',
+                properties: { color: resolvedTrailColor },
+                geometry: {
+                  type: 'LineString',
+                  coordinates: validTrail.map((pt) => [pt.longitude, pt.latitude]),
+                },
+              },
+            ]
+          : [],
+    }),
+    [validTrail, resolvedTrailColor],
+  );
+
   const mapStyle = useMemo(() => resolveMapLibreStyle(isDark), [isDark]);
   const attributionText = useMemo(() => getMapAttributionText(), []);
 
@@ -145,6 +173,8 @@ export const MapLibreAdapter: React.FC<SureStepMapViewProps> = ({
         zoom={safeZoom}
         zones={validZones}
         members={validMembers}
+        trail={validTrail}
+        trailColor={resolvedTrailColor}
         isBreach={isBreach}
         interactive={interactive}
         draggablePin={draggablePin}
@@ -210,6 +240,21 @@ export const MapLibreAdapter: React.FC<SureStepMapViewProps> = ({
             zoom: safeZoom,
           }}
         />
+
+        {validTrail.length >= 2 && (
+          <GeoJSONSource id="surestep-patient-trail" data={trailGeoJSON}>
+            <Layer
+              id="surestep-patient-trail-line"
+              type="line"
+              paint={{
+                'line-color': resolvedTrailColor,
+                'line-width': 3.5,
+                'line-opacity': 0.85,
+                'line-dasharray': [2, 1.5],
+              }}
+            />
+          </GeoJSONSource>
+        )}
 
         {validZones.length > 0 && (
           <GeoJSONSource id="surestep-safe-zones" data={zonesGeoJSON}>
@@ -305,7 +350,7 @@ export const MapLibreAdapter: React.FC<SureStepMapViewProps> = ({
                 <Text style={styles.dragPinIcon}>📍</Text>
               </View>
               <View style={styles.memberLabelPill}>
-                <Text style={styles.memberLabelText}>Safe Zone Center</Text>
+                <Text style={styles.memberLabelText}>{i18n.t('safety:safeZones.centerPinLabel', { defaultValue: 'Safe Zone Center' })}</Text>
               </View>
             </View>
           </ViewAnnotation>

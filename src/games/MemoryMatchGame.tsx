@@ -7,6 +7,7 @@ import {
   loadAuthorizedFamiliarPortraits,
   type FamiliarPersonCard,
 } from '../services/activityService';
+import { useAppTranslation } from '../i18n';
 import type { GameProps } from './gameProps';
 
 const sets = {
@@ -88,6 +89,7 @@ function makeFamilyTiles(people: FamiliarPersonCard[]): Tile[] {
 }
 
 export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused }: GameProps) {
+  const { t } = useAppTranslation('patient');
   const p = useActivityPalette();
   const { width } = useWindowDimensions();
   const { user, status } = useAuth();
@@ -95,7 +97,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
 
   const [kind, setKind] = useState<ModeKind | null>(null);
   const [tiles, setTiles] = useState<Tile[]>([]);
-  const [feedback, setFeedback] = useState('');
+  const [feedbackState, setFeedbackState] = useState<{ kind: 'match'; name?: string } | { kind: 'retry' } | null>(null);
   const [familyLoading, setFamilyLoading] = useState(false);
   const [familyError, setFamilyError] = useState(false);
   const [familyPeople, setFamilyPeople] = useState<FamiliarPersonCard[]>([]);
@@ -138,7 +140,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
     clear();
     done.current = false;
     setKind(k);
-    setFeedback('');
+    setFeedbackState(null);
     const nextTiles = makePresetTiles(k);
     update(nextTiles);
     onProgressMeta?.({
@@ -152,7 +154,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
     clear();
     done.current = false;
     setKind('Family photos');
-    setFeedback('');
+    setFeedbackState(null);
     setFamilyError(false);
 
     if (!patientId) {
@@ -201,7 +203,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
       if (pair[0].pairKey === pair[1].pairKey) {
         next = next.map((t) => (pair.some((x) => x.id === t.id) ? { ...t, matched: true } : t));
         const matchedName = pair[0].person?.name;
-        setFeedback(matchedName ? `A match! ${matchedName}` : 'A match!');
+        setFeedbackState({ kind: 'match', name: matchedName });
         update(next);
         const totalPairs = Math.max(1, next.length / 2);
         onScoreUpdate(Math.round(100 / totalPairs));
@@ -227,7 +229,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
       }
 
       locked.current = true;
-      setFeedback('Try another pair.');
+      setFeedbackState({ kind: 'retry' });
       timer.current = setTimeout(() => {
         update(state.current.map((t) => (t.matched ? t : { ...t, open: false })));
         locked.current = false;
@@ -241,10 +243,10 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
   if (!kind) {
     return (
       <ActivityPanel>
-        <ActivityText kind="heading">Choose your cards</ActivityText>
+        <ActivityText kind="heading">{t('activitiesPlay.memoryChooseCards')}</ActivityText>
         <ActivityButton
           key="Family photos"
-          label="Family photos"
+          label={t('activitiesPlay.familyPhotos')}
           secondary
           onPress={() => void startFamily()}
           disabled={paused}
@@ -252,7 +254,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
         {(Object.keys(sets) as PresetSetName[]).map((k) => (
           <ActivityButton
             key={k}
-            label={k}
+            label={t(`activitiesPlay.sets.${k}` as any)}
             secondary
             onPress={() => startPreset(k)}
             disabled={paused}
@@ -266,9 +268,9 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
     return (
       <ActivityPanel style={{ alignItems: 'center', padding: 24 }}>
         <ActivityIndicator color={p.accent} />
-        <ActivityText center>Loading family photos...</ActivityText>
+        <ActivityText center>{t('activitiesPlay.loadingFamilyPhotos')}</ActivityText>
         <ActivityButton
-          label="Choose different cards"
+          label={t('activitiesPlay.chooseDifferentCards')}
           secondary
           disabled={paused}
           onPress={() => {
@@ -284,13 +286,13 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
   if (kind === 'Family photos' && familyError) {
     return (
       <ActivityPanel>
-        <ActivityText kind="heading">Family photos unavailable</ActivityText>
+        <ActivityText kind="heading">{t('activitiesPlay.familyUnavailableTitle')}</ActivityText>
         <ActivityText>
-          Unable to load your family photos right now. You can try again or choose another card set.
+          {t('activitiesPlay.familyUnavailableBody')}
         </ActivityText>
-        <ActivityButton label="Try again" onPress={() => void startFamily()} disabled={paused} />
+        <ActivityButton label={t('activitiesPlay.tryAgain')} onPress={() => void startFamily()} disabled={paused} />
         <ActivityButton
-          label="Choose different cards"
+          label={t('activitiesPlay.chooseDifferentCards')}
           secondary
           disabled={paused}
           onPress={() => {
@@ -305,12 +307,12 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
   if (kind === 'Family photos' && familyPeople.length < 2) {
     return (
       <ActivityPanel>
-        <ActivityText kind="heading">No family photos ready yet</ActivityText>
+        <ActivityText kind="heading">{t('activitiesPlay.noFamilyReadyTitle')}</ActivityText>
         <ActivityText>
-          Ask your family to add profile photos or tagged photo memories in My People. Meanwhile, you can play Fruit, Animals, or Shapes.
+          {t('activitiesPlay.noFamilyReadyBody')}
         </ActivityText>
         <ActivityButton
-          label="Choose different cards"
+          label={t('activitiesPlay.chooseDifferentCards')}
           secondary
           disabled={paused}
           onPress={() => {
@@ -326,38 +328,58 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
   const matched = tiles.filter((t) => t.matched).length / 2;
   const cols = totalPairs <= 2 ? 2 : 3;
   const size = Math.max(56, Math.min(126, Math.floor((width - 76) / cols)));
+  const feedback =
+    feedbackState?.kind === 'match'
+      ? feedbackState.name
+        ? t('activitiesPlay.matchNamedFeedback', { name: feedbackState.name })
+        : t('activitiesPlay.matchFeedback')
+      : feedbackState?.kind === 'retry'
+        ? t('activitiesPlay.tryAnotherPair')
+        : '';
 
   return (
     <ActivityPanel>
       <ActivityText kind="heading" center>
-        {matched} of {totalPairs} pairs
+        {t('activitiesPlay.pairsProgress', { matched, total: totalPairs })}
       </ActivityText>
       <ActivityText center>
-        {kind === 'Family photos' ? 'Match each portrait with its name.' : 'Turn over two cards.'}
+        {kind === 'Family photos' ? t('activitiesPlay.matchPortraitPrompt') : t('activitiesPlay.turnOverPrompt')}
       </ActivityText>
 
       <View className="flex-row flex-wrap justify-center gap-3 py-3">
-        {tiles.map((t) => {
-          const isOpen = t.open || t.matched;
+        {tiles.map((tile) => {
+          const isOpen = tile.open || tile.matched;
+          const symbolName = names[tile.value]
+            ? t(`activitiesPlay.symbolNames.${names[tile.value]}` as any, { defaultValue: names[tile.value] })
+            : tile.value;
           const cardLabel =
-            t.matched
-              ? `Card ${t.id + 1}, matched${t.person ? `, ${t.person.name}` : ''}`
-              : t.open
-                ? t.faceKind === 'symbol'
-                  ? `Card ${t.id + 1}, ${names[t.value] ?? t.value}`
-                  : t.faceKind === 'portrait'
-                    ? `Card ${t.id + 1}, photo of ${t.person?.name ?? 'family member'}`
-                    : `Card ${t.id + 1}, ${t.person?.name ?? ''}, ${t.person?.relationship ?? ''}`
-                : `Card ${t.id + 1}, face down`;
+            tile.matched
+              ? tile.person
+                ? t('activitiesPlay.cardMatchedNamedA11y', { index: tile.id + 1, name: tile.person.name })
+                : t('activitiesPlay.cardMatchedA11y', { index: tile.id + 1 })
+              : tile.open
+                ? tile.faceKind === 'symbol'
+                  ? t('activitiesPlay.cardSymbolA11y', { index: tile.id + 1, name: symbolName })
+                  : tile.faceKind === 'portrait'
+                    ? t('activitiesPlay.cardPhotoA11y', {
+                        index: tile.id + 1,
+                        name: tile.person?.name ?? t('activitiesPlay.cardMemberFallback'),
+                      })
+                    : t('activitiesPlay.cardNameA11y', {
+                        index: tile.id + 1,
+                        name: tile.person?.name ?? '',
+                        relation: tile.person?.relationship ?? '',
+                      })
+                : t('activitiesPlay.cardFaceDownA11y', { index: tile.id + 1 });
 
           return (
             <Pressable
-              key={t.id}
+              key={tile.id}
               accessibilityRole="button"
               accessibilityLabel={cardLabel}
-              accessibilityState={{ disabled: paused || t.matched || t.open }}
-              disabled={paused || t.matched || t.open}
-              onPress={() => tap(t.id)}
+              accessibilityState={{ disabled: paused || tile.matched || tile.open }}
+              disabled={paused || tile.matched || tile.open}
+              onPress={() => tap(tile.id)}
               style={{
                 width: size,
                 height: size,
@@ -365,7 +387,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
                 alignItems: 'center',
                 justifyContent: 'center',
                 overflow: 'hidden',
-                padding: t.faceKind === 'name' && isOpen ? 6 : 0,
+                padding: tile.faceKind === 'name' && isOpen ? 6 : 0,
                 backgroundColor: isOpen ? p.soft : p.surface,
                 borderWidth: 2,
                 borderColor: isOpen ? p.accent : p.border,
@@ -375,21 +397,21 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
                 <Text className="font-inter-semibold text-[34px]" style={{ color: p.accent }}>
                   ?
                 </Text>
-              ) : t.faceKind === 'symbol' ? (
+              ) : tile.faceKind === 'symbol' ? (
                 <Text className="font-inter-semibold text-[34px]" style={{ color: p.accent }}>
-                  {t.value}
+                  {tile.value}
                 </Text>
-              ) : t.faceKind === 'portrait' && t.person ? (
-                t.person.isPrivateMemoryMedia ? (
+              ) : tile.faceKind === 'portrait' && tile.person ? (
+                tile.person.isPrivateMemoryMedia ? (
                   <AuthorizedMemoryImage
-                    uri={t.person.portraitUri}
+                    uri={tile.person.portraitUri}
                     resizeMode="cover"
                     style={{ width: '100%', height: '100%' }}
-                    accessibilityLabel={t.person.name}
+                    accessibilityLabel={tile.person.name}
                   />
                 ) : (
                   <Image
-                    source={{ uri: t.person.portraitUri }}
+                    source={{ uri: tile.person.portraitUri }}
                     resizeMode="cover"
                     style={{ width: '100%', height: '100%' }}
                   />
@@ -401,15 +423,15 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
                     className="font-inter-semibold text-[15px] leading-[19px] text-center"
                     style={{ color: p.text }}
                   >
-                    {t.person?.name ?? ''}
+                    {tile.person?.name ?? ''}
                   </Text>
-                  {!!t.person?.relationship && (
+                  {!!tile.person?.relationship && (
                     <Text
                       numberOfLines={1}
                       className="font-inter-regular text-[12px] leading-[16px] text-center"
                       style={{ color: p.muted }}
                     >
-                      {t.person.relationship}
+                      {tile.person.relationship}
                     </Text>
                   )}
                 </View>
@@ -422,11 +444,11 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
       <ActivityText center>
         {feedback ||
           (kind === 'Family photos'
-            ? 'Find a portrait and its matching name.'
-            : 'Find two cards that look alike.')}
+            ? t('activitiesPlay.findPortraitHint')
+            : t('activitiesPlay.findCardsHint'))}
       </ActivityText>
       <ActivityButton
-        label="Restart"
+        label={t('activitiesPlay.restart')}
         secondary
         onPress={() => {
           if (kind === 'Family photos') {
@@ -438,7 +460,7 @@ export function MemoryMatchGame({ onDone, onScoreUpdate, onProgressMeta, paused 
         disabled={paused}
       />
       <ActivityButton
-        label="Choose different cards"
+        label={t('activitiesPlay.chooseDifferentCards')}
         secondary
         disabled={paused}
         onPress={() => {

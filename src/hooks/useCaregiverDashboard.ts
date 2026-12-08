@@ -8,6 +8,12 @@ import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import apiClient from '../services/apiClient';
 import { getIncomingCareRequests } from '../services/careRequestService';
+import {
+  listMyCareCircles,
+  listMyPendingJoinRequests,
+  type CareCircle,
+  type PendingCircleJoinRequest,
+} from '../services/careCircleService';
 import { fetchOccurrences } from '../services/routineService';
 import {
   listMySafetyAlerts,
@@ -43,6 +49,16 @@ export const useCaregiverDashboard = () => {
 
   const [pendingCount, setPendingCount] = useState<number | null>(null);
 
+  const [circles, setCircles] = useState<CareCircle[]>([]);
+
+  const [pendingJoinRequests, setPendingJoinRequests] = useState<PendingCircleJoinRequest[]>([]);
+
+  const [selectedCircleId, setSelectedCircleId] = useState<string | null>(null);
+
+  const [circlesLoading, setCirclesLoading] = useState(true);
+
+  const [circlesError, setCirclesError] = useState<string | null>(null);
+
   const [caregiverProfile, setCaregiverProfile] = useState<any>(null);
 
   const [loading, setLoading] = useState(true);
@@ -62,6 +78,7 @@ export const useCaregiverDashboard = () => {
   const [searchVisible, setSearchVisible] = useState(false);
 
   const patientRequestId = useRef(0);
+  const circleRequestId = useRef(0);
   const profileRequestId = useRef(0);
   const inquiryRequestId = useRef(0);
 
@@ -259,6 +276,47 @@ export const useCaregiverDashboard = () => {
   }, [userId]);
 
   /* ===================================================
+     CARE CIRCLE MEMBERSHIPS & PENDING REQUESTS
+  =================================================== */
+
+  const loadCircleMemberships = useCallback(async () => {
+    if (!userId) return;
+
+    const requestId = ++circleRequestId.current;
+    setCirclesError(null);
+
+    try {
+      const [circleList, joinList] = await Promise.all([
+        listMyCareCircles({ throwOnError: true }),
+        listMyPendingJoinRequests().catch(() => [] as PendingCircleJoinRequest[]),
+      ]);
+
+      if (requestId !== circleRequestId.current) return;
+
+      setCircles(circleList);
+      setPendingJoinRequests(joinList);
+      setSelectedCircleId((prev) => {
+        if (circleList.length === 1) return circleList[0].id;
+        if (prev && circleList.some((c) => c.id === prev)) return prev;
+        return null;
+      });
+    } catch (err: any) {
+      if (requestId !== circleRequestId.current) return;
+      const httpStatus = err?.response?.status;
+      if (httpStatus === 401 || httpStatus === 403) {
+        setCircles([]);
+        setPendingJoinRequests([]);
+        setSelectedCircleId(null);
+      }
+      setCirclesError(err?.message || 'Unable to load Care Circle memberships.');
+    } finally {
+      if (requestId === circleRequestId.current) {
+        setCirclesLoading(false);
+      }
+    }
+  }, [userId]);
+
+  /* ===================================================
      CAREGIVER PROFILE
   =================================================== */
 
@@ -299,10 +357,11 @@ export const useCaregiverDashboard = () => {
 
     await Promise.all([
       loadPatients(),
+      loadCircleMemberships(),
       loadPendingRequests(),
       loadProfile(),
     ]);
-  }, [userId, loadPatients, loadPendingRequests, loadProfile]);
+  }, [userId, loadPatients, loadCircleMemberships, loadPendingRequests, loadProfile]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -319,17 +378,23 @@ export const useCaregiverDashboard = () => {
   useEffect(() => {
     setPatients([]);
     setAlertsFeed([]);
+    setCircles([]);
+    setPendingJoinRequests([]);
+    setSelectedCircleId(null);
+    setCirclesError(null);
     setCaregiverProfile(null);
     setPendingCount(null);
     setAlertsAvailable(false);
     setError(null);
 
     setLoading(Boolean(userId));
+    setCirclesLoading(Boolean(userId));
     setProfileLoading(Boolean(userId));
     setRequestsLoading(Boolean(userId));
 
     return () => {
       patientRequestId.current++;
+      circleRequestId.current++;
       profileRequestId.current++;
       inquiryRequestId.current++;
     };
@@ -387,7 +452,7 @@ export const useCaregiverDashboard = () => {
 
     const refreshRelationships = () => {
       refreshPatientData();
-
+      void loadCircleMemberships();
       void loadPendingRequests();
     };
 
@@ -412,6 +477,8 @@ export const useCaregiverDashboard = () => {
     socket.on('routine:definition:updated', refreshPatientData);
     socket.on('routine:update', refreshPatientData);
     socket.on('relationship:change', refreshRelationships);
+    socket.on('circle:join_request', refreshRelationships);
+    socket.on('circle:join_reviewed', refreshRelationships);
     socket.on('circle:member_removed', refreshRelationships);
     socket.on('circle:member_left', refreshRelationships);
     socket.on('circle:membership_changed', refreshRelationships);
@@ -438,6 +505,8 @@ export const useCaregiverDashboard = () => {
       socket.off('routine:definition:updated', refreshPatientData);
       socket.off('routine:update', refreshPatientData);
       socket.off('relationship:change', refreshRelationships);
+      socket.off('circle:join_request', refreshRelationships);
+      socket.off('circle:join_reviewed', refreshRelationships);
       socket.off('circle:member_removed', refreshRelationships);
       socket.off('circle:member_left', refreshRelationships);
       socket.off('circle:membership_changed', refreshRelationships);
@@ -445,7 +514,7 @@ export const useCaregiverDashboard = () => {
       socket.off('circle:ownership_transferred', refreshRelationships);
       socket.off('circle:terminated', refreshRelationships);
     };
-  }, [userId, patientIds, loadPatients, loadPendingRequests]);
+  }, [userId, patientIds, loadPatients, loadCircleMemberships, loadPendingRequests]);
 
   /* ===================================================
      DERIVED DATA
@@ -540,12 +609,43 @@ export const useCaregiverDashboard = () => {
     setSearchQuery('');
   }, []);
 
+  const selectedCircle = useMemo(() => {
+    if (circles.length === 1) return circles[0];
+    if (!selectedCircleId) return null;
+    return circles.find((c) => c.id === selectedCircleId) ?? null;
+  }, [circles, selectedCircleId]);
+
+  const workspaceState = useMemo(() => {
+    if (patients.length > 0) {
+      if (patients.some((p) => p.relationshipStatus === 'NOTICE_PERIOD')) {
+        return 'NOTICE_PERIOD' as const;
+      }
+      return 'ASSIGNED_PATIENTS' as const;
+    }
+    if (circles.length === 0) {
+      return pendingJoinRequests.length > 0 ? ('PENDING_JOIN' as const) : ('NO_CIRCLE' as const);
+    }
+    const target = selectedCircle ?? circles[0];
+    if (target?.relationshipStatus === 'NOTICE_PERIOD') return 'NOTICE_PERIOD' as const;
+    if (target?.relationshipStatus === 'SUSPENDED') return 'SUSPENDED' as const;
+    if (target?.relationshipStatus === 'TERMINATED') return 'TERMINATED' as const;
+    return 'AWAITING_ASSIGNMENT' as const;
+  }, [patients, circles, pendingJoinRequests, selectedCircle]);
+
   return {
     activeTab,
     setActiveTab,
     patients,
     sortedPatients,
     filteredPatients,
+    circles,
+    selectedCircle,
+    selectedCircleId,
+    setSelectedCircleId,
+    pendingJoinRequests,
+    circlesLoading,
+    circlesError,
+    workspaceState,
     activeAlerts,
     pendingCount,
     loading,

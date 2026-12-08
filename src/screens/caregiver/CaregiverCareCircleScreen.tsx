@@ -21,30 +21,38 @@ import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors'
 import { F } from '../../theme/fonts';
 import {
   resolveCircleIdForPatient,
+  getCareCircleDetails,
+  leaveCareCircle,
   listCircleMembers,
   generateCircleInvite,
   getActiveCircleInvite,
   revokeActiveCircleInvite,
+  type CareCircle,
   type CircleMember,
 } from '../../services/careCircleService';
 import { useAuth } from '../../context/AuthContext';
 import { getSocket } from '../../services/socketClient';
+import { useAppTranslation } from '../../i18n';
+import { formatLocalizedDate, formatLocalizedDateTime } from '../../i18n/formatting';
 
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverCareCircleScreen'>;
 
 export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { t } = useAppTranslation('caregiver');
   const C = useScreenColors('CAREGIVER');
   const p = useRolePalette('CAREGIVER');
   const styles = makeStyles(C);
 
-  const { patientId, patientName } = route.params;
+  const { circleId: paramCircleId, patientId, patientName } = route.params || {};
   const { user } = useAuth();
 
   const [activeTab, setActiveTab] = useState<'members' | 'invites'>('members');
-  const [circleId, setCircleId] = useState<string | null>(null);
+  const [circleId, setCircleId] = useState<string | null>(paramCircleId ?? null);
+  const [circleDetails, setCircleDetails] = useState<CareCircle | null>(null);
   const [members, setMembers] = useState<CircleMember[]>([]);
   const [invite, setInvite] = useState<{ code: string; expires_at: string } | null>(null);
   const [canManageMembers, setCanManageMembers] = useState(false);
+  const [isCircleOwner, setIsCircleOwner] = useState(false);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
 
@@ -57,28 +65,38 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
     const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
-      const resolvedCircleId = await resolveCircleIdForPatient(patientId, { throwOnError: true });
+      const resolvedCircleId =
+        paramCircleId ||
+        (patientId ? await resolveCircleIdForPatient(patientId, { throwOnError: true }) : null);
       if (seq !== loadSeqRef.current) return;
       setCircleId(resolvedCircleId);
       if (!resolvedCircleId) {
+        setCircleDetails(null);
         setMembers([]);
         setInvite(null);
         setCanManageMembers(false);
+        setIsCircleOwner(false);
         setActiveTab('members');
         return;
       }
 
-      const memberRows = await listCircleMembers(resolvedCircleId, { throwOnError: true });
+      const [details, memberRows] = await Promise.all([
+        getCareCircleDetails(resolvedCircleId).catch(() => null),
+        listCircleMembers(resolvedCircleId, { throwOnError: true }),
+      ]);
       if (seq !== loadSeqRef.current) return;
+      setCircleDetails(details);
       setMembers(memberRows);
 
       const myMembership = memberRows.find((member) => member.user_id === user?.id);
+      const ownerMatch = Boolean(
+        (details?.owner_id && details.owner_id === user?.id) || myMembership?.is_owner,
+      );
       const canManage =
-        user?.role !== 'CAREGIVER' &&
-        Boolean(
-          myMembership?.is_owner ||
-            myMembership?.permissions?.includes('Manage Member Permissions'),
-        );
+        ownerMatch ||
+        (user?.role !== 'CAREGIVER' &&
+          Boolean(myMembership?.permissions?.includes('Manage Member Permissions')));
+      setIsCircleOwner(ownerMatch);
       setCanManageMembers(canManage);
 
       if (canManage) {
@@ -92,16 +110,18 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       console.error('[CaregiverCareCircle] Failed to load data:', err);
+      setCircleDetails(null);
       setMembers([]);
       setInvite(null);
       setCanManageMembers(false);
-      Alert.alert('Error', 'Failed to load Care Circle members.');
+      setIsCircleOwner(false);
+      Alert.alert(t('common:actions.dismiss') ? t('careCircleScreen.loadError') : 'Error');
     } finally {
       if (seq === loadSeqRef.current) {
         setLoading(false);
       }
     }
-  }, [patientId, user?.id, user?.role]);
+  }, [paramCircleId, patientId, user?.id, user?.role]);
 
   useEffect(() => {
     loadData();
@@ -143,7 +163,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
       }
     } catch (err) {
       console.error('[CaregiverCareCircle] Generate failed:', err);
-      Alert.alert('Error', 'Failed to generate invite code.');
+      Alert.alert(t('careCircleScreen.modalTitle'), t('careCircleScreen.generateError'));
     } finally {
       setGenerating(false);
     }
@@ -152,22 +172,22 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
   const handleRevoke = async () => {
     if (!circleId) return;
     Alert.alert(
-      'Revoke Invite Code',
-      'Are you sure you want to revoke the active invite code? It will immediately become inactive.',
+      t('careCircleScreen.revokeTitle'),
+      t('careCircleScreen.revokeBody'),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common:actions.cancel'), style: 'cancel' },
         {
-          text: 'Revoke',
+          text: t('common:actions.revoke'),
           style: 'destructive',
           onPress: async () => {
             try {
               await revokeActiveCircleInvite(circleId);
               setInvite(null);
               setNewInvite(null);
-              Alert.alert('Success', 'Invite code has been revoked.');
+              Alert.alert(t('careCircleScreen.revokeSuccessTitle'), t('careCircleScreen.revokeSuccessBody'));
             } catch (err) {
               console.error('[CaregiverCareCircle] Revoke failed:', err);
-              Alert.alert('Error', 'Failed to revoke invite code.');
+              Alert.alert(t('careCircleScreen.revokeTitle'), t('careCircleScreen.revokeError'));
             }
           },
         },
@@ -177,7 +197,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
 
   const handleCopyCode = (code: string) => {
     Clipboard.setString(code);
-    Alert.alert('Copied', 'Invite code copied to clipboard!');
+    Alert.alert(t('careCircleScreen.copiedTitle'), t('careCircleScreen.copiedBody'));
   };
 
   const isExpired = (expiresAt: string) => new Date(expiresAt).getTime() < Date.now();
@@ -190,10 +210,81 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
           <Ionicons name="arrow-back" size={24} color={C.textPrimary} />
         </Pressable>
         <View style={styles.headerTextWrap}>
-          <Text style={styles.headerTitle}>{patientName}'s Care Circle</Text>
-          <Text style={styles.headerSubtitle}>People supporting this patient</Text>
+          <Text style={styles.headerTitle}>
+            {circleDetails?.name
+              ? circleDetails.name
+              : patientName
+                ? t('careCircleScreen.patientCircleTitle', { name: patientName })
+                : t('careCircleScreen.circleTitleFallback')}
+          </Text>
+          <Text style={styles.headerSubtitle}>
+            {isCircleOwner
+              ? t('careCircleScreen.youOwnSubtitle')
+              : patientName
+                ? t('careCircleScreen.supportingSubtitle', { name: patientName })
+                : t('careCircleScreen.membersSubtitle')}
+          </Text>
         </View>
       </View>
+
+      {!loading && circleId && (isCircleOwner || canManageMembers) ? (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+          <Pressable
+            onPress={() => navigation.navigate('CareCircleManageScreen', { circleId })}
+            style={{
+              backgroundColor: C.primary,
+              borderRadius: 12,
+              paddingVertical: 11,
+              paddingHorizontal: 14,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+            }}
+          >
+            <Ionicons name="settings-outline" size={18} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontFamily: F.semiBold, fontSize: 14 }}>
+              {t('careCircleScreen.manageCircleBtn')}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {!loading && circleId && !isCircleOwner && members.some((m) => m.user_id === user?.id) ? (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
+          <Pressable
+            onPress={() =>
+              Alert.alert(t('careCircleScreen.leaveConfirmTitle'), t('careCircleScreen.leaveConfirmBody'), [
+                { text: t('common:actions.cancel'), style: 'cancel' },
+                {
+                  text: t('careCircleScreen.leaveAction'),
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await leaveCareCircle(circleId);
+                      navigation.goBack();
+                    } catch {
+                      Alert.alert(t('careCircleScreen.leaveErrorTitle'), t('common:actions.tryAgain'));
+                    }
+                  },
+                },
+              ])
+            }
+            style={{
+              borderWidth: 1,
+              borderColor: C.border,
+              borderRadius: 12,
+              paddingVertical: 9,
+              paddingHorizontal: 14,
+              alignItems: 'center',
+            }}
+          >
+            <Text style={{ color: C.error ?? '#B91C1C', fontFamily: F.medium, fontSize: 13 }}>
+              {t('careCircleScreen.leaveBtn')}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {/* Tabs */}
       <View style={styles.tabBar}>
@@ -207,7 +298,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
             color={activeTab === 'members' ? C.primary : '#6B7280'}
             style={{ marginRight: 6 }}
           />
-          <Text style={[styles.tabLabel, activeTab === 'members' && styles.tabLabelActive]}>Members</Text>
+          <Text style={[styles.tabLabel, activeTab === 'members' && styles.tabLabelActive]}>{t('careCircleScreen.membersTab')}</Text>
         </Pressable>
         {canManageMembers ? (
           <Pressable
@@ -220,7 +311,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
               color={activeTab === 'invites' ? C.primary : '#6B7280'}
               style={{ marginRight: 6 }}
             />
-            <Text style={[styles.tabLabel, activeTab === 'invites' && styles.tabLabelActive]}>Invite Codes</Text>
+            <Text style={[styles.tabLabel, activeTab === 'invites' && styles.tabLabelActive]}>{t('careCircleScreen.invitesTab')}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -234,24 +325,28 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
           {activeTab === 'members' ? (
             <>
               {members.length === 0 ? (
-                <Text style={styles.emptyText}>No members linked to this Care Circle yet.</Text>
+                <Text style={styles.emptyText}>{t('careCircleScreen.noMembers')}</Text>
               ) : (
                 members.map((member) => (
                   <View key={member.id} style={styles.memberCard}>
-                    <RAvatar p={p} name={member.name || "Member"} uri={member.photo_url} size={48}/>
+                    <RAvatar p={p} name={member.name || t('careCircleScreen.memberFallback')} uri={member.photo_url} size={48}/>
                     <View style={styles.memberInfo}>
                       <Text style={styles.memberName}>{member.name}</Text>
                       <Text style={styles.memberRole}>
                         {member.is_owner
-                          ? 'Circle Owner'
+                          ? t('careCircleScreen.roleOwner')
                           : member.role_in_circle === 'CAREGIVER'
-                            ? 'Professional Caregiver'
-                            : 'Circle Member'}
+                            ? t('careCircleScreen.roleCaregiver')
+                            : t('careCircleScreen.roleMember')}
                       </Text>
                     </View>
                     <View style={[styles.statusBadge, styles.statusBadgeActive]}>
                       <Text style={[styles.statusBadgeText, styles.statusBadgeTextActive]}>
-                        {member.is_owner ? 'owner' : member.role_in_circle.toLowerCase()}
+                        {member.is_owner
+                          ? t('careCircleScreen.badgeOwner')
+                          : (t as any)(`common:roles.${member.role_in_circle}`, {
+                              defaultValue: member.role_in_circle.toLowerCase(),
+                            })}
                       </Text>
                     </View>
                   </View>
@@ -262,7 +357,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
             <>
               {!canManageMembers ? (
                 <Text style={styles.emptyText}>
-                  Only the Circle Owner or a member with Manage Member Permissions can invite people to this Care Circle.
+                  {t('careCircleScreen.invitePermissionNotice')}
                 </Text>
               ) : (
                 <>
@@ -275,27 +370,27 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
                     }}
                   >
                     <Ionicons name="add" size={20} color="#FFFFFF" style={{ marginRight: 6 }} />
-                    <Text style={styles.generateButtonText}>Generate Invite Code</Text>
+                    <Text style={styles.generateButtonText}>{t('careCircleScreen.generateBtn')}</Text>
                   </Pressable>
 
                   {!invite ? (
-                    <Text style={styles.emptyText}>No active invite code.</Text>
+                    <Text style={styles.emptyText}>{t('careCircleScreen.noActiveInvite')}</Text>
                   ) : (
                     <View style={styles.codeCard}>
                       <View style={styles.codeHeader}>
                         <Text style={styles.codeVal}>{invite.code}</Text>
                         <View style={[styles.codeBadge, isExpired(invite.expires_at) ? styles.codeExpired : styles.codeActive]}>
                           <Text style={[styles.codeBadgeText, isExpired(invite.expires_at) ? styles.codeTextExpired : styles.codeTextActive]}>
-                            {isExpired(invite.expires_at) ? 'Expired' : 'Active'}
+                            {isExpired(invite.expires_at) ? t('careCircleScreen.expired') : t('careCircleScreen.active')}
                           </Text>
                         </View>
                       </View>
 
                       <View style={styles.codeDetails}>
                         <Text style={styles.detailText}>
-                          Expires:{' '}
+                          {t('careCircleScreen.expiresLabel')}
                           <Text style={styles.detailVal}>
-                            {new Date(invite.expires_at).toLocaleDateString()}
+                            {formatLocalizedDate(invite.expires_at)}
                           </Text>
                         </Text>
                       </View>
@@ -306,7 +401,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
                           onPress={() => handleCopyCode(invite.code)}
                         >
                           <Ionicons name="copy-outline" size={16} color="#4B5563" />
-                          <Text style={styles.iconButtonText}>Copy</Text>
+                          <Text style={styles.iconButtonText}>{t('careCircleScreen.copy')}</Text>
                         </Pressable>
                         {!isExpired(invite.expires_at) && (
                           <Pressable
@@ -314,7 +409,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
                             onPress={handleRevoke}
                           >
                             <Ionicons name="trash-outline" size={16} color="#DC2626" />
-                            <Text style={[styles.iconButtonText, styles.revokeText]}>Revoke</Text>
+                            <Text style={[styles.iconButtonText, styles.revokeText]}>{t('common:actions.revoke')}</Text>
                           </Pressable>
                         )}
                       </View>
@@ -337,7 +432,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Generate Invite</Text>
+              <Text style={styles.modalTitle}>{t('careCircleScreen.modalTitle')}</Text>
               <Pressable onPress={() => setGenModalVisible(false)}>
                 <Ionicons name="close" size={24} color="#6B7280" />
               </Pressable>
@@ -345,25 +440,25 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
 
             {newInvite ? (
               <View style={styles.inviteResultContainer}>
-                <Text style={styles.inviteResultSubtitle}>Share this 6-digit invitation code privately:</Text>
+                <Text style={styles.inviteResultSubtitle}>{t('careCircleScreen.sharePrivatePrompt')}</Text>
                 
                 <Text style={styles.inviteBigCode}>{newInvite.code}</Text>
 
                 <Text style={styles.inviteExpiryNote}>
-                  Expires on {new Date(newInvite.expires_at).toLocaleString()}
+                  {t('careCircleScreen.expiresOn', { date: formatLocalizedDateTime(newInvite.expires_at) })}
                 </Text>
 
                 <Pressable
                   style={styles.modalPrimaryBtn}
                   onPress={() => handleCopyCode(newInvite.code)}
                 >
-                  <Text style={styles.modalPrimaryBtnText}>Copy Code</Text>
+                  <Text style={styles.modalPrimaryBtnText}>{t('careCircleScreen.copyCode')}</Text>
                 </Pressable>
               </View>
             ) : (
               <View style={styles.inviteFormContainer}>
                 <Text style={styles.formLabel}>
-                  Generate a 6-digit Care Circle invitation. The applicant requests to join and a member with Manage Member Permissions decides whether to accept.
+                  {t('careCircleScreen.generateDesc')}
                 </Text>
 
                 <Pressable
@@ -374,7 +469,7 @@ export const CaregiverCareCircleScreen: React.FC<Props> = ({ route, navigation }
                   {generating ? (
                     <ActivityIndicator color="#FFFFFF" />
                   ) : (
-                    <Text style={styles.modalPrimaryBtnText}>Generate Invite</Text>
+                    <Text style={styles.modalPrimaryBtnText}>{t('careCircleScreen.generateAction')}</Text>
                   )}
                 </Pressable>
               </View>

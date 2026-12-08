@@ -49,23 +49,24 @@ import {
   withdrawCareRequest,
   type CareRequestError,
 } from '../../services/careRequestService';
+import {
+  establishCaregiverRelationship,
+  listCircleCaregivers,
+  resolveCircleIdForPatient,
+} from '../../services/careCircleService';
 import { getSocket } from '../../services/socketClient';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
+import { formatCapabilityLabel, formatRoleLabel, formatShiftLabel } from '../../constants/careTaxonomy';
+import { formatLocalizedCurrencyInr } from '../../i18n/formatting';
 
 type Props = NativeStackScreenProps<any, 'CareRequestDetailScreen'>;
 
-const DAY_LABELS: Array<{ day: number; label: string }> = [
-  { day: 1, label: 'Mon' },
-  { day: 2, label: 'Tue' },
-  { day: 3, label: 'Wed' },
-  { day: 4, label: 'Thu' },
-  { day: 5, label: 'Fri' },
-  { day: 6, label: 'Sat' },
-  { day: 0, label: 'Sun' },
-];
-
 export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { t } = useAppTranslation('marketplace');
   const C = useScreenColors();
   const styles = makeStyles(C);
+  const daysShort = (t('routines:editor.daysShort', { returnObjects: true }) as string[]) || [];
 
   const { requestId, isCaregiverViewer: paramIsCg, onUpdated } = route.params || {};
   const { user } = useAuth();
@@ -84,6 +85,9 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
   const [loading, setLoading] = useState<boolean>(true);
   const [actionLoading, setActionLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [circleId, setCircleId] = useState<string | null>(null);
+  const [hasCircleRel, setHasCircleRel] = useState<boolean>(false);
+  const [onboardingBusy, setOnboardingBusy] = useState<boolean>(false);
 
   // Decline Modal State (Caregiver)
   const [declineModalVisible, setDeclineModalVisible] = useState(false);
@@ -107,13 +111,28 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
       setError(null);
       const req = await getCareRequestById(requestId);
       setRequest(req);
+      if (req?.status === 'ACCEPTED' && req.patientId && !isCaregiverViewer) {
+        const cid = await resolveCircleIdForPatient(req.patientId).catch(() => null);
+        setCircleId(cid);
+        if (cid) {
+          const cgs = await listCircleCaregivers(cid).catch(() => []);
+          setHasCircleRel(
+            cgs.some((r) => r.caregiver_id === req.caregiverId && r.status !== 'TERMINATED'),
+          );
+        } else {
+          setHasCircleRel(false);
+        }
+      } else {
+        setCircleId(null);
+        setHasCircleRel(false);
+      }
     } catch (err: any) {
       console.warn('[CareRequestDetailScreen] Failed to load request:', err);
-      setError(err?.message || 'Unable to load care request details');
+      setError(translateApiError(err, t, 'marketplace:careRequestsUi.detail.loadErrorFallback'));
     } finally {
       setLoading(false);
     }
-  }, [requestId]);
+  }, [requestId, isCaregiverViewer, t]);
 
   useEffect(() => {
     void loadDetail();
@@ -151,12 +170,14 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
     if (!request) return;
 
     Alert.alert(
-      'Accept Care Proposal',
-      `Accept this care proposal for ${request.patient?.firstName || 'this patient'}?\n\nThis will establish an active Care Relationship and unlock contact details.`,
+      t('careRequestsUi.detail.acceptConfirmTitle'),
+      t('careRequestsUi.detail.acceptConfirmBody', {
+        name: request.patient?.firstName || t('careRequestsUi.detail.patientFallback'),
+      }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common:actions.cancel'), style: 'cancel' },
         {
-          text: 'Confirm & Accept',
+          text: t('careRequestsUi.detail.confirmAcceptBtn'),
           style: 'default',
           onPress: async () => {
             setActionLoading(true);
@@ -165,13 +186,16 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               setRequest(res.request);
               if (onUpdated) onUpdated();
               Alert.alert(
-                'Care Proposal Accepted',
-                'You are now connected with the care recipient in your active Care Team.',
+                t('careRequestsUi.detail.acceptedTitle'),
+                t('careRequestsUi.detail.acceptedBody'),
               );
             } catch (err: any) {
               const error = err as CareRequestError;
               console.warn('[CareRequestDetailScreen] Accept failed:', error);
-              Alert.alert('Unable to Accept', error.message || 'Failed to accept care request.');
+              Alert.alert(
+                t('careRequestsUi.detail.unableToAcceptTitle'),
+                translateApiError(error, t, 'marketplace:careRequestsUi.detail.acceptErrorFallback'),
+              );
             } finally {
               setActionLoading(false);
             }
@@ -193,11 +217,14 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
       });
       setRequest(res.request);
       if (onUpdated) onUpdated();
-      Alert.alert('Care Request Declined', 'The requester has been notified.');
+      Alert.alert(t('careRequestsUi.detail.declinedTitle'), t('careRequestsUi.detail.declinedBody'));
     } catch (err: any) {
       const error = err as CareRequestError;
       console.warn('[CareRequestDetailScreen] Decline failed:', error);
-      Alert.alert('Unable to Decline', error.message || 'Failed to decline care request.');
+      Alert.alert(
+        t('careRequestsUi.detail.unableToDeclineTitle'),
+        translateApiError(error, t, 'marketplace:careRequestsUi.detail.declineErrorFallback'),
+      );
     } finally {
       setActionLoading(false);
     }
@@ -215,11 +242,14 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
       });
       setRequest(res.request);
       if (onUpdated) onUpdated();
-      Alert.alert('Care Request Withdrawn', 'The care inquiry has been cancelled.');
+      Alert.alert(t('careRequestsUi.detail.withdrawnTitle'), t('careRequestsUi.detail.withdrawnBody'));
     } catch (err: any) {
       const error = err as CareRequestError;
       console.warn('[CareRequestDetailScreen] Withdraw failed:', error);
-      Alert.alert('Unable to Withdraw', error.message || 'Failed to withdraw care request.');
+      Alert.alert(
+        t('careRequestsUi.detail.unableToWithdrawTitle'),
+        translateApiError(error, t, 'marketplace:careRequestsUi.detail.withdrawErrorFallback'),
+      );
     } finally {
       setActionLoading(false);
     }
@@ -230,7 +260,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
       <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={C.accent} />
-          <Text style={styles.loadingText}>Loading care proposal...</Text>
+          <Text style={styles.loadingText}>{t('careRequestsUi.detail.loading')}</Text>
         </View>
       </ScreenContainer>
     );
@@ -243,15 +273,15 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
           <Pressable onPress={() => navigation.goBack()} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={22} color={C.textPrimary} />
           </Pressable>
-          <Text style={styles.headerTitle}>Care Proposal</Text>
+          <Text style={styles.headerTitle}>{t('careRequestsUi.detail.fallbackHeaderTitle')}</Text>
           <View style={{ width: 38 }} />
         </View>
         <View style={styles.centerContainer}>
           <Ionicons name="alert-circle-outline" size={44} color="#EF4444" />
-          <Text style={styles.errorTitle}>Proposal Unavailable</Text>
-          <Text style={styles.errorSubtitle}>{error || 'Request not found'}</Text>
+          <Text style={styles.errorTitle}>{t('careRequestsUi.detail.unavailableTitle')}</Text>
+          <Text style={styles.errorSubtitle}>{error || t('careRequestsUi.detail.notFound')}</Text>
           <Pressable style={styles.retryBtn} onPress={loadDetail}>
-            <Text style={styles.retryBtnText}>Retry</Text>
+            <Text style={styles.retryBtnText}>{t('common:actions.retry')}</Text>
           </Pressable>
         </View>
       </ScreenContainer>
@@ -266,13 +296,22 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
 
   // Format shift labels
   const shiftLabels = (request.requestedShifts || [])
-    .map((s) => SHIFT_OPTIONS.find((opt) => opt.id === s)?.label || s)
+    .map((s) => formatShiftLabel(s))
     .join(', ');
 
   // Format capability labels
-  const capLabels = (request.requestedCapabilities || []).map(
-    (c) => CAPABILITY_OPTIONS.find((opt) => opt.id === c)?.label || c,
-  );
+  const capLabels = (request.requestedCapabilities || []).map((c) => formatCapabilityLabel(c));
+
+  const resolvedDeclineReasonLabel = request.declineReason
+    ? (t as any)(`careRequestsUi.declineReasons.${request.declineReason}.label`, {
+        defaultValue: request.declineReason.replace(/_/g, ' '),
+      })
+    : t('careRequestsUi.detail.noneProvided');
+  const resolvedWithdrawReasonLabel = request.withdrawReason
+    ? (t as any)(`careRequestsUi.withdrawalReasons.${request.withdrawReason}.label`, {
+        defaultValue: request.withdrawReason.replace(/_/g, ' '),
+      })
+    : t('careRequestsUi.detail.noneProvided');
 
   return (
     <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
@@ -282,8 +321,8 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
           <Ionicons name="arrow-back" size={22} color={C.textPrimary} />
         </Pressable>
         <View style={{ flex: 1, marginHorizontal: 12 }}>
-          <Text style={styles.headerTitle}>Care Proposal Detail</Text>
-          <Text style={styles.headerSub}>ID: {request.id.slice(0, 8)}...</Text>
+          <Text style={styles.headerTitle}>{t('careRequestsUi.detail.headerTitle')}</Text>
+          <Text style={styles.headerSub}>{t('careRequestsUi.detail.idPrefix', { id: request.id.slice(0, 8) })}</Text>
         </View>
         <View style={{ width: 38 }} />
       </View>
@@ -338,25 +377,25 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               ]}
             >
               {isPending
-                ? 'Proposal Pending Response'
+                ? t('careRequestsUi.detail.bannerPendingTitle')
                 : isAccepted
-                ? 'Care Proposal Accepted'
+                ? t('careRequestsUi.detail.bannerAcceptedTitle')
                 : isDeclined
-                ? 'Proposal Declined'
+                ? t('careRequestsUi.detail.bannerDeclinedTitle')
                 : isWithdrawn
-                ? 'Proposal Withdrawn'
-                : 'Proposal Expired'}
+                ? t('careRequestsUi.detail.bannerWithdrawnTitle')
+                : t('careRequestsUi.detail.bannerExpiredTitle')}
             </Text>
             <Text style={styles.statusBannerSub}>
               {isPending
-                ? 'Awaiting response within the 72-hour window.'
+                ? t('careRequestsUi.detail.bannerPendingSub')
                 : isAccepted
-                ? 'Care relationship active in Care Team.'
+                ? t('careRequestsUi.detail.bannerAcceptedSub')
                 : isDeclined
-                ? `Reason: ${request.declineReason?.replace(/_/g, ' ') || 'None provided'}`
+                ? t('careRequestsUi.detail.bannerReasonSub', { reason: resolvedDeclineReasonLabel })
                 : isWithdrawn
-                ? `Reason: ${request.withdrawReason?.replace(/_/g, ' ') || 'None provided'}`
-                : 'Request expired without a response.'}
+                ? t('careRequestsUi.detail.bannerReasonSub', { reason: resolvedWithdrawReasonLabel })
+                : t('careRequestsUi.detail.bannerExpiredSub')}
             </Text>
           </View>
         </View>
@@ -364,7 +403,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
         {/* SECTION 1: PARTY CONTEXT */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>
-            {isCaregiverViewer ? 'Care Recipient' : 'Care Provider'}
+            {isCaregiverViewer ? t('careRequestsUi.detail.careRecipientSection') : t('careRequestsUi.detail.careProviderSection')}
           </Text>
 
           {isCaregiverViewer ? (
@@ -377,12 +416,12 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 <Text style={styles.partyName}>
                   {isAccepted && request.patient?.fullName
                     ? request.patient.fullName
-                    : request.patient?.firstName || 'Patient'}
+                    : request.patient?.firstName || t('careRequestsUi.form.patientFallback')}
                 </Text>
                 <Text style={styles.partySub}>
                   {request.patient?.approximateAge != null
-                    ? `Approx. ${request.patient.approximateAge} years old`
-                    : 'Age not specified'}
+                    ? t('careRequestsUi.detail.approxAge', { age: request.patient.approximateAge })
+                    : t('careRequestsUi.detail.ageUnspecified')}
                   {request.patient?.city ? ` · ${request.patient.city}` : ''}
                 </Text>
                 {isAccepted && request.patient?.phone && (
@@ -393,7 +432,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 )}
                 {!isAccepted && (
                   <Text style={styles.privateInfoTag}>
-                    Full legal name & phone contact private until acceptance
+                    {t('careRequestsUi.detail.privacyLockedTag')}
                   </Text>
                 )}
               </View>
@@ -403,7 +442,9 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
             <View style={styles.partyRow}>
               <AuthorizedAvatarImage
                 uri={request.caregiver?.photoUrl}
-                accessibilityLabel={`${request.caregiver?.name || 'Caregiver'} profile photo`}
+                accessibilityLabel={t('common:account.profilePhoto', {
+                  name: request.caregiver?.name || t('careRequestsUi.list.caregiverFallback'),
+                })}
                 style={styles.partyAvatar}
                 fallback={
                   <View style={styles.partyAvatarFallback}>
@@ -412,9 +453,11 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 }
               />
               <View style={{ flex: 1 }}>
-                <Text style={styles.partyName}>{request.caregiver?.name || 'Caregiver'}</Text>
+                <Text style={styles.partyName}>{request.caregiver?.name || t('careRequestsUi.list.caregiverFallback')}</Text>
                 <Text style={styles.partySub}>
-                  {request.caregiver?.professionalRole || 'Professional Caregiver'}
+                  {request.caregiver?.professionalRole
+                    ? formatRoleLabel(request.caregiver.professionalRole)
+                    : t('careRequestsUi.form.caregiverRoleFallback')}
                   {request.caregiver?.city ? ` · ${request.caregiver.city}` : ''}
                 </Text>
                 {isAccepted && request.caregiver?.phone && (
@@ -430,9 +473,9 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
           {/* Requester context if requested by family */}
           {request.requester && (
             <View style={styles.requesterContextBox}>
-              <Text style={styles.requesterContextLabel}>Initiated by:</Text>
+              <Text style={styles.requesterContextLabel}>{t('careRequestsUi.detail.initiatedByLabel')}</Text>
               <Text style={styles.requesterContextVal}>
-                {request.requester.name} ({request.requester.relationshipType || 'Family'})
+                {request.requester.name} ({request.requester.relationshipType || t('careRequestsUi.form.familyFallback')})
               </Text>
             </View>
           )}
@@ -440,31 +483,35 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
 
         {/* SECTION 2: SCHEDULE & TIMING */}
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Proposed Schedule</Text>
+          <Text style={styles.sectionTitle}>{t('careRequestsUi.detail.proposedScheduleSection')}</Text>
 
           <View style={styles.termRow}>
-            <Text style={styles.termLabel}>Schedule Type</Text>
-            <Text style={styles.termValue}>{request.scheduleType.replace(/_/g, ' ')}</Text>
+            <Text style={styles.termLabel}>{t('careRequestsUi.detail.scheduleTypeLabel')}</Text>
+            <Text style={styles.termValue}>
+              {(t as any)(`careRequestsUi.scheduleTypes.${request.scheduleType}`, {
+                defaultValue: request.scheduleType.replace(/_/g, ' '),
+              })}
+            </Text>
           </View>
 
           <View style={styles.termRow}>
-            <Text style={styles.termLabel}>Start Date</Text>
+            <Text style={styles.termLabel}>{t('careRequestsUi.detail.startDateLabel')}</Text>
             <Text style={styles.termValue}>{request.startDate}</Text>
           </View>
 
           {request.endDate && (
             <View style={styles.termRow}>
-              <Text style={styles.termLabel}>End Date</Text>
+              <Text style={styles.termLabel}>{t('careRequestsUi.detail.endDateLabel')}</Text>
               <Text style={styles.termValue}>{request.endDate}</Text>
             </View>
           )}
 
           {request.daysOfWeek && request.daysOfWeek.length > 0 && (
             <View style={styles.termRow}>
-              <Text style={styles.termLabel}>Days</Text>
+              <Text style={styles.termLabel}>{t('careRequestsUi.detail.daysLabel')}</Text>
               <Text style={styles.termValue}>
                 {request.daysOfWeek
-                  .map((d) => DAY_LABELS.find((dl) => dl.day === d)?.label || d)
+                  .map((d) => daysShort[d] || d)
                   .join(', ')}
               </Text>
             </View>
@@ -472,7 +519,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
 
           {shiftLabels ? (
             <View style={styles.termRow}>
-              <Text style={styles.termLabel}>Requested Shifts</Text>
+              <Text style={styles.termLabel}>{t('careRequestsUi.detail.requestedShiftsLabel')}</Text>
               <Text style={[styles.termValue, { flex: 1, textAlign: 'right' }]}>{shiftLabels}</Text>
             </View>
           ) : null}
@@ -480,15 +527,19 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
 
         {/* SECTION 3: RATE PROPOSAL */}
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Proposed Compensation</Text>
+          <Text style={styles.sectionTitle}>{t('careRequestsUi.detail.proposedCompSection')}</Text>
           <View style={styles.termRow}>
-            <Text style={styles.termLabel}>Rate Structure</Text>
-            <Text style={styles.termValue}>{request.proposedRateType} Rate</Text>
+            <Text style={styles.termLabel}>{t('careRequestsUi.detail.rateStructureLabel')}</Text>
+            <Text style={styles.termValue}>
+              {(t as any)(`careRequestsUi.rateTypes.${request.proposedRateType}`, {
+                defaultValue: request.proposedRateType,
+              })}
+            </Text>
           </View>
           <View style={styles.termRow}>
-            <Text style={styles.termLabel}>Offered Amount</Text>
+            <Text style={styles.termLabel}>{t('careRequestsUi.detail.offeredAmountLabel')}</Text>
             <Text style={styles.rateHighlight}>
-              ₹{request.proposedRateInr} {request.proposedRateType === 'HOURLY' ? '/ hour' : '/ day'}
+              {formatLocalizedCurrencyInr(request.proposedRateInr)} {request.proposedRateType === 'HOURLY' ? t('careRequestsUi.form.perHourSuffix') : t('careRequestsUi.form.perDaySuffix')}
             </Text>
           </View>
         </View>
@@ -496,7 +547,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
         {/* SECTION 4: CARE NEEDS / CAPABILITIES */}
         {capLabels.length > 0 && (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Requested Care Duties</Text>
+            <Text style={styles.sectionTitle}>{t('careRequestsUi.detail.requestedDutiesSection')}</Text>
             <View style={styles.capsGrid}>
               {capLabels.map((lbl, idx) => (
                 <View key={idx} style={styles.capBadge}>
@@ -511,7 +562,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
         {/* SECTION 5: CONTEXT & NOTES */}
         {request.careContextNotes && (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Requester Care Notes</Text>
+            <Text style={styles.sectionTitle}>{t('careRequestsUi.detail.requesterNotesSection')}</Text>
             <Text style={styles.notesText}>{request.careContextNotes}</Text>
           </View>
         )}
@@ -519,10 +570,74 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
         {/* SECTION 6: DECISION NOTES (If responded) */}
         {request.responseNotes && (
           <View style={styles.card}>
-            <Text style={styles.sectionTitle}>Response Notes</Text>
+            <Text style={styles.sectionTitle}>{t('careRequestsUi.detail.responseNotesSection')}</Text>
             <Text style={styles.notesText}>{request.responseNotes}</Text>
           </View>
         )}
+
+        {/* SECTION 7: CARE CIRCLE ONBOARDING (For accepted requests) */}
+        {!isCaregiverViewer && isAccepted && user?.role === 'FAMILY' && (isOwner || hasPermission('Manage Caregiver Relationships')) ? (
+          <View style={styles.card}>
+            <Text style={styles.sectionTitle}>{t('careRequestsUi.detail.circleIntegrationSection')}</Text>
+            {!circleId ? (
+              <Text style={styles.notesText}>
+                {t('careRequestsUi.detail.noCircleBody')}
+              </Text>
+            ) : hasCircleRel ? (
+              <>
+                <Text style={styles.notesText}>
+                  {t('careRequestsUi.detail.hasCircleRelBody')}
+                </Text>
+                <Pressable
+                  style={[styles.acceptBtn, { marginTop: 12 }]}
+                  onPress={() => navigation.navigate('CareCircleManageScreen', { circleId })}
+                >
+                  <Text style={styles.acceptBtnText}>{t('careRequestsUi.detail.manageAssignmentsBtn')}</Text>
+                </Pressable>
+              </>
+            ) : (
+              <>
+                <Text style={styles.notesText}>
+                  {t('careRequestsUi.detail.onboardBody')}
+                </Text>
+                <Pressable
+                  style={[styles.acceptBtn, { marginTop: 12 }, onboardingBusy && { opacity: 0.6 }]}
+                  disabled={onboardingBusy}
+                  onPress={async () => {
+                    if (!circleId || !request.caregiverId) return;
+                    setOnboardingBusy(true);
+                    try {
+                      await establishCaregiverRelationship(circleId, request.caregiverId, {
+                        careRequestId: request.id,
+                      });
+                      setHasCircleRel(true);
+                      Alert.alert(t('careRequestsUi.detail.onboardSuccessTitle'), t('careRequestsUi.detail.onboardSuccessBody'), [
+                        { text: t('careRequestsUi.detail.laterAction'), style: 'cancel' },
+                        {
+                          text: t('careRequestsUi.detail.openCircleAction'),
+                          onPress: () => navigation.navigate('CareCircleManageScreen', { circleId }),
+                        },
+                      ]);
+                    } catch (e: any) {
+                      Alert.alert(
+                        t('careRequestsUi.detail.unableOnboardTitle'),
+                        translateApiError(e, t, 'marketplace:careRequestsUi.detail.declineErrorFallback'),
+                      );
+                    } finally {
+                      setOnboardingBusy(false);
+                    }
+                  }}
+                >
+                  {onboardingBusy ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.acceptBtnText}>{t('careRequestsUi.detail.addToCircleBtn')}</Text>
+                  )}
+                </Pressable>
+              </>
+            )}
+          </View>
+        ) : null}
 
         {/* Spacer for bottom action bar */}
         {isPending && <View style={{ height: 100 }} />}
@@ -539,7 +654,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 onPress={() => setDeclineModalVisible(true)}
                 disabled={actionLoading}
               >
-                <Text style={styles.declineBtnText}>Decline</Text>
+                <Text style={styles.declineBtnText}>{t('common:actions.decline')}</Text>
               </Pressable>
 
               <Pressable
@@ -550,7 +665,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 {actionLoading ? (
                   <ActivityIndicator size="small" color="#FFFFFF" />
                 ) : (
-                  <Text style={styles.acceptBtnText}>Accept Proposal</Text>
+                  <Text style={styles.acceptBtnText}>{t('careRequestsUi.detail.acceptProposalBtn')}</Text>
                 )}
               </Pressable>
             </View>
@@ -566,7 +681,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               ) : (
                 <>
                   <Ionicons name="close-circle-outline" size={18} color="#FFFFFF" style={{ marginRight: 6 }} />
-                  <Text style={styles.withdrawBtnText}>Withdraw Request</Text>
+                  <Text style={styles.withdrawBtnText}>{t('careRequestsUi.detail.withdrawRequestBtn')}</Text>
                 </>
               )}
             </Pressable>
@@ -579,7 +694,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
         <KeyboardAwareModalContainer style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Decline Care Proposal</Text>
+              <Text style={styles.modalTitle}>{t('careRequestsUi.detail.declineModalTitle')}</Text>
               <Pressable onPress={() => setDeclineModalVisible(false)} hitSlop={10}>
                 <Ionicons name="close" size={22} color={C.textMuted} />
               </Pressable>
@@ -594,7 +709,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.modalSub}>
-                Please select the primary reason why you cannot accept this care proposal:
+                {t('careRequestsUi.detail.declineModalSub')}
               </Text>
 
               {DECLINE_REASON_OPTIONS.map((opt) => (
@@ -617,20 +732,24 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                     style={{ marginRight: 10 }}
                   />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.reasonLabel}>{opt.label}</Text>
-                    <Text style={styles.reasonDesc}>{opt.description}</Text>
+                    <Text style={styles.reasonLabel}>
+                      {(t as any)(`careRequestsUi.declineReasons.${opt.id}.label`, { defaultValue: opt.label })}
+                    </Text>
+                    <Text style={styles.reasonDesc}>
+                      {(t as any)(`careRequestsUi.declineReasons.${opt.id}.desc`, { defaultValue: opt.description })}
+                    </Text>
                   </View>
                 </Pressable>
               ))}
 
-              <Text style={[styles.inputLabel, { marginTop: 12 }]}>Optional Note for Requester</Text>
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>{t('careRequestsUi.detail.declineNoteLabel')}</Text>
               <TextInput
                 style={styles.modalTextInput}
                 multiline
                 maxLength={500}
                 value={declineNotes}
                 onChangeText={setDeclineNotes}
-                placeholder="Provide context or suggest alternatives..."
+                placeholder={t('careRequestsUi.detail.declineNotePlaceholder')}
                 placeholderTextColor={C.textMuted}
               />
             </ScrollView>
@@ -640,10 +759,10 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 style={styles.modalCancelBtn}
                 onPress={() => setDeclineModalVisible(false)}
               >
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={styles.modalCancelText}>{t('common:actions.cancel')}</Text>
               </Pressable>
               <Pressable style={styles.modalConfirmDeclineBtn} onPress={handleConfirmDecline}>
-                <Text style={styles.modalConfirmDeclineText}>Confirm Decline</Text>
+                <Text style={styles.modalConfirmDeclineText}>{t('careRequestsUi.detail.confirmDeclineBtn')}</Text>
               </Pressable>
             </View>
           </View>
@@ -655,7 +774,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
         <KeyboardAwareModalContainer style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Withdraw Care Request</Text>
+              <Text style={styles.modalTitle}>{t('careRequestsUi.detail.withdrawModalTitle')}</Text>
               <Pressable onPress={() => setWithdrawModalVisible(false)} hitSlop={10}>
                 <Ionicons name="close" size={22} color={C.textMuted} />
               </Pressable>
@@ -670,7 +789,7 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
               showsVerticalScrollIndicator={false}
             >
               <Text style={styles.modalSub}>
-                Please select the reason for withdrawing this request:
+                {t('careRequestsUi.detail.withdrawModalSub')}
               </Text>
 
               {WITHDRAW_REASON_OPTIONS.map((opt) => (
@@ -693,20 +812,24 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                     style={{ marginRight: 10 }}
                   />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.reasonLabel}>{opt.label}</Text>
-                    <Text style={styles.reasonDesc}>{opt.description}</Text>
+                    <Text style={styles.reasonLabel}>
+                      {(t as any)(`careRequestsUi.withdrawalReasons.${opt.id}.label`, { defaultValue: opt.label })}
+                    </Text>
+                    <Text style={styles.reasonDesc}>
+                      {(t as any)(`careRequestsUi.withdrawalReasons.${opt.id}.desc`, { defaultValue: opt.description })}
+                    </Text>
                   </View>
                 </Pressable>
               ))}
 
-              <Text style={[styles.inputLabel, { marginTop: 12 }]}>Optional Note</Text>
+              <Text style={[styles.inputLabel, { marginTop: 12 }]}>{t('careRequestsUi.detail.withdrawNoteLabel')}</Text>
               <TextInput
                 style={styles.modalTextInput}
                 multiline
                 maxLength={500}
                 value={withdrawNotes}
                 onChangeText={setWithdrawNotes}
-                placeholder="Add optional withdrawal comments..."
+                placeholder={t('careRequestsUi.detail.withdrawNotePlaceholder')}
                 placeholderTextColor={C.textMuted}
               />
             </ScrollView>
@@ -716,10 +839,10 @@ export const CareRequestDetailScreen: React.FC<Props> = ({ route, navigation }) 
                 style={styles.modalCancelBtn}
                 onPress={() => setWithdrawModalVisible(false)}
               >
-                <Text style={styles.modalCancelText}>Cancel</Text>
+                <Text style={styles.modalCancelText}>{t('common:actions.cancel')}</Text>
               </Pressable>
               <Pressable style={styles.modalConfirmWithdrawBtn} onPress={handleConfirmWithdraw}>
-                <Text style={styles.modalConfirmWithdrawText}>Withdraw Request</Text>
+                <Text style={styles.modalConfirmWithdrawText}>{t('careRequestsUi.detail.withdrawRequestBtn')}</Text>
               </Pressable>
             </View>
           </View>

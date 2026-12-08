@@ -8,10 +8,16 @@ import { useAuth } from '../../hooks/useAuth';
 import { usePatientCareMode } from '../../hooks/usePatientCareMode';
 import {
   leaveCareCircle,
+  listCapabilityChangeRequests,
   listMyCareCircles,
   listMyPendingJoinRequests,
+  listOwnerCareAgreements,
   lookupCircleInvite,
   redeemCircleInvite,
+  respondCapabilityChangeRequest,
+  respondOwnerCareAgreement,
+  revokeOwnerCareAgreement,
+  type PatientOwnerCareAgreement,
   type PendingCircleJoinRequest,
 } from '../../services/careCircleService';
 import { fetchMyFamily, type FamilyMemberItem } from '../../services/relationshipService';
@@ -32,6 +38,8 @@ import {
   type RetainedCapabilities,
   useSettingsPalette,
 } from '../../components/patient/settings/PatientSettingsUI';
+import i18n, { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientConnectFamilyScreen'>;
 type Invite = Awaited<ReturnType<typeof lookupCircleInvite>>;
@@ -42,6 +50,7 @@ const INITIAL_JOIN_CAPABILITIES: RetainedCapabilities = {
 };
 
 export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
+  const { t } = useAppTranslation('patient');
   const p = useSettingsPalette();
   const { user, isOfflineMode, refreshUser } = useAuth();
   const {
@@ -61,12 +70,17 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ack, setAck] = useState(false);
+  const [approveOwnerAssign, setApproveOwnerAssign] = useState(false);
   const [joinCaps, setJoinCaps] = useState<RetainedCapabilities>(INITIAL_JOIN_CAPABILITIES);
 
   const [family, setFamily] = useState<FamilyMemberItem[]>([]);
   const [circleId, setCircleId] = useState<string | null>(null);
   const [circleName, setCircleName] = useState<string | null>(null);
   const [pendingReq, setPendingReq] = useState<PendingCircleJoinRequest | null>(null);
+  const [agreements, setAgreements] = useState<PatientOwnerCareAgreement[]>([]);
+  const [capRequests, setCapRequests] = useState<any[]>([]);
+  const [agreementMemoryOpt, setAgreementMemoryOpt] = useState<Record<string, boolean>>({});
+  const [decisionBusyId, setDecisionBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -94,12 +108,14 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       setCircleId(null);
       setCircleName(null);
       setPendingReq(null);
+      setAgreements([]);
+      setCapRequests([]);
       setLoading(false);
       return;
     }
 
     if (isOfflineMode) {
-      setLoadError('Care Circle details and membership changes require an active internet connection.');
+      setLoadError(i18n.t('patient:connectFamily.offlineLoadError'));
       setLoading(false);
       return;
     }
@@ -113,14 +129,24 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       if (seq !== loadSeq.current) return;
 
       const activeCircle = circles[0]?.id ? circles[0] : null;
+      const [agList, capList] = activeCircle?.id
+        ? await Promise.all([
+            listOwnerCareAgreements(activeCircle.id, patientId).catch(() => []),
+            listCapabilityChangeRequests(activeCircle.id, patientId).catch(() => []),
+          ])
+        : [[], []];
+      if (seq !== loadSeq.current) return;
+
       setFamily(members);
       setCircleId(activeCircle?.id ?? null);
-      setCircleName(activeCircle ? activeCircle.name || 'Care Circle' : null);
+      setCircleName(activeCircle ? activeCircle.name || i18n.t('patient:connectFamily.circleFallback') : null);
       setPendingReq(activeCircle ? null : (pendingList[0] ?? null));
+      setAgreements(agList);
+      setCapRequests(capList);
       await refreshUser();
     } catch {
       if (seq === loadSeq.current) {
-        setLoadError('Could not check your care circle. Try again.');
+        setLoadError(i18n.t('patient:connectFamily.loadError'));
       }
     } finally {
       if (seq === loadSeq.current) {
@@ -142,7 +168,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
 
   const verify = async () => {
     if (isOfflineMode) {
-      setError('Joining a Care Circle requires an active internet connection.');
+      setError(t('connectFamily.offlineJoinError'));
       return;
     }
     if (!/^\d{6}$/.test(code) || checking || submitting) return;
@@ -151,6 +177,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
     setError(null);
     setInvite(null);
     setAck(false);
+    setApproveOwnerAssign(false);
     setJoinCaps(INITIAL_JOIN_CAPABILITIES);
     try {
       const result = await lookupCircleInvite(code);
@@ -163,10 +190,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       }
     } catch (e: any) {
       if (seq === validationSeq.current) {
-        setError(
-          e?.response?.data?.error?.message ||
-            'Could not verify this code. Check it with the person who invited you.',
-        );
+        setError(translateApiError(e, t, 'patient:connectFamily.verifyErrorFallback'));
       }
     } finally {
       if (seq === validationSeq.current) setChecking(false);
@@ -189,7 +213,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
 
   const join = async () => {
     if (isOfflineMode) {
-      setError('Joining a Care Circle requires an active internet connection.');
+      setError(t('connectFamily.offlineJoinError'));
       return;
     }
     if (!canSubmitJoin || requestRef.current || !patientId) return;
@@ -200,11 +224,12 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       const createdReq = await redeemCircleInvite(verifiedCode, {
         manageOwnRoutines: Boolean(joinCaps.manageOwnRoutines),
         findCaregivers: Boolean(joinCaps.findCaregivers),
+        ...(invite?.ownerRole === 'CAREGIVER' ? { approveOwnerCareAssignment: approveOwnerAssign } : {}),
       });
       setPendingReq({
         id: createdReq?.id || 'pending',
         circle_id: invite!.circleId,
-        circle_name: invite!.circleName || 'Care Circle',
+        circle_name: invite!.circleName || t('connectFamily.circleFallback'),
         owner_name: invite!.ownerName || '',
         status: 'PENDING',
         requested_manage_own_routines: Boolean(joinCaps.manageOwnRoutines),
@@ -219,8 +244,8 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       const err = e?.response?.data?.error;
       setError(
         err?.code === 'ALREADY_REQUESTED' || err?.code === 'PENDING_REQUEST_EXISTS'
-          ? 'You already have a pending request for this circle.'
-          : err?.message || 'Could not send your request. Please try again.',
+          ? t('connectFamily.alreadyPendingError')
+          : translateApiError(e, t, 'patient:connectFamily.joinErrorFallback'),
       );
     } finally {
       requestRef.current = false;
@@ -242,15 +267,15 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
     if (capsLock.current) return;
     const close = () => { setEditingCaps(false); setCapsError(null); };
     if (!capsChanged) { close(); return; }
-    Alert.alert('Discard changes?', 'Your new preferences have not been saved.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard changes', style: 'destructive', onPress: close },
+    Alert.alert(t('common:dates.discardTitle'), t('connectFamily.discardPrefsBody'), [
+      { text: t('common:dates.keepEditing'), style: 'cancel' },
+      { text: t('common:dates.discard'), style: 'destructive', onPress: close },
     ]);
   };
 
   const saveCapabilities = async () => {
     if (isOfflineMode) {
-      setCapsError('Preference and permission changes require an active internet connection.');
+      setCapsError(t('connectFamily.offlinePrefsError'));
       return;
     }
     if (
@@ -276,10 +301,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       await refreshUser();
       setEditingCaps(false);
     } catch (e: any) {
-      setCapsError(
-        e?.response?.data?.error?.message ||
-          'Could not save your preferences. Please try again.',
-      );
+      setCapsError(translateApiError(e, t, 'patient:connectFamily.savePrefsError'));
     } finally {
       capsLock.current = false;
       setSavingCaps(false);
@@ -288,7 +310,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
 
   const confirmLeaveCircle = async () => {
     if (isOfflineMode) {
-      setLeaveError('Leaving a Care Circle requires an active internet connection.');
+      setLeaveError(t('connectFamily.offlineLeaveError'));
       return;
     }
     if (!circleId || leaving) return;
@@ -299,9 +321,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       setLeaveConfirmOpen(false);
       await load();
     } catch (e: any) {
-      setLeaveError(
-        e?.response?.data?.error?.message || 'Could not leave Care Circle. Please try again.',
-      );
+      setLeaveError(translateApiError(e, t, 'patient:connectFamily.leaveErrorFallback'));
     } finally {
       setLeaving(false);
     }
@@ -325,8 +345,8 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
   return (
     <>
       <SettingsPage
-        title="Care Circle"
-        subtitle="Your support network, your choices."
+        title={t('connectFamily.title')}
+        subtitle={t('connectFamily.subtitle')}
         patientId={patientId}
         onBack={() => {
           if (!submitting && !savingCaps && !leaving) navigation.goBack();
@@ -346,8 +366,26 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
               <Ionicons name="people-outline" size={29} color={p.accent}/>
             </View>
             <View className="flex-1 gap-1">
-              <SettingsHeading>{loading || loadError ? 'Your connections' : joined ? circleName || 'Your Care Circle' : pendingReq ? 'Request sent' : 'Independent care'}</SettingsHeading>
-              <SettingsText muted>{loading ? 'Checking your connection…' : loadError ? 'Status unavailable' : joined ? 'Connected to a Care Circle' : pendingReq ? 'Waiting for approval' : 'Not connected to a Care Circle'}</SettingsText>
+              <SettingsHeading>
+                {loading || loadError
+                  ? t('connectFamily.connectionsHeading')
+                  : joined
+                    ? circleName || t('connectFamily.yourCircleHeading')
+                    : pendingReq
+                      ? t('connectFamily.requestSentHeading')
+                      : t('connectFamily.independentCareHeading')}
+              </SettingsHeading>
+              <SettingsText muted>
+                {loading
+                  ? t('connectFamily.checkingConnection')
+                  : loadError
+                    ? t('connectFamily.statusUnavailable')
+                    : joined
+                      ? t('connectFamily.connectedStatus')
+                      : pendingReq
+                        ? t('connectFamily.waitingApprovalStatus')
+                        : t('connectFamily.notConnectedStatus')}
+              </SettingsText>
             </View>
           </View>
           {loading ? (
@@ -355,14 +393,16 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
           ) : loadError ? (
             <>
               <SettingsNotice error message={loadError} />
-              <SettingsButton secondary label="Try again" onPress={() => void load()} />
+              <SettingsButton secondary label={t('common:actions.tryAgain')} onPress={() => void load()} />
             </>
           ) : joined ? (
             <>
               <SettingsDivider />
               {family.length === 0 ? (
                 <SettingsText muted>
-                  You belong to {circleName || 'a Care Circle'}. No other members are listed yet.
+                  {t('connectFamily.noOtherMembers', {
+                    circleName: circleName || t('connectFamily.aCareCircle'),
+                  })}
                 </SettingsText>
               ) : (
                 family.map((f) => (
@@ -371,7 +411,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                     <View className="flex-1">
                       <SettingsText>{f.name}</SettingsText>
                       <SettingsText muted>
-                        {f.relationship_type?.replace(/_/g, ' ') || 'Family'}
+                        {f.relationship_type?.replace(/_/g, ' ') || t('connectFamily.familyFallback')}
                       </SettingsText>
                     </View>
                   </View>
@@ -379,32 +419,32 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
               )}
               <SettingsButton
                 secondary
-                label="View my people"
+                label={t('connectFamily.viewMyPeople')}
                 onPress={() => navigation.navigate('PatientTabs', { screen: 'FamilyTab' })}
               />
 
             </>
           ) : (
             <SettingsText muted>
-              You can connect with family or a caregiver whenever you are ready.
+              {t('connectFamily.connectReadyHint')}
             </SettingsText>
           )}
         </SettingsCard>
 
         <SettingsCard>
-          <SettingsHeading>My independence</SettingsHeading>
+          <SettingsHeading>{t('connectFamily.independenceHeading')}</SettingsHeading>
           {careMode === null ? (
-            <SettingsText muted>Care management status unavailable.</SettingsText>
+            <SettingsText muted>{t('connectFamily.careStatusUnavailable')}</SettingsText>
           ) : (
             <>
-              {infoRow('calendar-outline', 'My routines', canManageOwnRoutines ? 'I manage my routines' : 'Managed by my care network')}
+              {infoRow('calendar-outline', t('connectFamily.myRoutinesLabel'), canManageOwnRoutines ? t('connectFamily.iManageRoutines') : t('connectFamily.managedByNetwork'))}
               <SettingsDivider />
-              {infoRow('search-outline', 'Finding caregivers', canFindCaregivers ? 'I can find caregivers' : 'Managed by my care network')}
-              <SettingsText muted>You can still view and complete your daily routines.</SettingsText>
+              {infoRow('search-outline', t('connectFamily.findingCaregiversLabel'), canFindCaregivers ? t('connectFamily.iCanFindCaregivers') : t('connectFamily.managedByNetwork'))}
+              <SettingsText muted>{t('connectFamily.stillCompleteHint')}</SettingsText>
               {canSelfUpdateCapabilities ? (
-                <SettingsButton secondary icon="options-outline" label="Change my preferences" onPress={openEditCapabilities} />
+                <SettingsButton secondary icon="options-outline" label={t('connectFamily.changePreferences')} onPress={openEditCapabilities} />
               ) : joined || careMode === 'ASSISTED' || onboardingSource === 'FAMILY' ? (
-                <SettingsNotice message="Routine and caregiver search permissions in an active Care Circle require an agreed Care Circle change. Location sharing remains under your direct control." />
+                <SettingsNotice message={t('connectFamily.activeCirclePrefsNotice')} />
               ) : null}
             </>
           )}
@@ -415,36 +455,38 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
           !joined &&
           (pendingReq ? (
             <SettingsCard>
-              <View className="flex-row items-center gap-2"><Ionicons name="time-outline" size={24} color={p.accent}/><SettingsHeading>Waiting for approval</SettingsHeading></View>
+              <View className="flex-row items-center gap-2"><Ionicons name="time-outline" size={24} color={p.accent}/><SettingsHeading>{t('connectFamily.waitingApprovalStatus')}</SettingsHeading></View>
               <SettingsText>
-                You asked to join {pendingReq.circle_name}
-                {pendingReq.owner_name ? ` (organizer: ${pendingReq.owner_name})` : ''}. The circle
-                organizer must approve your request before any Care Circle connection becomes active.
+                {t('connectFamily.pendingWaitPrefix', {
+                  circleName: pendingReq.circle_name,
+                  organizer: pendingReq.owner_name
+                    ? t('connectFamily.organizerSuffix', { name: pendingReq.owner_name })
+                    : '',
+                })}
               </SettingsText>
               {pendingReq.requested_manage_own_routines !== null &&
                 pendingReq.requested_find_caregivers !== null && (
                   <SettingsNotice
-                    message={`Your requested choices: ${
-                      pendingReq.requested_manage_own_routines
-                        ? 'manage own routines'
-                        : 'let care circle manage routines'
-                    }; ${
-                      pendingReq.requested_find_caregivers
-                        ? 'find caregivers yourself'
-                        : 'let care circle handle caregiver search'
-                    }.`}
+                    message={t('connectFamily.requestedChoices', {
+                      routines: pendingReq.requested_manage_own_routines
+                        ? t('connectFamily.choiceManageOwn')
+                        : t('connectFamily.choiceCircleManage'),
+                      caregivers: pendingReq.requested_find_caregivers
+                        ? t('connectFamily.choiceFindSelf')
+                        : t('connectFamily.choiceCircleFind'),
+                    })}
                   />
                 )}
-              <SettingsButton secondary label="Refresh status" onPress={() => void load()} />
+              <SettingsButton secondary label={t('connectFamily.refreshStatus')} onPress={() => void load()} />
             </SettingsCard>
           ) : (
             <SettingsCard>
-              <View className="flex-row items-center gap-2"><Ionicons name="key-outline" size={24} color={p.accent}/><SettingsHeading>Join a Care Circle</SettingsHeading></View>
+              <View className="flex-row items-center gap-2"><Ionicons name="key-outline" size={24} color={p.accent}/><SettingsHeading>{t('connectFamily.joinHeading')}</SettingsHeading></View>
               <SettingsText muted>
-                Ask your family member or caregiver for their six-digit invitation code.
+                {t('connectFamily.joinPrompt')}
               </SettingsText>
               <TextInput
-                accessibilityLabel="Six-digit invitation code"
+                accessibilityLabel={t('connectFamily.codeInputA11y')}
                 value={code}
                 onChangeText={(v) => {
                   validationSeq.current++;
@@ -453,6 +495,7 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                   setInvite(null);
                   setVerifiedCode('');
                   setAck(false);
+                  setApproveOwnerAssign(false);
                   setJoinCaps(INITIAL_JOIN_CAPABILITIES);
                   setError(null);
                 }}
@@ -465,21 +508,188 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                 style={{ backgroundColor: p.soft, borderColor: p.border, color: p.text }}
               />
               <SettingsButton
-                label="Check code"
+                label={t('common:actions.checkCode')}
                 icon="arrow-forward-outline"
                 disabled={code.length !== 6 || submitting || isOfflineMode}
                 busy={checking}
                 onPress={() => void verify()}
               />
               {error && <SettingsNotice error message={error} />}
-              {invite && <SettingsButton secondary label="Review join request" onPress={() => { Keyboard.dismiss(); setJoinOpen(true); }} />}
+              {invite && <SettingsButton secondary label={t('connectFamily.reviewJoinRequest')} onPress={() => { Keyboard.dismiss(); setJoinOpen(true); }} />}
             </SettingsCard>
           ))}
+        {!loading && !loadError && !isOfflineMode && joined && circleId && patientId && (
+          <>
+            {agreements
+              .filter((a) => a.status === 'PENDING' || a.status === 'ACCEPTED')
+              .map((a) => {
+                const memChoice = agreementMemoryOpt[a.id] ?? a.allow_memory_management;
+                const busyThis = decisionBusyId === a.id;
+                return (
+                  <SettingsCard key={a.id}>
+                    <SettingsHeading>
+                      {a.status === 'PENDING' ? t('connectFamily.agreementPendingTitle') : t('connectFamily.agreementActiveTitle')}
+                    </SettingsHeading>
+                    <SettingsText>
+                      {a.status === 'PENDING'
+                        ? t('connectFamily.agreementPendingDesc', { name: a.owner_name || t('connectFamily.organizerFallback') })
+                        : t('connectFamily.agreementActiveDesc', { name: a.owner_name || t('connectFamily.organizerFallback') })}
+                    </SettingsText>
+                    {a.reason ? <SettingsText muted>{t('connectFamily.notePrefix', { note: a.reason })}</SettingsText> : null}
+                    {a.status === 'PENDING' ? (
+                      <>
+                        <SettingsChoice
+                          multiple
+                          label={t('connectFamily.allowMemoryBoard')}
+                          selected={memChoice}
+                          disabled={busyThis}
+                          onPress={() =>
+                            setAgreementMemoryOpt((prev) => ({ ...prev, [a.id]: !memChoice }))
+                          }
+                        />
+                        <SettingsButton
+                          label={t('connectFamily.acceptAgreement')}
+                          busy={busyThis}
+                          disabled={!!decisionBusyId}
+                          onPress={() => {
+                            setDecisionBusyId(a.id);
+                            void respondOwnerCareAgreement(circleId, patientId, a.id, 'ACCEPT', memChoice)
+                              .then(() => load())
+                              .catch((e: any) =>
+                                Alert.alert(t('connectFamily.unableToRespond'), translateApiError(e, t, 'patient:connectFamily.tryAgain')),
+                              )
+                              .finally(() => setDecisionBusyId(null));
+                          }}
+                        />
+                        <SettingsButton
+                          secondary
+                          label={t('common:actions.decline')}
+                          disabled={!!decisionBusyId}
+                          onPress={() => {
+                            setDecisionBusyId(a.id);
+                            void respondOwnerCareAgreement(circleId, patientId, a.id, 'DECLINE')
+                              .then(() => load())
+                              .catch((e: any) =>
+                                Alert.alert(t('connectFamily.unableToDecline'), translateApiError(e, t, 'patient:connectFamily.tryAgain')),
+                              )
+                              .finally(() => setDecisionBusyId(null));
+                          }}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <SettingsNotice
+                          message={
+                            a.allow_memory_management
+                              ? t('connectFamily.includesMemoryNotice')
+                              : t('connectFamily.careSafetyOnlyNotice')
+                          }
+                        />
+                        <SettingsButton
+                          secondary
+                          danger
+                          label={t('connectFamily.revokeAgreement')}
+                          busy={busyThis}
+                          disabled={!!decisionBusyId}
+                          onPress={() =>
+                            Alert.alert(
+                              t('connectFamily.revokeConfirmTitle'),
+                              t('connectFamily.revokeConfirmBody'),
+                              [
+                                { text: t('common:actions.cancel'), style: 'cancel' },
+                                {
+                                  text: t('common:actions.revoke'),
+                                  style: 'destructive',
+                                  onPress: () => {
+                                    setDecisionBusyId(a.id);
+                                    void revokeOwnerCareAgreement(circleId, patientId, a.id)
+                                      .then(() => load())
+                                      .catch((e: any) =>
+                                        Alert.alert(
+                                          t('connectFamily.unableToRevoke'),
+                                          translateApiError(e, t, 'patient:connectFamily.tryAgain'),
+                                        ),
+                                      )
+                                      .finally(() => setDecisionBusyId(null));
+                                  },
+                                },
+                              ],
+                            )
+                          }
+                        />
+                      </>
+                    )}
+                  </SettingsCard>
+                );
+              })}
+
+            {capRequests
+              .filter((r) => r.status === 'PENDING')
+              .map((r) => {
+                const busyThis = decisionBusyId === r.id;
+                const changes: string[] = [];
+                if (typeof r.requested_can_manage_own_routines === 'boolean') {
+                  changes.push(
+                    r.requested_can_manage_own_routines
+                      ? t('connectFamily.changeKeepRoutines')
+                      : t('connectFamily.changeAssistRoutines'),
+                  );
+                }
+                if (typeof r.requested_can_find_caregivers === 'boolean') {
+                  changes.push(
+                    r.requested_can_find_caregivers
+                      ? t('connectFamily.changeKeepSearch')
+                      : t('connectFamily.changeCircleSearch'),
+                  );
+                }
+                return (
+                  <SettingsCard key={r.id}>
+                    <SettingsHeading>{t('connectFamily.proposedUpdateHeading')}</SettingsHeading>
+                    <SettingsText>
+                      {t('connectFamily.suggestedText', {
+                        name: r.initiator_name || t('connectFamily.circleFallback'),
+                        changes: changes.length > 0 ? changes.join('; ') : t('connectFamily.carePreferenceUpdateFallback'),
+                      })}
+                    </SettingsText>
+                    {r.reason ? <SettingsText muted>{t('connectFamily.notePrefix', { note: r.reason })}</SettingsText> : null}
+                    <SettingsButton
+                      label={t('connectFamily.acceptChange')}
+                      busy={busyThis}
+                      disabled={!!decisionBusyId}
+                      onPress={() => {
+                        setDecisionBusyId(r.id);
+                        void respondCapabilityChangeRequest(circleId, patientId, r.id, 'ACCEPT')
+                          .then(() => load())
+                          .catch((e: any) =>
+                            Alert.alert(t('connectFamily.unableToRespond'), translateApiError(e, t, 'patient:connectFamily.tryAgain')),
+                          )
+                          .finally(() => setDecisionBusyId(null));
+                      }}
+                    />
+                    <SettingsButton
+                      secondary
+                      label={t('common:actions.decline')}
+                      disabled={!!decisionBusyId}
+                      onPress={() => {
+                        setDecisionBusyId(r.id);
+                        void respondCapabilityChangeRequest(circleId, patientId, r.id, 'DECLINE')
+                          .then(() => load())
+                          .catch((e: any) =>
+                            Alert.alert(t('connectFamily.unableToDecline'), translateApiError(e, t, 'patient:connectFamily.tryAgain')),
+                          )
+                          .finally(() => setDecisionBusyId(null));
+                      }}
+                    />
+                  </SettingsCard>
+                );
+              })}
+          </>
+        )}
         {!loading && !loadError && !isOfflineMode && joined && circleId && (
           <SettingsCard>
-            <SettingsHeading>Membership</SettingsHeading>
-            <SettingsText muted>You can leave your Care Circle if your care arrangements change.</SettingsText>
-            <SettingsButton secondary danger icon="log-out-outline" label="Leave Care Circle" onPress={() => { setLeaveError(null); setLeaveConfirmOpen(true); }} />
+            <SettingsHeading>{t('connectFamily.membershipHeading')}</SettingsHeading>
+            <SettingsText muted>{t('connectFamily.membershipHint')}</SettingsText>
+            <SettingsButton secondary danger icon="log-out-outline" label={t('connectFamily.leaveCircleBtn')} onPress={() => { setLeaveError(null); setLeaveConfirmOpen(true); }} />
           </SettingsCard>
         )}
       </SettingsPage>
@@ -487,15 +697,15 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       <Modal visible={joinOpen && !!invite} animationType="slide" presentationStyle="fullScreen" onRequestClose={() => { if (!requestRef.current) setJoinOpen(false); }}>
         <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1,backgroundColor:p.bg}}>
           <View style={{padding:16,gap:6,borderBottomWidth:1,borderColor:p.border}}>
-            <Text accessibilityRole="header" className="font-inter-semibold text-[26px]" style={{color:p.text}}>Request to join</Text>
-            <SettingsText muted>Code verified · Review your preferences</SettingsText>
+            <Text accessibilityRole="header" className="font-inter-semibold text-[26px]" style={{color:p.text}}>{t('connectFamily.joinModalTitle')}</Text>
+            <SettingsText muted>{t('connectFamily.codeVerifiedSubtitle')}</SettingsText>
           </View>
           <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:16,gap:16,width:'100%',maxWidth:640,alignSelf:'center'}}>
             {invite && <>
-                  <SettingsNotice message="Joining a Care Circle connects you with a support network after approval. Review the organizer and choose your preferences before requesting to join." />
-                  <SettingsHeading>{invite.circleName || 'Care Circle'}</SettingsHeading>
+                  <SettingsNotice message={t('connectFamily.joinNotice')} />
+                  <SettingsHeading>{invite.circleName || t('connectFamily.circleFallback')}</SettingsHeading>
                   <SettingsText muted>
-                    Organizer: {invite.ownerName || 'Name not provided'}
+                    {t('connectFamily.organizerLabel', { name: invite.ownerName || t('connectFamily.nameNotProvided') })}
                   </SettingsText>
 
                   <RetainedCapabilitiesFields
@@ -504,9 +714,19 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
                     disabled={submitting}
                   />
 
+                  {invite.ownerRole === 'CAREGIVER' ? (
+                    <SettingsChoice
+                      multiple
+                      label={t('connectFamily.allowCaregiverDirectLabel')}
+                      selected={approveOwnerAssign}
+                      disabled={submitting}
+                      onPress={() => setApproveOwnerAssign((v) => !v)}
+                    />
+                  ) : null}
+
                   <SettingsChoice
                     multiple
-                    label="I recognize this care circle and want to request access with these preferences."
+                    label={t('connectFamily.recognizeCircleLabel')}
                     selected={ack}
                     disabled={submitting}
                     onPress={() => setAck((v) => !v)}
@@ -516,8 +736,8 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
           </ScrollView>
           <View style={{padding:16,gap:8,backgroundColor:p.surface,borderTopWidth:1,borderColor:p.border}}>
             {error && <SettingsNotice error message={error}/>}
-            <SettingsButton label="Request to join" disabled={!canSubmitJoin} busy={submitting} onPress={() => void join()}/>
-            <SettingsButton secondary label="Back to code" disabled={submitting} onPress={() => setJoinOpen(false)}/>
+            <SettingsButton label={t('connectFamily.joinModalTitle')} disabled={!canSubmitJoin} busy={submitting} onPress={() => void join()}/>
+            <SettingsButton secondary label={t('connectFamily.backToCode')} disabled={submitting} onPress={() => setJoinOpen(false)}/>
           </View>
         </SafeAreaView>
       </Modal>
@@ -525,18 +745,18 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
       <Modal visible={editingCaps} animationType="slide" presentationStyle="fullScreen" onRequestClose={closePreferences}>
         <SafeAreaView edges={['top','bottom','left','right']} style={{flex:1, backgroundColor:p.bg}}>
           <View className="px-4 py-4 gap-2" style={{borderBottomWidth:1,borderColor:p.border}}>
-            <Text accessibilityRole="header" className="font-inter-semibold text-[26px] leading-[34px]" style={{color:p.text}}>My preferences</Text>
-            <SettingsText muted>Choose what you want to manage yourself.</SettingsText>
+            <Text accessibilityRole="header" className="font-inter-semibold text-[26px] leading-[34px]" style={{color:p.text}}>{t('connectFamily.myPreferencesTitle')}</Text>
+            <SettingsText muted>{t('connectFamily.myPreferencesSub')}</SettingsText>
           </View>
           <ScrollView style={{flex:1}} contentContainerStyle={{padding:16,gap:16,width:'100%',maxWidth:640,alignSelf:'center'}} showsVerticalScrollIndicator={false}>
             <RetainedCapabilitiesFields value={draftCaps} onChange={setDraftCaps} disabled={savingCaps || isOfflineMode || !canSelfUpdateCapabilities} />
-            {isOfflineMode && <SettingsNotice message="Reconnect to save your preferences." />}
+            {isOfflineMode && <SettingsNotice message={t('connectFamily.reconnectToSave')} />}
           </ScrollView>
           <View style={{backgroundColor:p.surface,borderTopWidth:1,borderColor:p.border,padding:16}}>
             <View className="gap-2" style={{width:'100%',maxWidth:640,alignSelf:'center'}}>
               {capsError && <SettingsNotice error message={capsError}/>}
-              <SettingsButton icon="checkmark-outline" label="Save preferences" busy={savingCaps} disabled={!capsChanged || !canSelfUpdateCapabilities || careMode === null || draftCaps.manageOwnRoutines === null || draftCaps.findCaregivers === null} onPress={() => void saveCapabilities()} />
-              <SettingsButton secondary label="Cancel" disabled={savingCaps} onPress={closePreferences} />
+              <SettingsButton icon="checkmark-outline" label={t('connectFamily.savePreferences')} busy={savingCaps} disabled={!capsChanged || !canSelfUpdateCapabilities || careMode === null || draftCaps.manageOwnRoutines === null || draftCaps.findCaregivers === null} onPress={() => void saveCapabilities()} />
+              <SettingsButton secondary label={t('common:actions.cancel')} disabled={savingCaps} onPress={closePreferences} />
             </View>
           </View>
         </SafeAreaView>
@@ -556,21 +776,20 @@ export const PatientConnectFamilyScreen: React.FC<Props> = ({ navigation }) => {
         >
           <View accessibilityViewIsModal className="w-full max-w-[420px]">
             <SettingsCard>
-              <SettingsHeading>Leave {circleName || 'Care Circle'}?</SettingsHeading>
+              <SettingsHeading>{t('connectFamily.leaveModalTitle', { circleName: circleName || t('connectFamily.circleFallback') })}</SettingsHeading>
               <SettingsText muted>
-                Third-party Care Circle and caregiver access to your account will stop right away.
-                Your saved routines and memories will stay intact.
+                {t('connectFamily.leaveModalBody')}
               </SettingsText>
               {leaveError && <SettingsNotice error message={leaveError} />}
               <SettingsButton
                 danger
-                label="Leave Care Circle"
+                label={t('connectFamily.leaveCircleBtn')}
                 busy={leaving}
                 onPress={() => void confirmLeaveCircle()}
               />
               <SettingsButton
                 secondary
-                label="Cancel"
+                label={t('common:actions.cancel')}
                 disabled={leaving}
                 onPress={() => setLeaveConfirmOpen(false)}
               />

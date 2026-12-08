@@ -27,6 +27,7 @@ import { useScreenColors, type ScreenColors } from '../../theme/useScreenColors'
 import { F } from '../../theme/fonts';
 import { ReportListing } from '../marketplace/CareOpportunityDetailScreen';
 import type { PatientStackParams, FamilyStackParams } from '../../types/navigation.types';
+import { useAppTranslation } from '../../i18n';
 
 type Props =
   | NativeStackScreenProps<PatientStackParams, 'CaregiverProfileScreen'>
@@ -35,6 +36,7 @@ type Props =
 export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) => {
   const C = useScreenColors();
   const styles = makeStyles(C);
+  const { t } = useAppTranslation(['marketplace', 'common']);
 
   const { user } = useAuth();
   const { patient: familyPatient, patients, isOwner, hasPermission, contextError } = useFamilyContext();
@@ -91,7 +93,7 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
         console.warn('[CaregiverProfileScreen] Failed to fetch authoritative profile:', err);
         if (active) {
           setCaregiver(null);
-          setError('Failed to load caregiver details.');
+          setError(t('marketplace:discoveryScreen.loadProfileError'));
         }
       } finally {
         if (active) setLoading(false);
@@ -103,7 +105,7 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
     return () => {
       active = false;
     };
-  }, [caregiverId, targetPatientId, source, canRequest, user?.id]));
+  }, [caregiverId, targetPatientId, source, canRequest, user?.id, t]));
 
   // Determine current relationship status if any
   const matchedCaregiver = caregiverId ? caregivers.find((c) => c.id === caregiverId) : null;
@@ -129,7 +131,7 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
       <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={C.accent} />
-          <Text style={styles.loadingText}>Loading caregiver profile...</Text>
+          <Text style={styles.loadingText}>{t('marketplace:discoveryScreen.loadingProfile')}</Text>
         </View>
       </ScreenContainer>
     );
@@ -140,10 +142,10 @@ export const CaregiverProfileScreen: React.FC<Props> = ({ route, navigation }) =
       <ScreenContainer edges={['top', 'bottom', 'left', 'right']} style={styles.screen}>
         <View style={styles.centerContainer}>
           <Ionicons name="alert-circle-outline" size={44} color="#EF4444" />
-          <Text style={styles.errorTitle}>Profile Unavailable</Text>
+          <Text style={styles.errorTitle}>{t('marketplace:discoveryScreen.profileUnavailableTitle')}</Text>
           <Text style={styles.errorSubtitle}>{error}</Text>
           <Pressable style={styles.backButton} onPress={handleBack}>
-            <Text style={styles.backButtonText}>Go Back</Text>
+            <Text style={styles.backButtonText}>{t('common:actions.goBack')}</Text>
           </Pressable>
         </View>
       </ScreenContainer>

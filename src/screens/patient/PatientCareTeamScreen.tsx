@@ -27,6 +27,9 @@ import {
   useSettingsPalette,
 } from '../../components/patient/settings/PatientSettingsUI';
 import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
+import { formatRoleLabel } from '../../constants/careTaxonomy';
 
 type Nav = NativeStackNavigationProp<PatientStackParams>;
 
@@ -39,45 +42,18 @@ type CareRelationshipEndReason =
   | 'CAREGIVER_REQUESTED_END'
   | 'OTHER';
 
-const END_REASON_OPTIONS: { reason: CareRelationshipEndReason; label: string; desc: string }[] = [
-  {
-    reason: 'CARE_NO_LONGER_REQUIRED',
-    label: 'Care No Longer Required',
-    desc: 'Patient care needs have reduced or concluded',
-  },
-  {
-    reason: 'FAMILY_TAKING_OVER',
-    label: 'Family Taking Over Care',
-    desc: 'Family members will handle daily care routines',
-  },
-  {
-    reason: 'FOUND_DIFFERENT_CARE',
-    label: 'Found Different Care Provider',
-    desc: 'Transitioning to another caregiver or facility',
-  },
-  {
-    reason: 'CAREGIVER_NOT_A_GOOD_FIT',
-    label: 'Not a Good Fit',
-    desc: 'Compatibility or care style mismatch',
-  },
-  {
-    reason: 'SCHEDULE_CHANGED',
-    label: 'Schedule Changed',
-    desc: 'Timing, shift, or availability conflict',
-  },
-  {
-    reason: 'CAREGIVER_REQUESTED_END',
-    label: 'Caregiver Requested End',
-    desc: 'Arrangement concluded at caregiver request',
-  },
-  {
-    reason: 'OTHER',
-    label: 'Other Reason',
-    desc: 'Other circumstances (specify in notes below)',
-  },
+const END_REASON_KEYS: CareRelationshipEndReason[] = [
+  'CARE_NO_LONGER_REQUIRED',
+  'FAMILY_TAKING_OVER',
+  'FOUND_DIFFERENT_CARE',
+  'CAREGIVER_NOT_A_GOOD_FIT',
+  'SCHEDULE_CHANGED',
+  'CAREGIVER_REQUESTED_END',
+  'OTHER',
 ];
 
 export const PatientCareTeamScreen: React.FC = () => {
+  const { t } = useAppTranslation('patient');
   const p = useSettingsPalette();
   const navigation = useNavigation<Nav>();
   const { user } = useAuth();
@@ -129,10 +105,10 @@ export const PatientCareTeamScreen: React.FC = () => {
       );
     } catch {
       if (token === seq.current) {
-        setError('Could not check your care team.');
+        setError(t('careTeamScreen.loadError'));
       }
     }
-  }, [user?.id, reloadCaregivers]);
+  }, [user?.id, reloadCaregivers, t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -165,7 +141,7 @@ export const PatientCareTeamScreen: React.FC = () => {
     if (!selected || !reason || !circleId || !canManage || endRef.current) return;
     const id = selected.relationshipId || selected.relationship_id;
     if (!id) {
-      setEndError('Care relationship could not be identified.');
+      setEndError(t('careTeamScreen.identifyRelError'));
       return;
     }
     endRef.current = true;
@@ -179,11 +155,7 @@ export const PatientCareTeamScreen: React.FC = () => {
       setSelected(null);
       await load();
     } catch (e: any) {
-      setEndError(
-        e?.response?.data?.error?.message ||
-          e?.response?.data?.message ||
-          'Could not end care. Please try again.',
-      );
+      setEndError(translateApiError(e, t, 'patient:careTeamScreen.endCareError'));
     } finally {
       endRef.current = false;
       setBusy(false);
@@ -198,8 +170,8 @@ export const PatientCareTeamScreen: React.FC = () => {
   return (
     <>
       <SettingsPage
-        title="Care team"
-        subtitle="Current and previous care arrangements."
+        title={t('careTeamScreen.title')}
+        subtitle={t('careTeamScreen.subtitle')}
         patientId={user?.id || null}
         onBack={() => navigation.goBack()}
         refreshControl={
@@ -214,7 +186,7 @@ export const PatientCareTeamScreen: React.FC = () => {
         <SettingsCard>
           {canFindCaregivers && (
             <SettingsButton
-              label="Find a caregiver"
+              label={t('careTeamScreen.findCaregiverBtn')}
               icon="search-outline"
               onPress={() =>
                 navigation.navigate('CareDiscoveryScreen', {
@@ -226,7 +198,7 @@ export const PatientCareTeamScreen: React.FC = () => {
           )}
           <SettingsButton
             secondary
-            label="Care requests"
+            label={t('careTeamScreen.careRequestsBtn')}
             onPress={() =>
               navigation.navigate('CareRequestsListScreen', {
                 initialTab: 'ALL',
@@ -239,12 +211,12 @@ export const PatientCareTeamScreen: React.FC = () => {
 
         {error && <SettingsNotice error message={error} />}
 
-        <SettingsHeading>Current care</SettingsHeading>
+        <SettingsHeading>{t('careTeamScreen.currentCareHeading')}</SettingsHeading>
         {loading && active.length === 0 ? (
           <ActivityIndicator color={p.accent} />
         ) : active.length === 0 ? (
           <SettingsCard>
-            <SettingsText muted>No current care arrangements are listed.</SettingsText>
+            <SettingsText muted>{t('careTeamScreen.emptyCurrentCare')}</SettingsText>
           </SettingsCard>
         ) : (
           active.map((c) => {
@@ -259,14 +231,16 @@ export const PatientCareTeamScreen: React.FC = () => {
                   <View className="flex-1 gap-1">
                     <SettingsHeading>{c.name}</SettingsHeading>
                     <SettingsText muted>
-                      {c.professional_role || c.specialty || 'Caregiver'}
+                      {c.professional_role
+                        ? formatRoleLabel(c.professional_role)
+                        : c.specialty || t('careTeamScreen.caregiverFallback')}
                     </SettingsText>
                     <SettingsText muted>
                       {pending
-                        ? 'Request pending'
+                        ? t('careTeamScreen.requestPending')
                         : rel || c.status === 'NOTICE_PERIOD'
-                          ? 'Departure notice active'
-                          : 'Connected'}
+                          ? t('careTeamScreen.departureNoticeActive')
+                          : t('careTeamScreen.connected')}
                     </SettingsText>
                   </View>
                 </View>
@@ -274,14 +248,14 @@ export const PatientCareTeamScreen: React.FC = () => {
                   <SettingsNotice
                     message={
                       rel.notice_expires_at
-                        ? `Notice period ends on ${formatDate(rel.notice_expires_at)}.`
-                        : 'A departure notice has been recorded.'
+                        ? t('careTeamScreen.noticeEndsOn', { date: formatDate(rel.notice_expires_at) })
+                        : t('careTeamScreen.noticeRecorded')
                     }
                   />
                 )}
                 <SettingsButton
                   secondary
-                  label="View profile"
+                  label={t('careTeamScreen.viewProfile')}
                   onPress={() =>
                     navigation.navigate('CaregiverProfileScreen', {
                       source: 'TEAM',
@@ -297,7 +271,7 @@ export const PatientCareTeamScreen: React.FC = () => {
                     <SettingsButton
                       secondary
                       danger
-                      label="End care"
+                      label={t('careTeamScreen.endCareBtn')}
                       onPress={() => {
                         setReason(null);
                         setNotes('');
@@ -311,10 +285,10 @@ export const PatientCareTeamScreen: React.FC = () => {
           })
         )}
 
-        <SettingsHeading>Care history</SettingsHeading>
+        <SettingsHeading>{t('careTeamScreen.careHistoryHeading')}</SettingsHeading>
         {history.length === 0 ? (
           <SettingsCard>
-            <SettingsText muted>No previous care arrangements are listed.</SettingsText>
+            <SettingsText muted>{t('careTeamScreen.emptyCareHistory')}</SettingsText>
           </SettingsCard>
         ) : (
           history.map((r) => (
@@ -324,14 +298,14 @@ export const PatientCareTeamScreen: React.FC = () => {
                 <View className="flex-1">
                   <SettingsHeading>{r.caregiver_name}</SettingsHeading>
                   <SettingsText muted>
-                    {r.ended_at ? `Ended ${formatDate(r.ended_at)}` : 'Ended'}
+                    {r.ended_at ? t('careTeamScreen.endedOn', { date: formatDate(r.ended_at) }) : t('careTeamScreen.endedFallback')}
                   </SettingsText>
                 </View>
               </View>
               <SettingsText muted>
-                {END_REASON_OPTIONS.find((o) => o.reason === r.termination_reason)?.label ||
-                  r.termination_reason ||
-                  'Relationship ended'}
+                {r.termination_reason && END_REASON_KEYS.includes(r.termination_reason as CareRelationshipEndReason)
+                  ? (t as any)(`careTeamScreen.reasons.${r.termination_reason}`)
+                  : r.termination_reason || t('careTeamScreen.relationshipEndedFallback')}
               </SettingsText>
               {!!r.termination_notes && <SettingsText>{r.termination_notes}</SettingsText>}
             </SettingsCard>
@@ -356,27 +330,27 @@ export const PatientCareTeamScreen: React.FC = () => {
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{ padding: 16, gap: 12 }}
             >
-              <SettingsHeading>End care with {selected?.name}?</SettingsHeading>
-              <SettingsNotice message="This ends the care relationship and may revoke access for every assigned patient in this circle. Confirm that ending the arrangement is appropriate." />
-              <SettingsText>Choose a reason</SettingsText>
-              {END_REASON_OPTIONS.map((o) => (
+              <SettingsHeading>{t('careTeamScreen.endCareModalTitle', { name: selected?.name || '' })}</SettingsHeading>
+              <SettingsNotice message={t('careTeamScreen.endCareWarning')} />
+              <SettingsText>{t('careTeamScreen.chooseReason')}</SettingsText>
+              {END_REASON_KEYS.map((reasonKey) => (
                 <SettingsChoice
-                  key={o.reason}
-                  label={o.label}
-                  selected={reason === o.reason}
+                  key={reasonKey}
+                  label={(t as any)(`careTeamScreen.reasons.${reasonKey}`)}
+                  selected={reason === reasonKey}
                   disabled={busy}
-                  onPress={() => setReason(o.reason)}
+                  onPress={() => setReason(reasonKey)}
                 />
               ))}
-              <SettingsText muted>Notes (optional)</SettingsText>
+              <SettingsText muted>{t('careTeamScreen.notesOptional')}</SettingsText>
               <TextInput
-                accessibilityLabel="End care notes"
+                accessibilityLabel={t('careTeamScreen.notesA11y')}
                 value={notes}
                 onChangeText={setNotes}
                 maxLength={500}
                 multiline
                 editable={!busy}
-                placeholder="Handover details"
+                placeholder={t('careTeamScreen.notesPlaceholder')}
                 placeholderTextColor={p.muted}
                 className="min-h-[90px] rounded-[12px] border p-3 font-inter-regular text-[14px]"
                 style={{
@@ -389,12 +363,12 @@ export const PatientCareTeamScreen: React.FC = () => {
               {endError && <SettingsNotice error message={endError} />}
               <SettingsButton
                 danger
-                label="Confirm end care"
+                label={t('careTeamScreen.confirmEndCare')}
                 disabled={!reason || !canManage}
                 busy={busy}
                 onPress={() => void end()}
               />
-              <SettingsButton secondary label="Cancel" disabled={busy} onPress={close} />
+              <SettingsButton secondary label={t('common:actions.cancel')} disabled={busy} onPress={close} />
             </ScrollView>
           </View>
         </KeyboardAwareModalContainer>

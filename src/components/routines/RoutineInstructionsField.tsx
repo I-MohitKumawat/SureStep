@@ -24,6 +24,7 @@ import type {
 } from '../../types/routineForm.types';
 
 import { RoutineStepCard } from './RoutineStepCard';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineInstructionsFieldProps {
   steps: RoutineStepDraft[];
@@ -78,6 +79,7 @@ export const RoutineInstructionsField: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines']);
 
   const isDark = theme.mode === 'dark';
 
@@ -158,7 +160,7 @@ export const RoutineInstructionsField: React.FC<
           )
         }
         accessibilityRole="button"
-        accessibilityLabel="Routine instructions"
+        accessibilityLabel={t('routines:patientCard.instructionsTitle')}
         accessibilityState={{
           expanded: instructionsExpanded,
         }}
@@ -188,7 +190,7 @@ export const RoutineInstructionsField: React.FC<
               color: theme.colors.textPrimary,
             }}
           >
-            Instructions
+            {t('routines:editor.instructionsHeading')}
           </Text>
 
           <Text
@@ -198,12 +200,8 @@ export const RoutineInstructionsField: React.FC<
             }}
           >
             {stepCount > 0
-              ? `${stepCount} ${
-                  stepCount === 1
-                    ? 'step'
-                    : 'steps'
-                } added`
-              : 'Optional'}
+              ? t('routines:editor.stepsAdded', { count: stepCount })
+              : t('routines:editor.optional')}
           </Text>
 
         </View>
@@ -324,7 +322,7 @@ export const RoutineInstructionsField: React.FC<
                   color: theme.colors.textSecondary,
                 }}
               >
-                No instructions added
+                {t('routines:editor.noInstructionsAdded')}
               </Text>
 
             </View>
@@ -336,7 +334,7 @@ export const RoutineInstructionsField: React.FC<
           <Pressable
             onPress={onAddStep}
             accessibilityRole="button"
-            accessibilityLabel="Add instruction step"
+            accessibilityLabel={t('routines:editor.addInstructionStepA11y')}
             className="min-h-[48px] flex-row items-center justify-center gap-[8px] rounded-[12px] px-[12px] py-[10px] active:opacity-75"
             style={{
               backgroundColor: accentBackground,
@@ -356,8 +354,8 @@ export const RoutineInstructionsField: React.FC<
               }}
             >
               {stepCount > 0
-                ? 'Add another step'
-                : 'Add step'}
+                ? t('routines:editor.addAnotherStep')
+                : t('routines:editor.addStep')}
             </Text>
 
           </Pressable>
@@ -391,7 +389,7 @@ export const RoutineInstructionsField: React.FC<
               )
             }
             accessibilityRole="button"
-            accessibilityLabel="Care notes"
+            accessibilityLabel={t('routines:editor.careNotesTitle')}
             accessibilityState={{
               expanded: notesExpanded,
             }}
@@ -427,7 +425,7 @@ export const RoutineInstructionsField: React.FC<
                   color: theme.colors.textPrimary,
                 }}
               >
-                Care notes
+                {t('routines:editor.careNotesTitle')}
               </Text>
 
               <Text
@@ -439,8 +437,8 @@ export const RoutineInstructionsField: React.FC<
                 }}
               >
                 {hasNotes
-                  ? 'Notes added'
-                  : 'Optional'}
+                  ? t('routines:editor.notesAdded')
+                  : t('routines:editor.optional')}
               </Text>
 
             </View>
@@ -485,11 +483,11 @@ export const RoutineInstructionsField: React.FC<
                   onBlur={() =>
                     setNotesFocused(false)
                   }
-                  placeholder="Anything helpful to remember..."
+                  placeholder={t('routines:editor.careNotesPlaceholder')}
                   placeholderTextColor={
                     theme.colors.textSecondary
                   }
-                  accessibilityLabel="Additional care notes"
+                  accessibilityLabel={t('routines:editor.careNotesA11y')}
                   autoCapitalize="sentences"
                   multiline
                   className="min-h-[90px] font-inter-regular text-[14px] leading-[21px]"

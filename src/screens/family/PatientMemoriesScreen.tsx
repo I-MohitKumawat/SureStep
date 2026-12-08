@@ -33,31 +33,34 @@ import { getSocket } from '../../services/socketClient';
 import { Action, Back, MemoryGrid, MemoryState, remoteMedia, useMemoryColors, useMemoryPage } from '../../components/memories/MemoryUI';
 import { AuthorizedMemoryImage, AuthorizedMemoryVideo } from '../../components/memories/AuthorizedMemoryMedia';
 import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../../components/shared/KeyboardAwareContainer';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 
 type Props = NativeStackScreenProps<FamilyStackParams, 'PatientMemoriesScreen'>;
 type Kind = MemoryItem['media_type'];
 type UploadStatus = 'idle' | 'uploading' | 'uploaded' | 'error';
 
-const types: { key: Kind; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
-  { key: 'PHOTO', label: 'Photo', icon: 'image-outline' },
-  { key: 'VIDEO', label: 'Video', icon: 'videocam-outline' },
-  { key: 'TEXT', label: 'Text', icon: 'chatbubble-ellipses-outline' },
+const types: { key: Kind; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
+  { key: 'PHOTO', icon: 'image-outline' },
+  { key: 'VIDEO', icon: 'videocam-outline' },
+  { key: 'TEXT', icon: 'chatbubble-ellipses-outline' },
 ];
 
 const filters = [
-  { key: 'ALL', label: 'All' },
-  { key: 'PHOTO', label: 'Photos' },
-  { key: 'VIDEO', label: 'Videos' },
-  { key: 'TEXT', label: 'Notes' },
+  { key: 'ALL' },
+  { key: 'PHOTO' },
+  { key: 'VIDEO' },
+  { key: 'TEXT' },
 ] as const;
 
 export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { t } = useAppTranslation('family');
   const { patientId } = route.params;
   const focused = useIsFocused();
   const { isOwner, hasPermission, patients, isLoading } = useFamilyContext();
   const colors = useMemoryColors(true);
   const patient = patients.find((p) => p.id === patientId);
-  const patientName = patient?.name || route.params.patientName || 'Patient';
+  const patientName = patient?.name || route.params.patientName || t('memoriesScreen.patientFallback');
   const inScope = Boolean(patient);
   const composerScrollProps = useKeyboardScrollIntoView();
   const canManageMemories = !isLoading && inScope && (isOwner || hasPermission('Manage Patient Memories'));
@@ -206,10 +209,11 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
       setUploadProgress(100);
     } catch (err: any) {
       if (controller.signal.aborted || seqId !== uploadSeq.current) return;
-      const msg =
-        err?.response?.data?.error?.message ||
-        err?.message ||
-        `Could not upload this ${mediaKind.toLowerCase()}.`;
+      const msg = translateApiError(
+        err,
+        t,
+        mediaKind === 'PHOTO' ? 'family:memoriesScreen.uploadPhotoFailed' : 'family:memoriesScreen.uploadVideoFailed',
+      );
       setUploadStatus('error');
       setError(msg);
     } finally {
@@ -280,7 +284,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
         void startMediaUpload(chosen, kind);
       }
     } catch {
-      if (id === pickerSequence.current) setError('Could not open your media library.');
+      if (id === pickerSequence.current) setError(t('memoriesScreen.mediaLibraryError'));
     } finally {
       if (id === pickerSequence.current) setPicking(false);
     }
@@ -316,7 +320,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
   const publish = async () => {
     if (!canPublish || mutationLock.current) return;
     if (!scopeRef.current.canManageMemories || scopeRef.current.patientId !== patientId) {
-      setError('You no longer have permission to manage memories for this patient.');
+      setError(t('memoriesScreen.manageDeniedError'));
       return;
     }
 
@@ -362,10 +366,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
         }
       }
     } catch (err: any) {
-      const msg =
-        err?.response?.data?.error?.message ||
-        err?.message ||
-        'Could not share this memory. Please try again.';
+      const msg = translateApiError(err, t, 'family:memoriesScreen.shareFailedFallback');
       setError(msg);
     } finally {
       mutationLock.current = false;
@@ -375,34 +376,38 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
 
   const remove = (m: MemoryItem) => {
     if (!canManageMemories || m.patient_id !== patientId) return;
-    Alert.alert('Remove memory?', `Remove “${m.title}” from ${patientName}'s memories?`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          if (
-            mutationLock.current ||
-            scopeRef.current.patientId !== patientId ||
-            !scopeRef.current.canManageMemories
-          ) {
-            return;
-          }
-          mutationLock.current = true;
-          try {
-            await deletePatientMemory(patientId, m.id);
-            if (scopeRef.current.patientId === patientId) {
-              page.removeLocal(m.id);
-              await page.reload();
+    Alert.alert(
+      t('memoriesScreen.removeConfirmTitle'),
+      t('memoriesScreen.removeConfirmBody', { title: m.title, name: patientName }),
+      [
+        { text: t('common:actions.cancel'), style: 'cancel' },
+        {
+          text: t('common:actions.remove'),
+          style: 'destructive',
+          onPress: async () => {
+            if (
+              mutationLock.current ||
+              scopeRef.current.patientId !== patientId ||
+              !scopeRef.current.canManageMemories
+            ) {
+              return;
             }
-          } catch {
-            Alert.alert('Could not remove memory', 'Please try again.');
-          } finally {
-            mutationLock.current = false;
-          }
+            mutationLock.current = true;
+            try {
+              await deletePatientMemory(patientId, m.id);
+              if (scopeRef.current.patientId === patientId) {
+                page.removeLocal(m.id);
+                await page.reload();
+              }
+            } catch {
+              Alert.alert(t('memoriesScreen.removeFailedTitle'), t('common:actions.tryAgain'));
+            } finally {
+              mutationLock.current = false;
+            }
+          },
         },
-      },
-    ]);
+      ],
+    );
   };
 
   const items = page.items.filter(
@@ -428,28 +433,28 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
         <View className="w-full max-w-[640px] self-center gap-4">
           <Back colors={colors} onPress={() => navigation.goBack()} />
           <Text className="font-inter-semibold text-[27px] leading-[35px]" style={{ color: colors.text }}>
-            Memories
+            {t('memoriesScreen.title')}
           </Text>
           <View className="rounded-[16px] flex-row items-center gap-3 p-4" style={{ backgroundColor: colors.soft }}>
             <Ionicons name="person-circle-outline" size={32} color={colors.accent} />
             <View className="flex-1">
-              <Text className="font-inter-regular text-[12px]" style={{ color: colors.muted }}>Sharing with</Text>
+              <Text className="font-inter-regular text-[12px]" style={{ color: colors.muted }}>{t('memoriesScreen.sharingWith')}</Text>
               <Text className="font-inter-semibold text-[17px]" style={{ color: colors.text }}>{patientName}</Text>
             </View>
           </View>
           {canManageMemories && (
             <View className="rounded-[20px] border p-4 gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
-              <Text className="font-inter-semibold text-[18px]" style={{ color: colors.text }}>Share a little moment</Text>
+              <Text className="font-inter-semibold text-[18px]" style={{ color: colors.text }}>{t('memoriesScreen.shareCardTitle')}</Text>
               <Text className="font-inter-regular text-[14px] leading-[21px]" style={{ color: colors.muted }}>
-                Stay connected through everyday memories.
+                {t('memoriesScreen.shareCardBody')}
               </Text>
-              <Action colors={colors} primary icon="add-circle-outline" label="Share memory" onPress={begin} />
+              <Action colors={colors} primary icon="add-circle-outline" label={t('memoriesScreen.shareMemoryBtn')} onPress={begin} />
             </View>
           )}
           {isLoading ? (
             <MemoryState colors={colors} loading empty="" />
           ) : !inScope ? (
-            <MemoryState colors={colors} empty="This patient's memories are not available in your current circle." />
+            <MemoryState colors={colors} empty={t('memoriesScreen.notInScope')} />
           ) : (
             <>
               <View className="flex-row flex-wrap gap-2">
@@ -466,7 +471,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                     }}
                   >
                     <Text className="font-inter-medium text-[14px]" style={{ color: filter === f.key ? colors.accent : colors.muted }}>
-                      {f.label}
+                      {(t as any)(`memoriesScreen.filters.${f.key}`)}
                     </Text>
                   </Pressable>
                 ))}
@@ -477,7 +482,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                   colors={colors}
                   loading={page.loading}
                   error={page.error}
-                  empty={filter === 'ALL' ? 'No memories available yet.' : 'No matching memories in this page.'}
+                  empty={filter === 'ALL' ? t('memoriesScreen.emptyAll') : t('memoriesScreen.emptyFiltered')}
                   retry={() => void page.reload()}
                 />
               ) : (
@@ -492,7 +497,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
               {page.hasMore && (
                 <Action
                   colors={colors}
-                  label={page.moreLoading ? 'Loading…' : 'Load more'}
+                  label={page.moreLoading ? t('common:loading') : t('memoriesScreen.loadMore')}
                   disabled={page.moreLoading || page.refreshing || page.loading}
                   onPress={page.loadMore}
                 />
@@ -510,15 +515,15 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
               <View className="flex-row items-center gap-3">
                 <View className="flex-1">
                   <Text className="font-inter-semibold text-[24px]" style={{ color: colors.text }}>
-                    {editingMemory ? 'Edit memory' : 'Share a memory'}
+                    {editingMemory ? t('memoriesScreen.editTitle') : t('memoriesScreen.createTitle')}
                   </Text>
                   <Text className="font-inter-regular text-[14px]" style={{ color: colors.muted }}>
-                    For {patientName}
+                    {t('memoriesScreen.forPatient', { name: patientName })}
                   </Text>
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Close composer"
+                  accessibilityLabel={t('memoriesScreen.closeComposerA11y')}
                   disabled={busy}
                   onPress={close}
                   className="h-[44px] w-[44px] rounded-[12px] items-center justify-center"
@@ -529,21 +534,21 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
               </View>
 
               <View className="flex-row gap-2">
-                {types.map((t) => (
+                {types.map((tp) => (
                   <Pressable
-                    key={t.key}
-                    onPress={() => chooseType(t.key)}
+                    key={tp.key}
+                    onPress={() => chooseType(tp.key)}
                     disabled={busy || uploadStatus === 'uploading'}
                     accessibilityRole="radio"
-                    accessibilityState={{ checked: kind === t.key, disabled: busy || uploadStatus === 'uploading' }}
+                    accessibilityState={{ checked: kind === tp.key, disabled: busy || uploadStatus === 'uploading' }}
                     className="flex-1 min-h-[72px] rounded-[14px] border items-center justify-center gap-2 p-2"
                     style={{
-                      backgroundColor: kind === t.key ? colors.soft : colors.surface,
-                      borderColor: kind === t.key ? colors.accent : colors.border,
+                      backgroundColor: kind === tp.key ? colors.soft : colors.surface,
+                      borderColor: kind === tp.key ? colors.accent : colors.border,
                     }}
                   >
-                    <Ionicons name={t.icon} size={25} color={kind === t.key ? colors.accent : colors.muted} />
-                    <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>{t.label}</Text>
+                    <Ionicons name={tp.icon} size={25} color={kind === tp.key ? colors.accent : colors.muted} />
+                    <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>{(t as any)(`memoriesScreen.types.${tp.key}`)}</Text>
                   </Pressable>
                 ))}
               </View>
@@ -564,7 +569,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                             isLooping={false}
                             resizeMode={ResizeMode.CONTAIN}
                             style={{ width: '100%', aspectRatio: 1.5, borderRadius: 12, backgroundColor: '#000000' }}
-                            onError={() => setError('Could not preview this video. Choose another file.')}
+                            onError={() => setError(t('memoriesScreen.videoPreviewError'))}
                           />
                         )
                       ) : resolvedExisting ? (
@@ -588,13 +593,15 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                         <View className="flex-row items-center gap-2 px-1">
                           <ActivityIndicator size="small" color={colors.accent} />
                           <Text className="flex-1 font-inter-medium text-[13px]" style={{ color: colors.accent }}>
-                            Uploading {kind === 'PHOTO' ? 'photo' : 'short video'}… {uploadProgress}%
+                            {kind === 'PHOTO'
+                              ? t('memoriesScreen.uploadingPhoto', { pct: uploadProgress })
+                              : t('memoriesScreen.uploadingVideo', { pct: uploadProgress })}
                           </Text>
                         </View>
                       )}
                       {uploadStatus === 'uploaded' && uploadedMedia && (
                         <Text className="font-inter-medium text-[13px] px-1" style={{ color: colors.accent }}>
-                          {kind === 'PHOTO' ? 'Photo' : 'Video'} ready to share
+                          {kind === 'PHOTO' ? t('memoriesScreen.photoReady') : t('memoriesScreen.videoReady')}
                         </Text>
                       )}
 
@@ -602,10 +609,14 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                         colors={colors}
                         label={
                           picking
-                            ? 'Opening…'
+                            ? t('memoriesScreen.opening')
                             : asset || resolvedExisting
-                              ? `Change ${kind === 'PHOTO' ? 'photo' : 'video'}`
-                              : `Choose ${kind === 'PHOTO' ? 'photo' : 'video'}`
+                              ? kind === 'PHOTO'
+                                ? t('memoriesScreen.changePhoto')
+                                : t('memoriesScreen.changeVideo')
+                              : kind === 'PHOTO'
+                                ? t('memoriesScreen.choosePhoto')
+                                : t('memoriesScreen.chooseVideo')
                         }
                         icon={kind === 'PHOTO' ? 'image-outline' : 'videocam-outline'}
                         disabled={picking || busy || uploadStatus === 'uploading'}
@@ -614,42 +625,46 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                       {uploadStatus === 'error' && asset && (
                         <Action
                           colors={colors}
-                          label="Retry upload"
+                          label={t('memoriesScreen.retryUpload')}
                           icon="refresh"
                           disabled={busy}
                           onPress={() => void startMediaUpload(asset, kind)}
                         />
                       )}
                       {(asset || uploadStatus === 'uploading') && (
-                        <Action colors={colors} label={uploadStatus === 'uploading' ? 'Cancel upload' : 'Remove file'} onPress={removePickedMedia} />
+                        <Action
+                          colors={colors}
+                          label={uploadStatus === 'uploading' ? t('memoriesScreen.cancelUpload') : t('memoriesScreen.removeFile')}
+                          onPress={removePickedMedia}
+                        />
                       )}
                       {kind === 'VIDEO' && (
                         <Text className="font-inter-regular text-[12px] leading-[18px]" style={{ color: colors.muted }}>
-                          Short MP4/MOV/WebM videos up to 15 MB are stored privately for authorized care connections.
+                          {t('memoriesScreen.videoHint')}
                         </Text>
                       )}
                     </View>
                   )}
 
-                  <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>Title</Text>
+                  <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>{t('memoriesScreen.titleLabel')}</Text>
                   <TextInput
-                    accessibilityLabel="Memory title"
+                    accessibilityLabel={t('memoriesScreen.titleA11y')}
                     value={title}
                     onChangeText={setTitle}
                     editable={!busy}
-                    placeholder="A moment from today"
+                    placeholder={t('memoriesScreen.titlePlaceholder')}
                     placeholderTextColor={colors.muted}
                     className="rounded-[12px] border min-h-[52px] px-3 py-3 font-inter-medium text-[15px]"
                     style={inputStyle}
                   />
 
-                  <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>Message (optional)</Text>
+                  <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>{t('memoriesScreen.messageLabel')}</Text>
                   <TextInput
-                    accessibilityLabel="Memory message"
+                    accessibilityLabel={t('memoriesScreen.messageA11y')}
                     value={caption}
                     onChangeText={setCaption}
                     editable={!busy}
-                    placeholder="Write something familiar…"
+                    placeholder={t('memoriesScreen.messagePlaceholder')}
                     placeholderTextColor={colors.muted}
                     multiline
                     className="rounded-[12px] border min-h-[110px] p-3 font-inter-regular text-[15px] leading-[22px]"
@@ -659,7 +674,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                   {people.length > 0 && (
                     <View className="gap-2">
                       <Text className="font-inter-medium text-[14px]" style={{ color: colors.text }}>
-                        Tag someone connected (optional)
+                        {t('memoriesScreen.tagPersonLabel')}
                       </Text>
                       <View className="flex-row flex-wrap gap-2">
                         {people.map((person) => {
@@ -688,7 +703,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                   )}
 
                   <Text className="font-inter-regular text-[13px] leading-[19px]" style={{ color: colors.muted }}>
-                    Shared with the patient's authorized care connections, according to their current access.
+                    {t('memoriesScreen.privacyNote')}
                   </Text>
                   {!!error && (
                     <Text accessibilityLiveRegion="polite" className="font-inter-medium text-[14px]" style={{ color: colors.danger }}>
@@ -697,7 +712,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
                   )}
                   <Action
                     colors={colors}
-                    label={busy ? 'Saving…' : editingMemory ? 'Save changes' : 'Share memory'}
+                    label={busy ? t('common:actions.saving') : editingMemory ? t('common:actions.saveChanges') : t('memoriesScreen.shareMemoryBtn')}
                     icon={editingMemory ? 'checkmark-outline' : 'send-outline'}
                     primary
                     disabled={!canPublish}

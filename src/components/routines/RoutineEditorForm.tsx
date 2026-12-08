@@ -26,6 +26,7 @@ import { RoutineDetailsFields } from './RoutineDetailsFields';
 import { RoutineInstructionsField } from './RoutineInstructionsField';
 import { RoutineScheduleFields } from './RoutineScheduleFields';
 import { KeyboardAwareScreenContainer, useKeyboardScrollIntoView } from '../shared/KeyboardAwareContainer';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineEditorFormProps {
   editor: ReturnType<typeof useRoutineEditor>;
@@ -47,6 +48,7 @@ export const RoutineEditorForm: React.FC<
   submitLabel,
 }) => {
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'common']);
 
   const isDark = theme.mode === 'dark';
 
@@ -59,8 +61,8 @@ export const RoutineEditorForm: React.FC<
   const ctaLabel =
     submitLabel ||
     (mode === 'edit'
-      ? 'Save changes'
-      : 'Create routine');
+      ? t('common:actions.saveChanges')
+      : t('routines:editor.createRoutine'));
 
   const busy =
     editor.submitting ||
@@ -145,8 +147,8 @@ export const RoutineEditorForm: React.FC<
                   }}
                 >
                   {mode === 'edit'
-                    ? 'Editing routine for'
-                    : 'Creating routine for'}
+                    ? t('routines:editor.editingRoutineFor')
+                    : t('routines:editor.creatingRoutineFor')}
                 </Text>
 
                 <Text
@@ -293,7 +295,7 @@ export const RoutineEditorForm: React.FC<
               disabled={busy}
               onPress={editor.confirmDelete}
               accessibilityRole="button"
-              accessibilityLabel="Delete routine"
+              accessibilityLabel={t('routines:editor.deleteRoutine')}
               accessibilityState={{
                 disabled: busy,
                 busy: editor.deleting,
@@ -326,8 +328,8 @@ export const RoutineEditorForm: React.FC<
                 }}
               >
                 {editor.deleting
-                  ? 'Deleting...'
-                  : 'Delete routine'}
+                  ? t('routines:editor.deleting')
+                  : t('routines:editor.deleteRoutine')}
               </Text>
 
             </Pressable>
@@ -385,7 +387,7 @@ export const RoutineEditorForm: React.FC<
                     color: theme.colors.textPrimary,
                   }}
                 >
-                  Please check your routine
+                  {t('routines:editor.checkRoutineTitle')}
                 </Text>
 
                 <Text
@@ -459,7 +461,7 @@ export const RoutineEditorForm: React.FC<
               }}
             >
               {editor.submitting
-                ? 'Saving routine...'
+                ? t('routines:editor.savingRoutine')
                 : ctaLabel}
             </Text>
 

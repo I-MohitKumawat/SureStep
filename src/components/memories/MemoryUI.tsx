@@ -16,6 +16,8 @@ import {
   readEncryptedUserCache,
   writeEncryptedUserCache,
 } from '../../utils/offlineCache';
+import i18n, { useAppTranslation } from '../../i18n';
+import { formatLocalizedDate } from '../../i18n/formatting';
 
 export function useMemoryColors(family = false) {
   const { mode } = useTheme();
@@ -33,10 +35,10 @@ export function useMemoryColors(family = false) {
   };
 }
 export type MemoryColors = ReturnType<typeof useMemoryColors>;
-export const authorOf = (m: MemoryItem) => m.creator_name || 'Shared memory';
+export const authorOf = (m: MemoryItem) => m.creator_name || i18n.t('patient:memoriesUi.sharedMemoryFallback');
 export function memoryDate(m: MemoryItem) {
   const date = new Date(m.created_at);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(date.getTime()) ? '' : formatLocalizedDate(date, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 export function isToday(m: MemoryItem) {
   return new Date(m.created_at).toDateString() === new Date().toDateString();
@@ -188,7 +190,7 @@ export function Avatar({ name, uri, size = 72, colors }: { name: string; uri?: s
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: colors.soft, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
       <AuthorizedAvatarImage
         uri={uri}
-        accessibilityLabel={`${name} profile photo`}
+        accessibilityLabel={i18n.t('common:account.profilePhoto', { name })}
         style={{ width: size, height: size }}
         fallback={
           <Text className="font-inter-semibold" style={{ color: colors.accent, fontSize: size * 0.32 }}>
@@ -203,14 +205,20 @@ export function Avatar({ name, uri, size = 72, colors }: { name: string; uri?: s
 export async function callPerson(person: ConnectedPerson) {
   const phone = person.phone?.replace(/[^0-9+]/g, '');
   if (!phone || !/^\+?\d+$/.test(phone)) {
-    Alert.alert('Phone unavailable', 'No contact number is available.');
+    Alert.alert(
+      i18n.t('patient:memoriesUi.phoneUnavailableTitle'),
+      i18n.t('patient:memoriesUi.phoneUnavailableBody'),
+    );
     return;
   }
   try {
     const url = `tel:${phone}`;
     await Linking.openURL(url);
   } catch {
-    Alert.alert('Unable to open phone app', `Dial ${phone} manually.`);
+    Alert.alert(
+      i18n.t('patient:memoriesUi.dialErrorTitle'),
+      i18n.t('patient:memoriesUi.dialManualBody', { phone }),
+    );
   }
 }
 
@@ -247,16 +255,17 @@ export function Action({
 }
 
 export function Back({ onPress, colors }: { onPress: () => void; colors: MemoryColors }) {
+  const { t } = useAppTranslation('common');
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Go back"
+      accessibilityLabel={t('actions.goBack')}
       onPress={onPress}
       className="min-h-[44px] flex-row items-center gap-1 self-start"
       style={{ opacity: 1 }}
     >
       <Ionicons name="chevron-back" size={23} color={colors.text} />
-      <Text className="font-inter-medium text-[15px]" style={{ color: colors.text }}>Back</Text>
+      <Text className="font-inter-medium text-[15px]" style={{ color: colors.text }}>{t('actions.back')}</Text>
     </Pressable>
   );
 }
@@ -276,13 +285,24 @@ export function MemoryState({
   retry?: () => void;
   subject?: string;
 }) {
+  const { t } = useAppTranslation('patient');
+  const translatedSubject =
+    subject === 'memories'
+      ? t('memoriesUi.subjectMemories')
+      : subject === 'people'
+        ? t('memoriesUi.subjectPeople')
+        : subject;
   return (
     <View className="items-center rounded-[20px] border p-6 gap-3" style={{ backgroundColor: colors.surface, borderColor: colors.border }}>
       {loading ? <ActivityIndicator color={colors.accent} /> : <Ionicons name={error ? 'cloud-offline-outline' : 'images-outline'} size={32} color={colors.accent} />}
       <Text className="font-inter-medium text-[15px] leading-[22px] text-center" style={{ color: colors.text }}>
-        {loading ? `Loading ${subject}…` : error ? `Could not load ${subject}` : empty}
+        {loading
+          ? t('memoriesUi.loadingSubject', { subject: translatedSubject })
+          : error
+            ? t('memoriesUi.loadErrorSubject', { subject: translatedSubject })
+            : empty}
       </Text>
-      {error && retry && <Action colors={colors} label="Try again" icon="refresh" onPress={retry} />}
+      {error && retry && <Action colors={colors} label={t('common:actions.tryAgain')} icon="refresh" onPress={retry} />}
     </View>
   );
 }
@@ -302,6 +322,7 @@ export function MemoryTile({
   onRemove?: () => void;
   large?: boolean;
 }) {
+  const { t } = useAppTranslation('patient');
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [memory.media_key]);
   const uri = remoteMedia(memory.media_key);
@@ -323,7 +344,7 @@ export function MemoryTile({
           <View className="items-center justify-center gap-2 p-4" style={{ backgroundColor: colors.soft, minHeight: large ? 126 : 104 }}>
             <Ionicons name={video ? 'play-circle-outline' : memory.media_type === 'TEXT' ? 'chatbubble-ellipses-outline' : 'image-outline'} size={32} color={colors.accent} />
             <Text className="font-inter-medium text-[13px] text-center" style={{ color: colors.accent }}>
-              {video ? 'Video' : memory.media_type === 'TEXT' ? 'Note' : 'Photo unavailable'}
+              {video ? t('memoriesUi.videoLabel') : memory.media_type === 'TEXT' ? t('memoriesUi.noteLabel') : t('memoriesUi.photoUnavailable')}
             </Text>
           </View>
         )}
@@ -349,7 +370,7 @@ export function MemoryTile({
           {onEdit && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Edit ${memory.title}`}
+              accessibilityLabel={t('memoriesUi.editA11y', { title: memory.title })}
               onPress={onEdit}
               className="flex-1 min-h-[44px] flex-row items-center justify-center gap-1.5"
               style={{
@@ -359,19 +380,19 @@ export function MemoryTile({
               }}
             >
               <Ionicons name="create-outline" size={16} color={colors.accent} />
-              <Text className="font-inter-medium text-[13px]" style={{ color: colors.accent }}>Edit</Text>
+              <Text className="font-inter-medium text-[13px]" style={{ color: colors.accent }}>{t('common:actions.edit')}</Text>
             </Pressable>
           )}
           {onRemove && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Remove ${memory.title}`}
+              accessibilityLabel={t('memoriesUi.removeA11y', { title: memory.title })}
               onPress={onRemove}
               className="flex-1 min-h-[44px] flex-row items-center justify-center gap-1.5"
               style={{ opacity: 1 }}
             >
               <Ionicons name="trash-outline" size={16} color={colors.danger} />
-              <Text className="font-inter-medium text-[13px]" style={{ color: colors.danger }}>Remove</Text>
+              <Text className="font-inter-medium text-[13px]" style={{ color: colors.danger }}>{t('common:actions.remove')}</Text>
             </Pressable>
           )}
         </View>

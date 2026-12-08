@@ -18,6 +18,7 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
+import { useAppTranslation } from '../../../i18n';
 
 interface Step6Props {
   languagesSpoken: string[];
@@ -131,6 +132,7 @@ export const Step6Languages: React.FC<
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -277,8 +279,8 @@ export const Step6Languages: React.FC<
 
   return (
     <OnboardingLayout
-      title="Languages you speak"
-      subtitle="How can you communicate with patients?"
+      title={t('caregiverSteps.step6.title')}
+      subtitle={t('caregiverSteps.step6.subtitle')}
       currentStep={6}
       totalSteps={9}
       iconName="language-outline"
@@ -310,11 +312,11 @@ export const Step6Languages: React.FC<
         <View className="mb-[14px] flex-row items-center justify-between gap-[8px]">
 
           <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
-            Spoken languages *
+            {t('caregiverSteps.step6.heading')}
           </Text>
 
           <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-            {languagesSpoken.length} selected
+            {t('shared.selectedCount', { count: languagesSpoken.length })}
           </Text>
 
         </View>
@@ -333,6 +335,7 @@ export const Step6Languages: React.FC<
               {row.map((item) => {
                 const selected =
                   isLanguageSelected(item.id);
+                const localizedLang = t(`languageNames.${item.id}` as any, { defaultValue: item.label });
 
                 return (
                   <Pressable
@@ -341,7 +344,7 @@ export const Step6Languages: React.FC<
                       toggleLanguage(item.id)
                     }
                     accessibilityRole="checkbox"
-                    accessibilityLabel={item.label}
+                    accessibilityLabel={localizedLang}
                     accessibilityState={{
                       checked: selected,
                     }}
@@ -363,7 +366,7 @@ export const Step6Languages: React.FC<
                             : 'text-care-ink dark:text-[#F5F7F6]'
                         }`}
                       >
-                        {item.label}
+                        {localizedLang}
                       </Text>
 
                       {/* Native language script */}
@@ -421,7 +424,7 @@ export const Step6Languages: React.FC<
             <View className="my-[16px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <Text className="mb-[10px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-              Other languages
+              {t('caregiverSteps.step6.otherLanguages')}
             </Text>
 
             <View className="flex-row flex-wrap gap-[8px]">
@@ -435,7 +438,7 @@ export const Step6Languages: React.FC<
                       removeCustomLanguage(language)
                     }
                     accessibilityRole="button"
-                    accessibilityLabel={`Remove ${language}`}
+                    accessibilityLabel={t('caregiverSteps.step6.removeLangA11y', { language })}
                     className="min-h-[44px] max-w-full flex-row items-center gap-[8px] rounded-full border border-brand dark:border-[#6EE7B7] bg-care-selected dark:bg-[#203E32] px-[12px] py-[8px] active:opacity-70"
                   >
 
@@ -466,7 +469,7 @@ export const Step6Languages: React.FC<
         {/* Add another language */}
 
         <Text className="mb-[8px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Another language?
+          {t('caregiverSteps.step6.anotherLangPrompt')}
         </Text>
 
         <View className="flex-row items-stretch gap-[8px]">
@@ -489,8 +492,8 @@ export const Step6Languages: React.FC<
 
             <TextInput
               className="min-h-[48px] flex-1 font-inter-regular text-[13px] text-care-ink dark:text-[#F5F7F6]"
-              accessibilityLabel="Add another spoken language"
-              placeholder="e.g. Konkani, Tulu"
+              accessibilityLabel={t('caregiverSteps.step6.anotherLangA11y')}
+              placeholder={t('caregiverSteps.step6.anotherLangPlaceholder')}
               placeholderTextColor={stepPalette.muted}
               value={customLang}
               onChangeText={setCustomLang}
@@ -515,7 +518,7 @@ export const Step6Languages: React.FC<
             onPress={handleAddCustom}
             disabled={!canAddCustom}
             accessibilityRole="button"
-            accessibilityLabel="Add language"
+            accessibilityLabel={t('caregiverSteps.step6.addLangA11y')}
             accessibilityState={{
               disabled: !canAddCustom,
             }}
@@ -559,7 +562,7 @@ export const Step6Languages: React.FC<
             />
 
             <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-              This language is already selected.
+              {t('caregiverSteps.step6.duplicateNotice')}
             </Text>
 
           </View>

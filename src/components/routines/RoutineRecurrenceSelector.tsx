@@ -27,6 +27,7 @@ import { useTheme } from '../../theme/ThemeContext';
 import type {
   RoutineRecurrencePreset,
 } from '../../types/routineForm.types';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineRecurrenceSelectorProps {
   usePresetRecurrence: boolean;
@@ -81,6 +82,7 @@ export const RoutineRecurrenceSelector: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines']);
 
   const isDark = theme.mode === 'dark';
 
@@ -119,7 +121,12 @@ export const RoutineRecurrenceSelector: React.FC<
       frequency === 'WEEKLY'
     : frequency === 'WEEKLY';
 
-  const selectedDayNames = DAYS_FULL.filter(
+  const fullDayNames = t('routines:editor.daysFull', { returnObjects: true }) as unknown as string[];
+  const shortDayNames = t('routines:editor.daysShort', { returnObjects: true }) as unknown as string[];
+  const dayNamesFull = Array.isArray(fullDayNames) && fullDayNames.length === 7 ? fullDayNames : FULL_DAY_NAMES;
+  const dayNamesShort = Array.isArray(shortDayNames) && shortDayNames.length === 7 ? shortDayNames : DAYS_FULL;
+
+  const selectedDayNames = dayNamesShort.filter(
     (_day, index) =>
       daysOfWeek.includes(index),
   );
@@ -221,7 +228,7 @@ export const RoutineRecurrenceSelector: React.FC<
           color: theme.colors.textPrimary,
         }}
       >
-        Repeat
+        {t('routines:manage.fieldFrequency')}
       </Text>
 
       {/* Recurrence options */}
@@ -244,7 +251,7 @@ export const RoutineRecurrenceSelector: React.FC<
 
                 return renderOption(
                   option.key,
-                  option.label,
+                  t(`routines:editor.presets.${option.key}` as any, { defaultValue: option.label }),
                   PRESET_ICONS[option.key],
                   active,
                   () =>
@@ -264,8 +271,8 @@ export const RoutineRecurrenceSelector: React.FC<
                   freq,
 
                   freq === 'DAILY'
-                    ? 'Every day'
-                    : 'Specific days',
+                    ? t('routines:editor.everyDay')
+                    : t('routines:editor.specificDays'),
 
                   freq === 'DAILY'
                     ? 'repeat'
@@ -308,7 +315,7 @@ export const RoutineRecurrenceSelector: React.FC<
                 color: theme.colors.textPrimary,
               }}
             >
-              Repeat on
+              {t('routines:editor.repeatOn')}
             </Text>
 
             <Text
@@ -320,10 +327,7 @@ export const RoutineRecurrenceSelector: React.FC<
                     : theme.colors.textSecondary,
               }}
             >
-              {selectedDayCount}{' '}
-              {selectedDayCount === 1
-                ? 'day selected'
-                : 'days selected'}
+              {t('routines:editor.daysSelected', { count: selectedDayCount })}
             </Text>
 
           </View>
@@ -332,7 +336,7 @@ export const RoutineRecurrenceSelector: React.FC<
 
           <View className="flex-row flex-wrap gap-[8px]">
 
-            {DAYS_FULL.map(
+            {dayNamesShort.map(
               (dayLabel, index) => {
 
                 const selected =
@@ -341,13 +345,13 @@ export const RoutineRecurrenceSelector: React.FC<
                 return (
 
                   <Pressable
-                    key={dayLabel}
+                    key={`${DAYS_FULL[index]}_${index}`}
                     onPress={() =>
                       onToggleDay(index)
                     }
                     accessibilityRole="checkbox"
                     accessibilityLabel={
-                      FULL_DAY_NAMES[index]
+                      dayNamesFull[index]
                     }
                     accessibilityState={{
                       checked: selected,
@@ -437,7 +441,7 @@ export const RoutineRecurrenceSelector: React.FC<
                   color: theme.colors.error,
                 }}
               >
-                Select at least one day.
+                {t('routines:editor.selectOneDayError')}
               </Text>
 
             </View>

@@ -24,6 +24,7 @@ export type User = {
   date_of_birth?:     string;      // ISO date string
   gender?:            string;
   preferred_language: string;      // ISO 639-1, e.g. 'en'
+  app_locale?:        string;      // Independent UI & notification locale, e.g. 'en' | 'kn' | 'hi'
   city?:              string;
   photo_url?:         string;
   role:               UserRoleType;
@@ -57,6 +58,7 @@ export type CareContext = {
   };
   preferences?: {
     suppressEarlyRoutineConfirmation: boolean;
+    appLocale?: string;
   };
 };
 
@@ -344,6 +346,7 @@ export type PatientProfile = {
   care_needs?: string[];
   safety_concerns?: string[];
   communication_preferences?: string[];
+  additional_languages?: string[];
   other_conditions?: string[];
   onboarding_source?: 'SELF' | 'FAMILY';
   takes_medication?: boolean | null;
@@ -373,6 +376,7 @@ export type PatientOnboardingPayload = {
   care_needs?: string[];
   safety_concerns?: string[];
   communication_preferences?: string[];
+  additional_languages?: string[];
   other_conditions?: string[];
   onboarding_source?: 'SELF' | 'FAMILY';
   takes_medication?: boolean | null;

@@ -17,10 +17,13 @@ import {
   ActivityText,
   useActivityPalette,
 } from '../../components/activities/ActivityUI';
+import { useAppTranslation } from '../../i18n';
+import { formatLocalizedDate } from '../../i18n/formatting';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'ActivityReportsScreen'>;
 
 export const ActivityReportsScreen: React.FC<Props> = ({ navigation }) => {
+  const { t } = useAppTranslation('patient');
   const p = useActivityPalette();
   const { user, status } = useAuth();
   const patientId = status === 'authenticated' && user?.id ? user.id : null;
@@ -140,7 +143,7 @@ export const ActivityReportsScreen: React.FC<Props> = ({ navigation }) => {
       edges={['top', 'bottom', 'left', 'right']}
       style={{ backgroundColor: p.bg, paddingHorizontal: 16, paddingVertical: 8 }}
     >
-      <ActivityHeader title="Activity history" onBack={() => navigation.goBack()} />
+      <ActivityHeader title={t('activityReports.title')} onBack={() => navigation.goBack()} />
       <ScrollView
         contentContainerStyle={{ gap: 14, paddingVertical: 16 }}
         refreshControl={
@@ -153,12 +156,12 @@ export const ActivityReportsScreen: React.FC<Props> = ({ navigation }) => {
         }
       >
         <ActivityText kind="small">
-          Your recorded activities. These are not health or memory scores.
+          {t('activityReports.subtitle')}
         </ActivityText>
 
         {!patientId ? (
           <ActivityPanel>
-            <ActivityText>Sign in to view your history.</ActivityText>
+            <ActivityText>{t('activityReports.signInPrompt')}</ActivityText>
           </ActivityPanel>
         ) : current.loading && current.rows.length === 0 ? (
           <ActivityIndicator color={p.accent} />
@@ -166,16 +169,16 @@ export const ActivityReportsScreen: React.FC<Props> = ({ navigation }) => {
 
         {current.error && (
           <ActivityPanel>
-            <ActivityText>Unable to load your history.</ActivityText>
-            <ActivityButton label="Try again" onPress={refresh} />
+            <ActivityText>{t('activityReports.loadError')}</ActivityText>
+            <ActivityButton label={t('common:actions.tryAgain')} onPress={refresh} />
           </ActivityPanel>
         )}
 
         {!current.loading && !current.error && patientId && current.rows.length === 0 && (
           <ActivityPanel>
-            <ActivityText kind="heading">No recorded activities yet</ActivityText>
-            <ActivityText>Saved activities will appear here.</ActivityText>
-            <ActivityButton label="Back to activities" secondary onPress={() => navigation.goBack()} />
+            <ActivityText kind="heading">{t('activityReports.emptyTitle')}</ActivityText>
+            <ActivityText>{t('activityReports.emptyBody')}</ActivityText>
+            <ActivityButton label={t('activityReports.backToActivities')} secondary onPress={() => navigation.goBack()} />
           </ActivityPanel>
         )}
 
@@ -188,20 +191,23 @@ export const ActivityReportsScreen: React.FC<Props> = ({ navigation }) => {
                 <View className="flex-1 gap-1">
                   <ActivityText kind="heading">{resolveActivityHistoryLabel(row)}</ActivityText>
                   {parsed && !Number.isNaN(parsed.getTime()) && (
-                    <ActivityText kind="small">{parsed.toLocaleDateString()}</ActivityText>
+                    <ActivityText kind="small">{formatLocalizedDate(parsed)}</ActivityText>
                   )}
                 </View>
                 <ActivityText kind="small">
                   {row.completed === true
-                    ? 'Completed'
+                    ? t('activityReports.completed')
                     : row.completed === false
-                      ? 'Ended early'
-                      : 'Recorded'}
+                      ? t('activityReports.endedEarly')
+                      : t('activityReports.recorded')}
                 </ActivityText>
               </View>
               {typeof row.duration_seconds === 'number' && row.duration_seconds >= 0 && (
                 <ActivityText kind="small">
-                  {Math.floor(row.duration_seconds / 60)} min {row.duration_seconds % 60} sec
+                  {t('activityReports.durationMinSec', {
+                    min: Math.floor(row.duration_seconds / 60),
+                    sec: row.duration_seconds % 60,
+                  })}
                 </ActivityText>
               )}
             </ActivityPanel>
@@ -210,7 +216,7 @@ export const ActivityReportsScreen: React.FC<Props> = ({ navigation }) => {
 
         {current.hasMore && !current.error && (
           <ActivityButton
-            label={current.loadingMore ? 'Loading...' : 'Show older'}
+            label={current.loadingMore ? t('activityReports.loadingMore') : t('activityReports.showOlder')}
             secondary
             disabled={current.loadingMore}
             onPress={loadMore}

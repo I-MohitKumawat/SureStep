@@ -16,6 +16,9 @@ export interface NotificationLog {
   channel: string;
   title: string;
   body: string;
+  title_key?: string | null;
+  body_key?: string | null;
+  template_params?: Record<string, any> | null;
   payload: Record<string, any>;
   delivered: boolean;
   is_read: boolean;
@@ -47,6 +50,10 @@ export interface NotificationSettings {
   }>;
   digest_frequency: string;
   critical_alert_pref: string;
+  safety_alerts_enabled?: boolean;
+  routine_reminders_enabled?: boolean;
+  care_circle_updates_enabled?: boolean;
+  general_updates_enabled?: boolean;
 }
 
 export interface NotificationHistoryPage {
@@ -82,13 +89,47 @@ export interface ActivityFeedPage {
 }
 
 function normalizeNotificationItem(item: any): NotificationLog {
+  const parsedParams = typeof item.template_params === 'string'
+    ? (() => { try { return JSON.parse(item.template_params); } catch { return null; } })()
+    : (item.template_params ?? null);
   return {
     ...item,
+    title_key: typeof item.title_key === 'string' ? item.title_key : null,
+    body_key: typeof item.body_key === 'string' ? item.body_key : null,
+    template_params: parsedParams && typeof parsedParams === 'object' ? parsedParams : null,
     content_access_allowed: item.content_access_allowed === true,
     payload: typeof item.payload === 'string'
       ? (() => { try { return JSON.parse(item.payload); } catch { return {}; } })()
       : (item.payload ?? {}),
   };
+}
+
+export function resolveNotificationText(
+  item: Pick<NotificationLog, 'title' | 'body' | 'title_key' | 'body_key' | 'template_params' | 'content_access_allowed'>,
+  t: (key: string, params?: Record<string, any>) => any,
+): { title: string; body: string } {
+  if (item.content_access_allowed === false) {
+    return {
+      title: String(t('notifications:notifications.redactedTitle')),
+      body: String(t('notifications:notifications.redactedBody')),
+    };
+  }
+  const params: Record<string, any> = { ...(item.template_params || {}) };
+  if (params.periodKey) {
+    params.periodLabel = String(t(`notifications:${params.periodKey}`));
+  } else if (params.periodLabel === '24 hours') {
+    params.periodLabel = String(t('notifications:notifications.period24Hours'));
+  } else if (params.periodLabel === '7 days') {
+    params.periodLabel = String(t('notifications:notifications.period7Days'));
+  }
+
+  const title = item.title_key
+    ? String(t(`notifications:${item.title_key}`, { ...params, defaultValue: item.title }))
+    : item.title;
+  const body = item.body_key
+    ? String(t(`notifications:${item.body_key}`, { ...params, defaultValue: item.body }))
+    : item.body;
+  return { title, body };
 }
 
 // ─── Notification History ─────────────────────────────────────────────────────
@@ -194,4 +235,25 @@ export async function updateNotificationSettings(
 export async function triggerTestNotification(): Promise<NotificationLog> {
   const res = await apiClient.post('/alerts/test/notification');
   return res.data?.data?.notification ?? res.data?.notification;
+}
+
+export async function acknowledgeNotificationReceipt(
+  notificationId: string,
+  ackType: 'RECEIVED' | 'OPENED',
+  installationId?: string,
+): Promise<{ unread_count?: number; ack_type: string }> {
+  const res = await apiClient.post(`/alerts/${notificationId}/ack-receipt`, {
+    ack_type: ackType,
+    installation_id: installationId,
+  });
+  const data = res.data?.data ?? res.data ?? {};
+  return {
+    unread_count: typeof data.unread_count === 'number' ? data.unread_count : undefined,
+    ack_type: data.ack_type ?? ackType,
+  };
+}
+
+export async function fetchAlertDeliveryStatus(alertId: string) {
+  const res = await apiClient.get(`/alerts/${alertId}/delivery-status`);
+  return res.data?.data?.delivery ?? res.data?.delivery;
 }

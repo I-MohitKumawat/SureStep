@@ -3,6 +3,8 @@ import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { F } from '../../theme/fonts';
 import { StatusProgression, type AlertProgressStatus } from './StatusProgression';
+import { useAppTranslation } from '../../i18n';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 
 export type AlertSeverity = 'URGENT' | 'WARNING' | 'INFO';
 
@@ -38,6 +40,7 @@ export const AlertCard: React.FC<AlertCardProps> = ({
   onResolve,
 }) => {
 
+  const { t } = useAppTranslation(['safety', 'common']);
   const isResolved = status === 'resolved';
   const isAcknowledged = status === 'acknowledged' || status === 'responding';
 
@@ -55,14 +58,14 @@ export const AlertCard: React.FC<AlertCardProps> = ({
   const renderBadge = () => {
     if (isAcknowledged) {
       const isCaregiver = responderRole === 'CAREGIVER';
-      const roleLabel = isCaregiver ? 'Caregiver' : 'Family';
+      const roleLabel = isCaregiver ? t('common:roles.CAREGIVER') : t('common:roles.FAMILY');
       const responderText = responderName 
-        ? `Responding — ${responderName} (${roleLabel})`
-        : 'Acknowledged – Responding';
+        ? `${responderName} (${roleLabel})`
+        : t('safety:alerts.openAlerts');
       return (
         <View style={[styles.badgeContainer, styles.badgeResponding]}>
           <Ionicons name="time-outline" size={12} color="#D97706" style={styles.badgeIcon} />
-          <Text style={[styles.badgeText, { color: '#D97706' }]} numberOfLines={1}>
+          <Text style={[styles.badgeText, { color: '#D97706' }, getIndicSafeTextStyle(12)]} numberOfLines={2}>
             {responderText}
           </Text>
         </View>
@@ -72,25 +75,25 @@ export const AlertCard: React.FC<AlertCardProps> = ({
 
     let bg = '#EFF6FF';
     let text = '#3B82F6';
-    let label = 'INFO';
+    let label = t('safety:alerts.severity.LOW');
     let iconName: any = 'information-circle-outline';
 
     if (severity === 'URGENT') {
       bg = '#FEE2E2';
       text = '#EF4444';
-      label = 'URGENT';
+      label = t('safety:alerts.severity.CRITICAL');
       iconName = 'alert-circle-outline';
     } else if (severity === 'WARNING') {
       bg = '#FEF3C7';
       text = '#D97706';
-      label = 'WARNING';
+      label = t('safety:alerts.severity.HIGH');
       iconName = 'warning-outline';
     }
 
     return (
       <View style={[styles.badgeContainer, { backgroundColor: bg }]}>
         <Ionicons name={iconName} size={12} color={text} style={styles.badgeIcon} />
-        <Text style={[styles.badgeText, { color: text }]}>{label}</Text>
+        <Text style={[styles.badgeText, { color: text }, getIndicSafeTextStyle(12)]}>{label}</Text>
       </View>
     );
   };

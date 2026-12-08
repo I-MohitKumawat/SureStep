@@ -28,15 +28,18 @@ import {
 } from '../../services/safetyService';
 import { getSocket } from '../../services/socketClient';
 import { useAuth } from '../../context/AuthContext';
+import { useAppTranslation } from '../../i18n';
+import { formatLocalizedRelativeTime } from '../../i18n/formatting';
+import { translateApiError } from '../../i18n/errorMap';
 
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverAlertFeedScreen'>;
 
-const ALERT_CONFIG: Record<string, { icon: string; label: string; color: string; bg: string }> = {
-  SOS_MANUAL:   { icon: 'warning-outline',    label: '🆘 SOS Emergency', color: '#DC2626', bg: '#FEF2F2' },
-  ZONE_BREACH:  { icon: 'log-out-outline',    label: 'Left Safe Zone',   color: '#EF4444', bg: '#FEF2F2' },
+const ALERT_CONFIG: Record<string, { icon: string; labelKey: string; color: string; bg: string }> = {
+  SOS_MANUAL:   { icon: 'warning-outline',    labelKey: 'alertFeed.sosLabel', color: '#DC2626', bg: '#FEF2F2' },
+  ZONE_BREACH:  { icon: 'log-out-outline',    labelKey: 'alertFeed.zoneBreachLabel',   color: '#EF4444', bg: '#FEF2F2' },
 };
 
-const DEFAULT_ALERT_CFG = { icon: 'information-circle-outline', label: 'Alert', color: '#6B7280', bg: '#F9FAFB' };
+const DEFAULT_ALERT_CFG = { icon: 'information-circle-outline', labelKey: 'alertFeed.defaultAlertLabel', color: '#6B7280', bg: '#F9FAFB' };
 
 const SEVERITY_COLOR: Record<string, string> = {
   CRITICAL: '#DC2626',
@@ -44,17 +47,8 @@ const SEVERITY_COLOR: Record<string, string> = {
   INFO:     '#3B82F6',
 };
 
-function timeAgo(dateStr: string): string {
-  const s = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000);
-  if (s < 60)   return `${s}s ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60)   return `${m}m ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24)   return `${h}h ago`;
-  return `${Math.floor(h / 24)}d ago`;
-}
-
 export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
+  const { t } = useAppTranslation('caregiver');
   const C = useScreenColors('CAREGIVER');
   const styles = makeStyles(C);
 
@@ -86,7 +80,7 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
       if (httpStatus === 401 || httpStatus === 403) {
         setAlerts([]);
       }
-      setLoadError(err?.message || 'Unable to load alerts.');
+      setLoadError(translateApiError(err, t, 'caregiver:alertFeed.loadErrorFallback'));
     } finally {
       if (seq === fetchSeqRef.current) {
         setLoading(false);
@@ -181,12 +175,12 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
         <View style={styles.content}>
           <View style={styles.rowBetween}>
             <Text style={[styles.patientName, isSOS && { color: C.error }]}>
-              {item.patient_name ?? 'Patient'}
+              {item.patient_name ?? t('alertFeed.patientFallback')}
             </Text>
-            <Text style={styles.timeText}>{timeAgo(item.created_at)}</Text>
+            <Text style={styles.timeText}>{formatLocalizedRelativeTime(item.created_at)}</Text>
           </View>
 
-          <Text style={styles.alertType}>{cfg.label}</Text>
+          <Text style={styles.alertType}>{(t as any)(cfg.labelKey)}</Text>
 
           {item.zone_name && (
             <Text style={styles.meta}>{item.zone_name}</Text>
@@ -195,13 +189,13 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
           {isResolved ? (
             <View style={styles.ackedRow}>
               <Ionicons name="checkmark-circle" size={13} color="#10B981" />
-              <Text style={styles.ackedText}>Resolved</Text>
+              <Text style={styles.ackedText}>{t('alertFeed.resolved')}</Text>
             </View>
           ) : latestResponder ? (
             <View style={styles.ackedRow}>
               <Ionicons name="time-outline" size={13} color="#D97706" />
               <Text style={[styles.ackedText, { color: '#D97706' }]}>
-                Responding — {latestResponder.responder_name}
+                {t('alertFeed.responding', { name: latestResponder.responder_name })}
               </Text>
             </View>
           ) : (
@@ -213,7 +207,7 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
             >
               {respondingId === item.id
                 ? <ActivityIndicator size="small" color="#2563EB" />
-                : <Text style={styles.ackBtnText}>I'm Responding</Text>}
+                : <Text style={styles.ackBtnText}>{t('alertFeed.imResponding')}</Text>}
             </Pressable>
           )}
         </View>
@@ -238,10 +232,10 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
         </Pressable>
 
         <View style={styles.headerCenter}>
-          <Text style={styles.headerTitle}>Alert Feed</Text>
+          <Text style={styles.headerTitle}>{t('alertFeed.title')}</Text>
           {openCount > 0 && (
             <View style={styles.unreadBadge}>
-              <Text style={styles.unreadText}>{openCount} open</Text>
+              <Text style={styles.unreadText}>{t('alertFeed.openBadge', { count: openCount })}</Text>
             </View>
           )}
         </View>
@@ -258,22 +252,22 @@ export const CaregiverAlertFeedScreen: React.FC<Props> = ({ navigation }) => {
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color="#2563EB" />
-          <Text style={styles.loadingText}>Loading alerts...</Text>
+          <Text style={styles.loadingText}>{t('alertFeed.loading')}</Text>
         </View>
       ) : loadError && alerts.length === 0 ? (
         <View style={styles.center}>
           <Ionicons name="warning-outline" size={36} color="#DC2626" style={{ marginBottom: 10 }} />
-          <Text style={styles.emptyTitle}>Alerts unavailable</Text>
+          <Text style={styles.emptyTitle}>{t('alertFeed.unavailableTitle')}</Text>
           <Text style={styles.emptySub}>
-            Could not load safety alerts. Tap refresh to try again.
+            {t('alertFeed.unavailableBody')}
           </Text>
         </View>
       ) : alerts.length === 0 ? (
         <View style={styles.center}>
           <Text style={styles.emptyEmoji}>🔔</Text>
-          <Text style={styles.emptyTitle}>No alerts</Text>
+          <Text style={styles.emptyTitle}>{t('alertFeed.emptyTitle')}</Text>
           <Text style={styles.emptySub}>
-            When your patients trigger safety alerts, they appear here.
+            {t('alertFeed.emptyBody')}
           </Text>
         </View>
       ) : (

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import MapView, { Callout, Circle, Marker, PROVIDER_GOOGLE } from 'react-native-maps';
+import MapView, { Callout, Circle, Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { isGoogleMapsDisabled, isValidMapCoord } from '../../utils/mapConfig';
 import { MapFallback } from '../shared/MapFallback';
 import { MemberMarkerContent } from '../shared/MemberMarkerContent';
@@ -20,6 +20,8 @@ export const GoogleMapsAdapter: React.FC<SureStepMapViewProps> = ({
   zoom = 15,
   zones = [],
   members = [],
+  trail = [],
+  trailColor,
   isBreach = false,
   interactive = true,
   draggablePin = false,
@@ -117,6 +119,15 @@ export const GoogleMapsAdapter: React.FC<SureStepMapViewProps> = ({
           });
         }}
       >
+        {trail.filter((pt) => pt && isValidMapCoord(pt.latitude, pt.longitude)).length >= 2 && (
+          <Polyline
+            coordinates={trail.filter((pt) => pt && isValidMapCoord(pt.latitude, pt.longitude))}
+            strokeColor={trailColor || (isBreach ? '#DC2626' : '#0E7A67')}
+            strokeWidth={3.5}
+            lineDashPattern={[6, 4]}
+          />
+        )}
+
         {validZones.map((z) => {
           const isHard = z.boundaryType === 'hard';
           const stroke = z.color || (isBreach || isHard ? '#C93B2B' : '#0E7A67');

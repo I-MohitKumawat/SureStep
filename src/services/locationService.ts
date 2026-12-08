@@ -29,11 +29,31 @@ const locationService = {
       },
     }),
 
-  getTrail: (patientId: string, limit = 20, cursor?: string) =>
+  getTrail: (patientId: string, limit = 50, cursor?: string) =>
     apiClient.get(`/location/patient/${patientId}/trail`, {
       params: { limit, cursor },
       timeout: 10_000,
     }),
+
+  getCareCircleMap: (patientId: string) =>
+    apiClient.get(`/location/patient/${patientId}/care-circle-map`, {
+      timeout: 10_000,
+      headers: {
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+        Expires: '0',
+      },
+    }),
+
+  getMemberConsent: () =>
+    apiClient.get('/location/member/consent', { timeout: 8_000 }),
+
+  updateMemberConsent: (sharingEnabled: boolean) =>
+    apiClient.patch(
+      '/location/member/consent',
+      { sharing_enabled: sharingEnabled },
+      { timeout: 8_000 },
+    ),
 
   batchSync: (pings: any[]) =>
     apiClient.post('/location/pings/sync', pings, { timeout: 12_000 }),

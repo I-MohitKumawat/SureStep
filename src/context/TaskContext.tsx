@@ -22,6 +22,7 @@ import React, {
   useState,
   type ReactNode,
 } from 'react';
+import i18n from '../i18n';
 import {
   fetchOccurrences,
   signOffOccurrence,
@@ -85,6 +86,7 @@ export type Task = {
   completionSource?: RoutineOccurrence['completion_source'];
   signedOffAt?: string;
   completionServerReceivedAt?: string;
+  isLateCompletion?: boolean;
   pendingOfflineSync?: boolean;
   createdAt: string;
   updatedAt: string;
@@ -184,6 +186,7 @@ export function mapOccurrenceToTask(row: RoutineOccurrence): Task {
     completionSource: row.completion_source ?? undefined,
     signedOffAt: row.signed_off_at ?? undefined,
     completionServerReceivedAt: row.completion_server_received_at ?? undefined,
+    isLateCompletion: Boolean(row.is_late_completion),
     createdAt: row.created_at,
     updatedAt: row.signed_off_at ?? row.created_at,
   };
@@ -362,7 +365,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
         } else {
           setErrorByScope((prev) => ({
             ...prev,
-            [cacheKey]: 'No saved routines available offline for today.',
+            [cacheKey]: String(i18n.t('patient:home.noOfflineRoutines')),
           }));
         }
         return;
@@ -461,7 +464,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
           }
           setErrorByScope((prev) => ({
             ...prev,
-            [cacheKey]: 'Could not load routines. Check your connection and try again.',
+            [cacheKey]: String(i18n.t('patient:home.loadRoutinesError')),
           }));
           console.warn('[TaskContext] loadTasksForPatient failed:', e);
         } finally {
@@ -570,6 +573,8 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
       const applyCompletedLocally = async (queued: boolean) => {
         if (expectedSession !== sessionSeqRef.current) return;
         const nowIso = new Date().toISOString();
+        const isLate =
+          target.canonicalStatus === 'OVERDUE' || target.status === 'overdue';
         let updatedForPatient: Task[] = [];
         setTasks((prev) => {
           const next = prev.map((t) =>
@@ -580,6 +585,7 @@ export const TaskProvider = ({ children }: { children: ReactNode }) => {
                   canonicalStatus: 'COMPLETED' as const,
                   completedAt: nowIso,
                   signedOffAt: nowIso,
+                  isLateCompletion: isLate,
                   pendingOfflineSync: queued,
                 }
               : t,

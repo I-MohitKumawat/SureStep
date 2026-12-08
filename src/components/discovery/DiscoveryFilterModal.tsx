@@ -14,8 +14,9 @@ import { C } from '../../theme/colors';
 import { F } from '../../theme/fonts';
 import type { DiscoveryFilterOptions } from '../../services/relationshipService';
 import { CAPABILITY_OPTIONS, SHIFT_OPTIONS } from '../../types/care.types';
-import { PROFESSIONAL_ROLE_OPTIONS, SPECIALIZATION_OPTIONS } from '../../constants/careTaxonomy';
+import { PROFESSIONAL_ROLE_OPTIONS, SPECIALIZATION_OPTIONS, getTranslatedTaxonomyOptions } from '../../constants/careTaxonomy';
 import { KeyboardAwareModalContainer, useKeyboardScrollIntoView } from '../shared/KeyboardAwareContainer';
+import { useAppTranslation } from '../../i18n';
 
 export interface FilterState {
   sortBy: 'newest' | 'experience' | 'price_asc' | 'price_desc';
@@ -101,7 +102,35 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
   onApply,
   onReset,
 }) => {
+  const { t } = useAppTranslation(['marketplace']);
   const [localFilters, setLocalFilters] = useState<FilterState>(filters);
+  const sortOptions = [
+    { key: 'newest' as const, label: t('marketplace:filterModal.sortNewest') },
+    { key: 'experience' as const, label: t('marketplace:filterModal.sortExperience') },
+    { key: 'price_asc' as const, label: t('marketplace:filterModal.sortPriceAsc') },
+    { key: 'price_desc' as const, label: t('marketplace:filterModal.sortPriceDesc') },
+  ];
+  const roleOptions = [
+    { id: undefined as string | undefined, label: t('marketplace:filterModal.allOpt') },
+    ...getTranslatedTaxonomyOptions('roles', PROFESSIONAL_ROLE_OPTIONS.filter((r) => r.id !== 'OTHER')),
+  ];
+  const expPresets = [
+    { label: t('marketplace:filterModal.anyOpt'), value: undefined },
+    { label: t('marketplace:filterModal.yearsPlus', { count: 2 }), value: 2 },
+    { label: t('marketplace:filterModal.yearsPlus', { count: 5 }), value: 5 },
+    { label: t('marketplace:filterModal.yearsPlus', { count: 8 }), value: 8 },
+    { label: t('marketplace:filterModal.yearsPlus', { count: 10 }), value: 10 },
+  ];
+  const ratePresets = [
+    { label: t('marketplace:filterModal.anyOpt'), value: undefined },
+    { label: t('marketplace:filterModal.rateCapHourly', { amount: '300' }), value: 300 },
+    { label: t('marketplace:filterModal.rateCapHourly', { amount: '500' }), value: 500 },
+    { label: t('marketplace:filterModal.rateCapHourly', { amount: '800' }), value: 800 },
+    { label: t('marketplace:filterModal.rateCapHourly', { amount: '1,200' }), value: 1200 },
+  ];
+  const translatedCapabilities = getTranslatedTaxonomyOptions('capabilities', CAPABILITY_OPTIONS);
+  const translatedSpecs = getTranslatedTaxonomyOptions('specializations', SPECIALIZATIONS);
+  const translatedShifts = getTranslatedTaxonomyOptions('shifts', SHIFT_OPTIONS);
 
   // Sync with incoming filters when modal opens
   React.useEffect(() => {
@@ -153,7 +182,7 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.headerTitleRow}>
-              <Text style={styles.headerTitle}>Filter Caregivers</Text>
+              <Text style={styles.headerTitle}>{t('marketplace:filters.title')}</Text>
               {activeCount > 0 && (
                 <View style={styles.activeBadge}>
                   <Text style={styles.activeBadgeText}>{activeCount}</Text>
@@ -169,9 +198,9 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
           <ScrollView ref={scrollProps.scrollRef} onScroll={scrollProps.onScroll} scrollEventThrottle={scrollProps.scrollEventThrottle} keyboardShouldPersistTaps="handled" style={styles.scroll} showsVerticalScrollIndicator={false}>
             {/* Sort Order */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>SORT BY</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.sortByCap')}</Text>
               <View style={styles.chipsRow}>
-                {SORT_OPTIONS.map((opt) => {
+                {sortOptions.map((opt) => {
                   const isSelected = localFilters.sortBy === opt.key;
                   return (
                     <Pressable
@@ -190,13 +219,13 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* Care Role */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>CARE ROLE</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.careRoleCap')}</Text>
               <View style={styles.chipsRow}>
-                {ROLES.map((r) => {
+                {roleOptions.map((r) => {
                   const isSelected = (!localFilters.role && !r.id) || localFilters.role === r.id;
                   return (
                     <Pressable
-                      key={r.label}
+                      key={r.id ?? 'all'}
                       style={[styles.chip, isSelected && styles.chipSelected]}
                       onPress={() =>
                         setLocalFilters((prev) => ({
@@ -216,12 +245,12 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* City / Neighborhood Filter */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>CITY / AREA</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.cityAreaCap')}</Text>
               <View style={styles.inputWrap}>
                 <Ionicons name="location-outline" size={18} color={C.textMuted} style={styles.inputIcon} />
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. Bangalore, South Mumbai"
+                  placeholder={t('marketplace:filterModal.cityAreaPlaceholder')}
                   placeholderTextColor={C.textMuted}
                   value={localFilters.city || ''}
                   onChangeText={(val) =>
@@ -243,8 +272,8 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
             {/* Dementia Focus Switch */}
             <View style={styles.switchRow}>
               <View style={styles.switchTextWrap}>
-                <Text style={styles.switchTitle}>Dementia Training / Experience</Text>
-                <Text style={styles.switchSub}>Only show caregivers specialized in cognitive care</Text>
+                <Text style={styles.switchTitle}>{t('marketplace:filterModal.dementiaFocusTitle')}</Text>
+                <Text style={styles.switchSub}>{t('marketplace:filterModal.dementiaFocusSub')}</Text>
               </View>
               <Switch
                 value={localFilters.dementiaExperience}
@@ -258,9 +287,9 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* Minimum Experience */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>MINIMUM EXPERIENCE</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.minExpCap')}</Text>
               <View style={styles.chipsRow}>
-                {EXP_PRESETS.map((preset) => {
+                {expPresets.map((preset) => {
                   const isSelected = localFilters.minExperienceYears === preset.value;
                   return (
                     <Pressable
@@ -284,9 +313,9 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* Maximum Hourly Rate */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>MAX HOURLY RATE</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.maxHourlyCap')}</Text>
               <View style={styles.chipsRow}>
-                {RATE_PRESETS.map((preset) => {
+                {ratePresets.map((preset) => {
                   const isSelected = localFilters.maxHourlyRate === preset.value;
                   return (
                     <Pressable
@@ -310,9 +339,9 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* Care Capabilities */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>CARE CAPABILITIES</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.capabilitiesCap')}</Text>
               <View style={styles.chipsRow}>
-                {CAPABILITY_OPTIONS.map((cap) => {
+                {translatedCapabilities.map((cap) => {
                   const isSelected = localFilters.capabilities.includes(cap.id);
                   return (
                     <Pressable
@@ -334,9 +363,9 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* Condition Specializations */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>CONDITION SPECIALIZATIONS</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.specializationsCap')}</Text>
               <View style={styles.chipsRow}>
-                {SPECIALIZATIONS.map((spec) => {
+                {translatedSpecs.map((spec) => {
                   const isSelected = localFilters.specializations.includes(spec.id);
                   return (
                     <Pressable
@@ -358,7 +387,7 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* Languages */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>LANGUAGES SPOKEN</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.languagesCap')}</Text>
               <View style={styles.chipsRow}>
                 {LANGUAGES.map((lang) => {
                   const isSelected = localFilters.languages.includes(lang);
@@ -382,9 +411,9 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
 
             {/* Shifts / Availability */}
             <View style={styles.section}>
-              <Text style={styles.sectionLabel}>AVAILABLE SHIFTS</Text>
+              <Text style={styles.sectionLabel}>{t('marketplace:filterModal.shiftsCap')}</Text>
               <View style={styles.chipsRow}>
-                {SHIFT_OPTIONS.map((shift) => {
+                {translatedShifts.map((shift) => {
                   const isSelected = localFilters.availability.includes(shift.id);
                   return (
                     <Pressable
@@ -410,10 +439,10 @@ export const DiscoveryFilterModal: React.FC<Props> = ({
           {/* Bottom Bar */}
           <View style={styles.bottomBar}>
             <Pressable onPress={handleReset} style={styles.resetBtn}>
-              <Text style={styles.resetBtnText}>Clear All</Text>
+              <Text style={styles.resetBtnText}>{t('marketplace:filters.clearFilters')}</Text>
             </Pressable>
             <Pressable onPress={handleApply} style={styles.applyBtn}>
-              <Text style={styles.applyBtnText}>Apply Filters</Text>
+              <Text style={styles.applyBtnText}>{t('marketplace:filters.applyFilters')}</Text>
             </Pressable>
           </View>
         </View>

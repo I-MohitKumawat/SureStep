@@ -10,6 +10,7 @@ import {
   SHIFT_OPTIONS,
   type CanonicalCapability,
 } from '../types/care.types';
+import { i18n } from '../i18n';
 
 export interface TaxonomyOption {
   id: string;
@@ -170,30 +171,62 @@ export function normalizeSpecializationIds(values: unknown): string[] {
   return out;
 }
 
+function tx(path: string, fallback: string): string {
+  const translated = i18n.t(path as any, { defaultValue: fallback }) as unknown as string;
+  return translated || fallback;
+}
+
+export function getTranslatedTaxonomyOptions(
+  group:
+    | 'roles'
+    | 'specializations'
+    | 'capabilities'
+    | 'shifts'
+    | 'supportNeeds'
+    | 'reportReasons'
+    | 'availabilityStatuses'
+    | 'transportationModes',
+  options: ReadonlyArray<{ id: string; label: string }>,
+): TaxonomyOption[] {
+  return options.map((o) => ({
+    id: o.id,
+    label: tx(`marketplace:taxonomy.${group}.${o.id}`, o.label),
+  }));
+}
+
 export function formatRoleLabel(role?: string | null): string {
-  if (!role) return 'Caregiver';
-  return ROLE_LABELS[role] ?? humanizeFallback(role);
+  if (!role) return tx('common:roles.CAREGIVER', 'Caregiver');
+  const fallback = ROLE_LABELS[role] ?? humanizeFallback(role);
+  return tx(`marketplace:taxonomy.roles.${role}`, fallback);
 }
 
 export function formatCapabilityLabel(cap: string): string {
-  return CAPABILITY_LABELS[cap] ?? humanizeFallback(cap);
+  const fallback = CAPABILITY_LABELS[cap] ?? humanizeFallback(cap);
+  return tx(`marketplace:taxonomy.capabilities.${cap}`, fallback);
 }
 
 export function formatSpecializationLabel(spec: string): string {
   const canonical = LEGACY_SPEC_ALIASES[spec.toLowerCase()] ?? spec;
-  return SPECIALIZATION_LABELS[canonical] ?? humanizeFallback(spec);
+  const fallback = SPECIALIZATION_LABELS[canonical] ?? humanizeFallback(spec);
+  return tx(`marketplace:taxonomy.specializations.${canonical}`, fallback);
 }
 
 export function formatShiftLabel(shift: string): string {
   const canonical = LEGACY_SHIFT_ALIASES[shift.toLowerCase()] ?? shift;
-  return SHIFT_LABELS[canonical] ?? humanizeFallback(shift);
+  const fallback = SHIFT_LABELS[canonical] ?? humanizeFallback(shift);
+  return tx(`marketplace:taxonomy.shifts.${canonical}`, fallback);
+}
+
+export function formatSupportNeedLabel(need: string): string {
+  const fallback = SUPPORT_NEED_LABELS[need] ?? humanizeFallback(need);
+  return tx(`marketplace:taxonomy.supportNeeds.${need}`, fallback);
 }
 
 export function formatCareTag(tag: string): string {
-  if (SPECIALIZATION_LABELS[tag]) return SPECIALIZATION_LABELS[tag];
-  if (CAPABILITY_LABELS[tag]) return CAPABILITY_LABELS[tag];
-  if (SHIFT_LABELS[tag]) return SHIFT_LABELS[tag];
+  if (SPECIALIZATION_LABELS[tag]) return formatSpecializationLabel(tag);
+  if (CAPABILITY_LABELS[tag]) return formatCapabilityLabel(tag);
+  if (SHIFT_LABELS[tag]) return formatShiftLabel(tag);
   const specAlias = LEGACY_SPEC_ALIASES[tag.toLowerCase()];
-  if (specAlias) return SPECIALIZATION_LABELS[specAlias];
+  if (specAlias) return formatSpecializationLabel(specAlias);
   return tag.includes('_') ? humanizeFallback(tag) : tag;
 }

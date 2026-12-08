@@ -32,6 +32,9 @@ import {
   type MissingLocationRequirement,
 } from '../../utils/locationTask';
 import { formatLocalYYYYMMDD } from '../../utils/dateUtils';
+import { useAppTranslation } from '../../i18n';
+import { formatLocalizedTime } from '../../i18n/formatting';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 import {
   formatTimeDisplay,
   isEarlyOccurrenceCompletion,
@@ -68,6 +71,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     setSuppressEarlyRoutineConfirmation,
   } = useAuth();
   const { mode, colors } = useTheme();
+  const { t, i18n } = useAppTranslation(['patient', 'routines', 'safety', 'common']);
   const insets = useSafeAreaInsets();
   const isFocused = useIsFocused();
   const { setActivePatientId } = usePatientTracking();
@@ -298,7 +302,11 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
     async (occurrenceId: string) => {
       if (!patientId || submittingIdRef.current !== null || earlyOccurrence) return;
       const target = occurrences.find((o) => o.id === occurrenceId);
-      if (!target || !['SCHEDULED', 'ONGOING'].includes(target.status)) return;
+      const canCompleteTarget =
+        target &&
+        (['SCHEDULED', 'ONGOING'].includes(target.status) ||
+          (target.status === 'OVERDUE' && target.category !== 'MEDICATION'));
+      if (!canCompleteTarget) return;
       if (
         isEarlyOccurrenceCompletion(target) &&
         (target.category === 'MEDICATION' || !suppressEarlyRoutineConfirmation)
@@ -532,19 +540,19 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
             >
               <Text
                 className="font-inter-semibold text-sm"
-                style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+                style={[{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }, getIndicSafeTextStyle(14)]}
               >
-                Location sharing is on, but device location needs attention
+                {t('safety:permissions.foregroundTitle')}
               </Text>
               <Text
                 className="font-inter-regular text-xs"
-                style={{ color: mode === 'dark' ? '#FCD34D' : '#78350F' }}
+                style={[{ color: mode === 'dark' ? '#FCD34D' : '#78350F' }, getIndicSafeTextStyle(12, { latinRatio: 1.48 })]}
               >
                 {locationWarningMissing.includes('SERVICES_OFF')
-                  ? 'Turn on device Location Services so your care circle can receive safety updates.'
+                  ? t('safety:permissions.foregroundBody')
                   : locationWarningMissing.includes('FOREGROUND_DENIED')
-                    ? 'Allow location access in Location & Privacy settings for safety monitoring.'
-                    : 'Allow background ("Always") location access so safety monitoring continues when the app is closed.'}
+                    ? t('safety:permissions.foregroundBody')
+                    : t('safety:permissions.backgroundBody')}
               </Text>
               <View className="flex-row items-center gap-4">
                 <Pressable
@@ -554,14 +562,14 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
                     navigation.navigate('PatientLocationScreen');
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel="Open location settings"
+                  accessibilityLabel={t('common:actions.openSettings')}
                   className="min-h-[36px] justify-center"
                 >
                   <Text
                     className="font-inter-semibold text-xs"
-                    style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}
+                    style={[{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }, getIndicSafeTextStyle(12)]}
                   >
-                    Open location settings
+                    {t('common:actions.openSettings')}
                   </Text>
                 </Pressable>
                 <Pressable
@@ -570,22 +578,22 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
                     setLocationWarningMissing([]);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel="Dismiss location availability warning"
+                  accessibilityLabel={t('common:actions.dismiss')}
                   className="min-h-[36px] justify-center"
                 >
                   <Text
                     className="font-inter-semibold text-xs"
-                    style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+                    style={[{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }, getIndicSafeTextStyle(12)]}
                   >
-                    Dismiss
+                    {t('common:actions.dismiss')}
                   </Text>
                 </Pressable>
               </View>
             </View>
           )}
 
-          <Text className="font-inter-semibold text-[20px] leading-[27px] mb-3" style={{ color: colors.textPrimary }}>
-            Current routine
+          <Text className="font-inter-semibold text-[20px] mb-3" style={[{ color: colors.textPrimary }, getIndicSafeTextStyle(20, { latinRatio: 1.38 })]}>
+            {t('routines:patientCard.upNext')}
           </Text>
           {syncConflicts.length > 0 && (
             <View
@@ -598,30 +606,30 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
             >
               <Text
                 className="font-inter-semibold text-sm"
-                style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+                style={[{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }, getIndicSafeTextStyle(14)]}
               >
-                {syncConflicts.length} offline routine change(s) could not sync
+                {t('patient:home.syncConflictsTitle', { count: syncConflicts.length })}
               </Text>
               {syncConflicts.slice(0, 3).map((conflict) => (
                 <Text
                   key={conflict.clientOpId}
                   className="font-inter-regular text-xs"
-                  style={{ color: mode === 'dark' ? '#FCD34D' : '#78350F' }}
+                  style={[{ color: mode === 'dark' ? '#FCD34D' : '#78350F' }, getIndicSafeTextStyle(12, { latinRatio: 1.48 })]}
                 >
-                  • {conflict.title || 'Routine'}: {conflict.reason}
+                  • {conflict.title || t('routines:categories.GENERAL')}: {conflict.reason}
                 </Text>
               ))}
               <Pressable
                 onPress={dismissSyncConflicts}
                 accessibilityRole="button"
-                accessibilityLabel="Dismiss sync notices"
+                accessibilityLabel={t('common:actions.dismiss')}
                 className="self-start min-h-[36px] justify-center px-1"
               >
                 <Text
                   className="font-inter-semibold text-xs"
-                  style={{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }}
+                  style={[{ color: mode === 'dark' ? '#FDE68A' : '#92400E' }, getIndicSafeTextStyle(12)]}
                 >
-                  Dismiss
+                  {t('common:actions.dismiss')}
                 </Text>
               </Pressable>
             </View>
@@ -631,26 +639,26 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
               className="mb-3 rounded-xl border p-3 flex-row items-center gap-3"
               style={{ borderColor: colors.borderSubtle, backgroundColor: colors.surface }}
             >
-              <Text className="flex-1 font-inter-regular text-sm" style={{ color: colors.textSecondary }}>
+              <Text className="flex-1 font-inter-regular text-sm" style={[{ color: colors.textSecondary }, getIndicSafeTextStyle(14, { latinRatio: 1.45 })]}>
                 {isOfflineMode
-                  ? `Offline mode${staleAt || offlineCachedAt ? ` · Saved ${new Date(staleAt ?? offlineCachedAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : ''}${pendingSyncCount > 0 ? ` · ${pendingSyncCount} pending sync` : ''}`
+                  ? `${t('common:account.offlineBanner')}${staleAt || offlineCachedAt ? ` · ${formatLocalizedTime(new Date(staleAt ?? offlineCachedAt!), i18n.language)}` : ''}${pendingSyncCount > 0 ? ` · ${t('common:account.syncPendingBanner')} (${pendingSyncCount})` : ''}`
                   : routineError
-                    ? 'Could not refresh. Showing cached routines.'
+                    ? t('patient:home.offlineCachedMsg', { time: formatLocalizedTime(new Date(), i18n.language) })
                     : pendingSyncCount > 0
-                      ? `${pendingSyncCount} routine change(s) queued to sync.`
-                      : `Showing cached routines saved ${new Date(staleAt!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
+                      ? t('patient:home.offlinePendingCount', { count: pendingSyncCount })
+                      : t('patient:home.offlineCachedMsg', { time: formatLocalizedTime(new Date(staleAt!), i18n.language) })}
               </Text>
               <Pressable
                 onPress={() => void fetchHomeData(true)}
                 disabled={isBusy}
                 accessibilityRole="button"
-                accessibilityLabel="Retry refreshing routines"
+                accessibilityLabel={t('common:actions.retry')}
                 accessibilityState={{ disabled: isBusy, busy: isBusy }}
                 className="min-h-[44px] justify-center px-2"
                 style={{ opacity: isBusy ? 0.65 : 1 }}
               >
-                <Text className="font-inter-semibold text-sm" style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}>
-                  Retry
+                <Text className="font-inter-semibold text-sm" style={[{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }, getIndicSafeTextStyle(14)]}>
+                  {t('common:actions.retry')}
                 </Text>
               </Pressable>
             </View>
@@ -682,14 +690,17 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
         <View className="flex-1 justify-center px-5" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}>
           <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
             <View accessibilityViewIsModal className="rounded-[24px] p-5 gap-4 w-full max-w-[440px] self-center" style={{ backgroundColor: colors.surface }}>
-              <Text accessibilityRole="header" className="font-inter-semibold text-[24px]" style={{ color: colors.textPrimary }}>Finished early?</Text>
-              <Text className="font-inter-regular text-base" style={{ color: colors.textSecondary }}>
-                {earlyOccurrence?.title} is scheduled for {formatTimeDisplay(earlyOccurrence?.scheduled_time || '')}. Have you already finished it?
+              <Text accessibilityRole="header" className="font-inter-semibold text-[24px]" style={[{ color: colors.textPrimary }, getIndicSafeTextStyle(24)]}>{t('routines:patientCard.earlyRoutineTitle')}</Text>
+              <Text className="font-inter-regular text-base" style={[{ color: colors.textSecondary }, getIndicSafeTextStyle(16, { latinRatio: 1.48 })]}>
+                {t('routines:patientCard.earlyRoutineBody', {
+                  title: earlyOccurrence?.title || '',
+                  time: formatTimeDisplay(earlyOccurrence?.scheduled_time || ''),
+                })}
               </Text>
               {earlyOccurrence?.category !== 'MEDICATION' && !isOfflineMode && (
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: muteEarly }} onPress={() => setMuteEarly((v) => !v)} className="min-h-[48px] flex-row items-center gap-3">
                   <Text className="text-[24px]" style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}>{muteEarly ? '☑' : '☐'}</Text>
-                  <Text className="flex-1 font-inter-medium text-[15px]" style={{ color: colors.textPrimary }}>Don't ask again for non-medication routines</Text>
+                  <Text className="flex-1 font-inter-medium text-[15px]" style={[{ color: colors.textPrimary }, getIndicSafeTextStyle(15)]}>{t('routines:patientCard.earlyConfirmMute')}</Text>
                 </Pressable>
               )}
               <Pressable
@@ -704,7 +715,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
                   void completeRoutine(target.id);
                 }}
               >
-                <Text className="font-inter-semibold text-base text-white">Yes, mark as done</Text>
+                <Text className="font-inter-semibold text-base text-white" style={getIndicSafeTextStyle(16)}>{t('routines:patientCard.earlyConfirmYes')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -712,7 +723,7 @@ export const PatientHomeScreen: React.FC<Props> = ({ navigation, route }) => {
                 className="min-h-[48px] items-center justify-center rounded-[14px]"
                 style={{ backgroundColor: mode === 'dark' ? '#203E32' : '#E4F3EC' }}
               >
-                <Text className="font-inter-semibold text-base" style={{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }}>Not yet</Text>
+                <Text className="font-inter-semibold text-base" style={[{ color: mode === 'dark' ? '#6EE7B7' : '#0E7A67' }, getIndicSafeTextStyle(16)]}>{t('common:actions.cancel')}</Text>
               </Pressable>
             </View>
           </ScrollView>

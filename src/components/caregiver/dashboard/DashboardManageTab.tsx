@@ -213,8 +213,8 @@ export const DashboardManageTab: React.FC<Props> = ({
       await onRefresh();
     } catch (err: any) {
       Alert.alert(
-        'Undo failed',
-        err?.response?.data?.message || err?.message || 'Could not undo occurrence completion.',
+        t('routines:shared.undoFailedTitle'),
+        translateApiError(err, t, 'routines:shared.undoFailedBody'),
       );
     } finally {
       setSigningOffId(null);
@@ -225,12 +225,12 @@ export const DashboardManageTab: React.FC<Props> = ({
     if (!perms.canSignOffOccurrence) return;
     const target = occurrences.find((o) => o.id === occurrenceId);
     Alert.alert(
-      'Undo completion?',
-      `Mark "${target?.title || 'this routine'}" as not completed yet?`,
+      t('routines:shared.undoConfirmTitle'),
+      t('routines:shared.undoConfirmBody', { title: target?.title || t('routines:shared.thisRoutineFallback') }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('common:actions.cancel'), style: 'cancel' },
         {
-          text: 'Undo completion',
+          text: t('routines:manage.undoCompletion'),
           style: 'destructive',
           onPress: () => {
             void performUndo(occurrenceId);
@@ -255,7 +255,7 @@ export const DashboardManageTab: React.FC<Props> = ({
           >
             <Feather name="list" size={14} color="#0E7A67" />
             <Text className="text-xs font-inter-bold ml-1.5" style={{ color: '#0E7A67' }}>
-              Open Routines
+              {t('caregiver:manageTab.openRoutinesBtn')}
             </Text>
           </TouchableOpacity>
 
@@ -267,7 +267,7 @@ export const DashboardManageTab: React.FC<Props> = ({
               style={{ backgroundColor: '#0E7A67' }}
             >
               <Feather name="plus" size={14} color="#FFFFFF" />
-              <Text className="text-xs font-inter-bold text-white ml-1.5">Add routine</Text>
+              <Text className="text-xs font-inter-bold text-white ml-1.5">{t('routines:manage.addRoutine')}</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -295,7 +295,7 @@ export const DashboardManageTab: React.FC<Props> = ({
                   activeTab === 'daily_flow' ? '#FFFFFF' : theme.colors.textSecondary,
               }}
             >
-              Today&apos;s Flow
+              {t('routines:shared.todayFlowTab')}
             </Text>
           </TouchableOpacity>
 
@@ -315,7 +315,7 @@ export const DashboardManageTab: React.FC<Props> = ({
                   activeTab === 'care_plan' ? '#FFFFFF' : theme.colors.textSecondary,
               }}
             >
-              Care Plan ({templates.length})
+              {t('caregiver:manageTab.carePlanCount', { count: templates.length })}
             </Text>
           </TouchableOpacity>
         </View>
@@ -328,7 +328,7 @@ export const DashboardManageTab: React.FC<Props> = ({
             className="text-xs font-inter-medium mt-2"
             style={{ color: theme.colors.textSecondary }}
           >
-            Syncing routines...
+            {t('caregiver:manageTab.syncingRoutines')}
           </Text>
         </View>
       ) : activeTab === 'care_plan' ? (
@@ -353,8 +353,8 @@ export const DashboardManageTab: React.FC<Props> = ({
           onEditRoutine={!perms.permissionsLoading && perms.canEditRoutine ? handleEditRoutine : undefined}
           onToggleActive={!perms.permissionsLoading && perms.canToggleRoutineActive ? (r) => void handleToggleActive(r) : undefined}
           onDeleteRoutine={!perms.permissionsLoading && perms.canDeleteRoutine ? handleDeleteRoutine : undefined}
-          emptyTitle="No care plan templates"
-          emptyDescription={`Active and paused care plan templates for ${patientName} are listed here.`}
+          emptyTitle={t('caregiver:manageTab.emptyTemplatesTitle')}
+          emptyDescription={t('caregiver:manageTab.emptyTemplatesDesc', { name: patientName })}
         />
       ) : (
         <ScrollView
@@ -375,12 +375,12 @@ export const DashboardManageTab: React.FC<Props> = ({
               borderColor: '#A7DDD0',
             }}
           >
-            <View>
+            <View className="flex-1 pr-3">
               <Text className="font-inter-bold text-sm" style={{ color: '#105C49' }}>
-                Daily Progress
+                {t('caregiver:manageTab.dailyProgressTitle')}
               </Text>
               <Text className="font-inter-regular text-xs mt-0.5" style={{ color: '#0E7A67' }}>
-                {completedCount} of {totalTasks} routines completed
+                {t('caregiver:manageTab.completedCountDesc', { done: completedCount, total: totalTasks })}
               </Text>
             </View>
             <View
@@ -404,13 +404,13 @@ export const DashboardManageTab: React.FC<Props> = ({
                 className="font-inter-bold text-base mt-2.5"
                 style={{ color: theme.colors.textPrimary }}
               >
-                No routines for today
+                {t('caregiver:manageTab.noRoutinesTodayTitle')}
               </Text>
               <Text
                 className="font-inter-regular text-xs text-center mt-1"
                 style={{ color: theme.colors.textSecondary }}
               >
-                Scheduled routines for {patientName} will appear here.
+                {t('caregiver:manageTab.noRoutinesTodayDesc', { name: patientName })}
               </Text>
             </View>
           ) : (

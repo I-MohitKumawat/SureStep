@@ -23,6 +23,9 @@ import {
   type SettingsIcon,
   useSettingsPalette,
 } from '../../components/patient/settings/PatientSettingsUI';
+import i18n, { useAppTranslation } from '../../i18n';
+import { formatLocalizedDate } from '../../i18n/formatting';
+import { translateApiError } from '../../i18n/errorMap';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientPersonalDetailsScreen'>;
 
@@ -114,7 +117,7 @@ function Field({
           style={{ backgroundColor: p.soft, borderColor: p.border, color: p.text }}
         />
       ) : (
-        <SettingsText muted>{value || 'Not provided'}</SettingsText>
+        <SettingsText muted>{value || i18n.t('patient:personalDetails.notProvided')}</SettingsText>
       )}
     </View>
   );
@@ -128,7 +131,7 @@ function displayDate(value: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const date = new Date(`${value}T00:00:00Z`);
   if (!Number.isFinite(date.getTime())) return value;
-  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return formatLocalizedDate(date, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
 function DetailRow({ icon, label, value }: { icon: SettingsIcon; label: string; value: string }) {
@@ -141,7 +144,7 @@ function DetailRow({ icon, label, value }: { icon: SettingsIcon; label: string; 
       <View className="flex-1 gap-1">
         <Text className="font-inter-regular text-[13px]" style={{ color: p.muted }}>{label}</Text>
         <Text className="font-inter-medium text-[16px] leading-[23px]" style={{ color: value.trim() ? p.text : p.muted }}>
-          {value.trim() || 'Not provided'}
+          {value.trim() || i18n.t('patient:personalDetails.notProvided')}
         </Text>
       </View>
     </View>
@@ -150,7 +153,7 @@ function DetailRow({ icon, label, value }: { icon: SettingsIcon; label: string; 
 
 function DetailTags({ values, options }: { values: string[]; options: { id: string; label: string }[] }) {
   const p = useSettingsPalette();
-  if (!values.length) return <SettingsText muted>Not provided</SettingsText>;
+  if (!values.length) return <SettingsText muted>{i18n.t('patient:personalDetails.notProvided')}</SettingsText>;
   return (
     <View className="flex-row flex-wrap gap-2">
       {Array.from(new Set(values)).map((value) => (
@@ -164,66 +167,87 @@ function DetailTags({ values, options }: { values: string[]; options: { id: stri
   );
 }
 
-function ProfileOverview({ profile, photo, offline, onEdit }: {
+function ProfileOverview({
+  profile,
+  photo,
+  offline,
+  onEdit,
+  livingOptions,
+  careNeedsOptions,
+  safetyConcernsOptions,
+}: {
   profile: ProfileForm;
   photo?: string | null;
   offline: boolean;
   onEdit: () => void;
+  livingOptions: { id: string; label: string }[];
+  careNeedsOptions: { id: string; label: string }[];
+  safetyConcernsOptions: { id: string; label: string }[];
 }) {
+  const { t } = useAppTranslation('patient');
   const p = useSettingsPalette();
   const hasContact = !!(profile.emergName || profile.emergPhone || profile.emergRel);
   return (
     <>
-      {offline && <SettingsNotice message="You're offline. Only previously saved details are available. Connect to the internet to edit your profile." />}
+      {offline && <SettingsNotice message={t('personalDetails.offlineBanner')} />}
       <SettingsCard style={{ padding: 20 }}>
         <View className="items-center gap-3 py-2">
-          <SettingsAvatar name={profile.name || 'Your profile'} uri={photo} size={84} />
+          <SettingsAvatar name={profile.name || t('personalDetails.yourProfileFallback')} uri={photo} size={84} />
           <Text className="font-inter-semibold text-[23px] leading-[30px] text-center" style={{ color: p.text }}>
-            {profile.name || 'Your profile'}
+            {profile.name || t('personalDetails.yourProfileFallback')}
           </Text>
           {!!profile.city && <View className="flex-row items-center gap-1"><Ionicons name="location-outline" size={17} color={p.muted} /><Text className="font-inter-regular text-[14px]" style={{ color: p.muted }}>{profile.city}</Text></View>}
         </View>
-        <SettingsButton label="Edit details" icon="create-outline" onPress={onEdit} disabled={offline} />
+        <SettingsButton label={t('personalDetails.editDetails')} icon="create-outline" onPress={onEdit} disabled={offline} />
       </SettingsCard>
       <SettingsCard>
-        <SettingsHeading>About me</SettingsHeading>
-        <DetailRow icon="calendar-outline" label="Date of birth" value={displayDate(profile.dob)} />
+        <SettingsHeading>{t('personalDetails.aboutMe')}</SettingsHeading>
+        <DetailRow icon="calendar-outline" label={t('personalDetails.dob')} value={displayDate(profile.dob)} />
         <SettingsDivider />
-        <DetailRow icon="person-outline" label="Gender" value={profile.gender} />
+        <DetailRow
+          icon="person-outline"
+          label={t('personalDetails.gender')}
+          value={
+            profile.gender
+              ? (t as any)(`personalDetails.genders.${profile.gender}`, { defaultValue: profile.gender })
+              : ''
+          }
+        />
         <SettingsDivider />
-        <DetailRow icon="globe-outline" label="Preferred language" value={displayOption(profile.language, CORE_SUPPORTED_LANGUAGES.map(v => ({ id: v.code, label: v.name })))} />
+        <DetailRow icon="globe-outline" label={t('personalDetails.preferredLanguage')} value={displayOption(profile.language, CORE_SUPPORTED_LANGUAGES.map(v => ({ id: v.code, label: `${v.nativeName} (${v.name})` })))} />
       </SettingsCard>
       {!offline && <>
         <SettingsCard>
-          <SettingsHeading>Living situation</SettingsHeading>
-          <DetailRow icon="location-outline" label="City" value={profile.city} />
+          <SettingsHeading>{t('personalDetails.livingSituation')}</SettingsHeading>
+          <DetailRow icon="location-outline" label={t('personalDetails.city')} value={profile.city} />
           <SettingsDivider />
-          <DetailRow icon="home-outline" label="Living arrangement" value={displayOption(profile.living, LIVING_OPTIONS)} />
+          <DetailRow icon="home-outline" label={t('personalDetails.livingArrangement')} value={displayOption(profile.living, livingOptions)} />
         </SettingsCard>
         <SettingsCard>
-          <SettingsHeading>Care needs</SettingsHeading>
-          <DetailTags values={profile.careNeeds} options={CARE_NEEDS_OPTIONS} />
+          <SettingsHeading>{t('personalDetails.careNeeds')}</SettingsHeading>
+          <DetailTags values={profile.careNeeds} options={careNeedsOptions} />
         </SettingsCard>
         <SettingsCard>
-          <SettingsHeading>Safety concerns</SettingsHeading>
-          <DetailTags values={profile.safetyConcerns} options={SAFETY_CONCERNS_OPTIONS} />
+          <SettingsHeading>{t('personalDetails.safetyConcerns')}</SettingsHeading>
+          <DetailTags values={profile.safetyConcerns} options={safetyConcernsOptions} />
         </SettingsCard>
       </>}
       <SettingsCard>
-        <SettingsHeading>Emergency contact</SettingsHeading>
+        <SettingsHeading>{t('personalDetails.emergencyContact')}</SettingsHeading>
         {hasContact ? <>
-          <DetailRow icon="person-outline" label="Name" value={profile.emergName} />
+          <DetailRow icon="person-outline" label={t('personalDetails.contactName')} value={profile.emergName} />
           <SettingsDivider />
-          <DetailRow icon="call-outline" label="Phone number" value={profile.emergPhone} />
+          <DetailRow icon="call-outline" label={t('personalDetails.phoneNumber')} value={profile.emergPhone} />
           <SettingsDivider />
-          <DetailRow icon="people-outline" label="Relationship" value={profile.emergRel} />
-        </> : <SettingsText muted>{offline ? 'No cached emergency contact available.' : 'No emergency contact provided.'}</SettingsText>}
+          <DetailRow icon="people-outline" label={t('personalDetails.relationship')} value={profile.emergRel} />
+        </> : <SettingsText muted>{offline ? t('personalDetails.noCachedEmergency') : t('personalDetails.noEmergencyProvided')}</SettingsText>}
       </SettingsCard>
     </>
   );
 }
 
 export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) => {
+  const { t } = useAppTranslation('patient');
   const p = useSettingsPalette();
   const {
     user,
@@ -285,7 +309,7 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
     setError(null);
 
     if (!patientId) {
-      setError('Sign in to view your personal details.');
+      setError(i18n.t('patient:personalDetails.signInPrompt'));
       setLoading(false);
       return;
     }
@@ -365,7 +389,7 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
       }
     } catch {
       if (id === seq.current && !savedRef.current) {
-        setError('Could not load your details. Try again before editing.');
+        setError(i18n.t('patient:personalDetails.loadError'));
       }
     } finally {
       if (id === seq.current) {
@@ -402,7 +426,7 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
   const save = async () => {
     if (!saved || !editing || savingRef.current || isOfflineMode) return;
     if (!form.name.trim()) {
-      setError('Enter your full name.');
+      setError(t('personalDetails.nameRequired'));
       return;
     }
     const cleanDob = form.dob.trim();
@@ -413,14 +437,14 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         new Date(cleanDob).toISOString().slice(0, 10) !== cleanDob ||
         new Date(cleanDob) > new Date())
     ) {
-      setError('Enter a valid date of birth in YYYY-MM-DD format.');
+      setError(t('personalDetails.invalidDob'));
       return;
     }
     const cleanEmergPhone = form.emergPhone.trim();
     if (cleanEmergPhone) {
       const digits = cleanEmergPhone.replace(/\D/g, '');
       if (digits.length < 7 || digits.length > 15) {
-        setError('Enter a valid emergency contact phone number (7–15 digits) or leave it blank.');
+        setError(t('personalDetails.invalidEmergPhone'));
         return;
       }
     }
@@ -458,9 +482,9 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
       });
       setEditing(false);
       await refreshUser();
-      Alert.alert('Saved', 'Your personal details have been updated.');
+      Alert.alert(t('personalDetails.savedTitle'), t('personalDetails.savedBody'));
     } catch (e: any) {
-      setError(e?.response?.data?.error?.message || 'Could not update your details.');
+      setError(translateApiError(e, t, 'patient:personalDetails.updateErrorFallback'));
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -502,7 +526,7 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         ))
       ) : (
         <SettingsText muted>
-          {options.find((o) => o.id === form[key])?.label || form[key] || 'Not provided'}
+          {options.find((o) => o.id === form[key])?.label || form[key] || t('personalDetails.notProvided')}
         </SettingsText>
       )}
     </View>
@@ -535,14 +559,27 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
     ) : (
       <SettingsText muted>
         {form[key].map((id) => options.find((o) => o.id === id)?.label || id).join(', ') ||
-          'Not provided'}
+          t('personalDetails.notProvided')}
       </SettingsText>
     );
 
+  const translatedLivingOptions = LIVING_OPTIONS.map((o) => ({
+    id: o.id,
+    label: (t as any)(`personalDetails.living.${o.id}`, { defaultValue: o.label }),
+  }));
+  const translatedCareNeedsOptions = CARE_NEEDS_OPTIONS.map((o) => ({
+    id: o.id,
+    label: (t as any)(`personalDetails.needs.${o.id}`, { defaultValue: o.label }),
+  }));
+  const translatedSafetyConcernsOptions = SAFETY_CONCERNS_OPTIONS.map((o) => ({
+    id: o.id,
+    label: (t as any)(`personalDetails.safety.${o.id}`, { defaultValue: o.label }),
+  }));
+
   return (
     <SettingsPage
-      title="Personal details"
-      subtitle={editing ? 'Update only what you want to change.' : 'Your profile and care information.'}
+      title={t('personalDetails.title')}
+      subtitle={editing ? t('personalDetails.subtitleEdit') : t('personalDetails.subtitleView')}
       patientId={patientId || null}
       onBack={() => {
         if (!saving) navigation.goBack();
@@ -551,10 +588,10 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
         saved && editing && !isOfflineMode ? (
           <View className="gap-2">
             {error && <SettingsNotice error message={error} />}
-            <SettingsButton label="Save changes" icon="checkmark-outline" busy={saving} onPress={() => void save()} />
+            <SettingsButton label={t('common:actions.saveChanges')} icon="checkmark-outline" busy={saving} onPress={() => void save()} />
             <SettingsButton
               secondary
-              label="Cancel"
+              label={t('common:actions.cancel')}
               disabled={saving}
               onPress={() => {
                 setForm(saved);
@@ -569,18 +606,21 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
       {loading ? (
         <SettingsCard>
           <ActivityIndicator color={p.accent} />
-          <SettingsText muted>Loading details…</SettingsText>
+          <SettingsText muted>{t('personalDetails.loadingDetails')}</SettingsText>
         </SettingsCard>
       ) : !saved ? (
         <SettingsCard>
-          <SettingsNotice error message={error || 'Details unavailable.'} />
-          <SettingsButton secondary label="Try again" onPress={() => void load(true)} />
+          <SettingsNotice error message={error || t('personalDetails.detailsUnavailable')} />
+          <SettingsButton secondary label={t('common:actions.tryAgain')} onPress={() => void load(true)} />
         </SettingsCard>
       ) : !editing || isOfflineMode ? (
         <ProfileOverview
           profile={saved}
           photo={user?.photo_url}
           offline={isOfflineMode}
+          livingOptions={translatedLivingOptions}
+          careNeedsOptions={translatedCareNeedsOptions}
+          safetyConcernsOptions={translatedSafetyConcernsOptions}
           onEdit={() => {
             if (isOfflineMode) return;
             setForm(saved);
@@ -591,41 +631,44 @@ export const PatientPersonalDetailsScreen: React.FC<Props> = ({ navigation }) =>
       ) : (
         <>
           <SettingsCard>
-            <SettingsHeading>About me</SettingsHeading>
-            {field('name', 'Full name')}
-            {field('dob', 'Date of birth', 'YYYY-MM-DD')}
+            <SettingsHeading>{t('personalDetails.aboutMe')}</SettingsHeading>
+            {field('name', t('personalDetails.fullName'))}
+            {field('dob', t('personalDetails.dob'), t('personalDetails.dobPlaceholder'))}
             {choiceList(
               'gender',
-              'Gender',
-              GENDER_OPTIONS.map((v) => ({ id: v, label: v })),
+              t('personalDetails.gender'),
+              GENDER_OPTIONS.map((v) => ({
+                id: v,
+                label: (t as any)(`personalDetails.genders.${v}`, { defaultValue: v }),
+              })),
             )}
             {choiceList(
               'language',
-              'Preferred language',
-              CORE_SUPPORTED_LANGUAGES.map((v) => ({ id: v.code, label: v.name })),
+              t('personalDetails.preferredLanguage'),
+              CORE_SUPPORTED_LANGUAGES.map((v) => ({ id: v.code, label: `${v.nativeName} (${v.name})` })),
             )}
           </SettingsCard>
           <SettingsCard>
-            <SettingsHeading>Living situation</SettingsHeading>
-            {field('city', 'City')}
-            {choiceList('living', 'Living arrangement', LIVING_OPTIONS)}
+            <SettingsHeading>{t('personalDetails.livingSituation')}</SettingsHeading>
+            {field('city', t('personalDetails.city'))}
+            {choiceList('living', t('personalDetails.livingArrangement'), translatedLivingOptions)}
           </SettingsCard>
           <SettingsCard>
-            <SettingsHeading>Care needs</SettingsHeading>
-            {multi('careNeeds', CARE_NEEDS_OPTIONS)}
+            <SettingsHeading>{t('personalDetails.careNeeds')}</SettingsHeading>
+            {multi('careNeeds', translatedCareNeedsOptions)}
           </SettingsCard>
           <SettingsCard>
-            <SettingsHeading>Safety concerns</SettingsHeading>
-            {multi('safetyConcerns', SAFETY_CONCERNS_OPTIONS)}
+            <SettingsHeading>{t('personalDetails.safetyConcerns')}</SettingsHeading>
+            {multi('safetyConcerns', translatedSafetyConcernsOptions)}
           </SettingsCard>
           <SettingsCard>
-            <SettingsHeading>Emergency contact</SettingsHeading>
+            <SettingsHeading>{t('personalDetails.emergencyContact')}</SettingsHeading>
             <SettingsText muted>
-              Optional contact information. Leave fields blank to remove an existing contact.
+              {t('personalDetails.emergencyOptionalHint')}
             </SettingsText>
-            {field('emergName', 'Name')}
-            {field('emergPhone', 'Phone number', undefined, true)}
-            {field('emergRel', 'Relationship')}
+            {field('emergName', t('personalDetails.contactName'))}
+            {field('emergPhone', t('personalDetails.phoneNumber'), undefined, true)}
+            {field('emergRel', t('personalDetails.relationship'))}
           </SettingsCard>
         </>
       )}

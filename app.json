@@ -39,7 +39,8 @@
       "expo-notifications",
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
-      "@maplibre/maplibre-react-native"
+      "@maplibre/maplibre-react-native",
+      "expo-localization"
     ],
     "android": {
       "softwareKeyboardLayoutMode": "resize",
@@ -78,7 +79,8 @@
         "NSLocationWhenInUseUsageDescription": "SureStep needs location access to show the patient's position on the map.",
         "UIBackgroundModes": [
           "location",
-          "fetch"
+          "fetch",
+          "remote-notification"
         ]
       },
       "bundleIdentifier": "com.anonymous.surestep"

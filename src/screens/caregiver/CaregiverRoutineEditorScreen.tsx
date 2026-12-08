@@ -14,11 +14,13 @@ import { useRoutineEditor } from '../../hooks/useRoutineEditor';
 import { useRoutinePermissions } from '../../hooks/useRoutinePermissions';
 import { useTheme } from '../../theme/ThemeContext';
 import type { CaregiverStackParams } from '../../types/navigation.types';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<CaregiverStackParams, 'CaregiverRoutineEditorScreen'>;
 
 export const CaregiverRoutineEditorScreen: React.FC<Props> = ({ route, navigation }) => {
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'common']);
   const patientId = route.params?.patientId ?? '';
   const patientName = route.params?.patientName;
   const mode = route.params?.mode ?? 'create';
@@ -53,7 +55,7 @@ export const CaregiverRoutineEditorScreen: React.FC<Props> = ({ route, navigatio
       >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common:actions.back')}
           className="p-2 rounded-xl"
         >
           <Feather name="arrow-left" size={20} color={theme.colors.textPrimary} />
@@ -62,7 +64,7 @@ export const CaregiverRoutineEditorScreen: React.FC<Props> = ({ route, navigatio
           className="text-base font-bold"
           style={{ color: theme.colors.textPrimary }}
         >
-          {mode === 'edit' ? 'Edit Patient Routine' : 'New Patient Routine'}
+          {mode === 'edit' ? t('routines:editor.editPatientRoutine') : t('routines:editor.newPatientRoutine')}
         </Text>
         <View className="w-9" />
       </View>
@@ -78,20 +80,20 @@ export const CaregiverRoutineEditorScreen: React.FC<Props> = ({ route, navigatio
             className="text-base font-bold text-center mt-3"
             style={{ color: theme.colors.textPrimary }}
           >
-            Permission required
+            {t('routines:editor.permissionRequiredTitle')}
           </Text>
           <Text
             className="text-xs text-center mt-1.5"
             style={{ color: theme.colors.textSecondary }}
           >
-            You need an active Care Circle assignment and the Manage Routines permission from the family to create or edit routines for this patient.
+            {t('routines:editor.caregiverPermissionBody')}
           </Text>
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             className="mt-5 px-5 py-2.5 rounded-xl"
             style={{ backgroundColor: '#0E7A67' }}
           >
-            <Text className="text-xs font-bold text-white">Go Back</Text>
+            <Text className="text-xs font-bold text-white">{t('common:actions.goBack')}</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -101,7 +103,7 @@ export const CaregiverRoutineEditorScreen: React.FC<Props> = ({ route, navigatio
           canSubmit={canAccess}
           canDelete={perms.canDeleteRoutine}
           patientName={patientName}
-          submitLabel={mode === 'edit' ? 'Save Routine' : 'Create Routine'}
+          submitLabel={mode === 'edit' ? t('routines:editor.saveRoutine') : t('routines:editor.createRoutine')}
         />
       )}
     </SafeAreaView>

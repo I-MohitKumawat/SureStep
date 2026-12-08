@@ -10,6 +10,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 import { useAuth } from '../../../context/AuthContext';
+import { getActiveAppLocale, useAppTranslation } from '../../../i18n';
+import { translateApiError } from '../../../i18n/errorMap';
 import { provisionUser } from '../../../services/authService';
 import {
   updateMe,
@@ -69,6 +71,7 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
   } = route.params || {};
 
   const { firebaseUser, user, status, refreshUser } = useAuth();
+  const { t } = useAppTranslation(['onboarding', 'errors']);
 
   const [currentStep, setCurrentStep] = useState<number>(
     returnToStep || 1
@@ -217,7 +220,7 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
   const handleFinalSubmit = async () => {
     if (submitting) return;
     if (status === 'no_profile' && user?.role && user.role !== 'PATIENT') {
-      setSubmitError('Account role mismatch. Please sign out and sign in again.');
+      setSubmitError(t('onboarding:common.roleMismatchError'));
       return;
     }
 
@@ -241,13 +244,14 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
         role: 'PATIENT',
         phone: phone || undefined,
         preferred_language: preferredLanguage,
+        app_locale: getActiveAppLocale(),
       });
 
       const provisionedUser = provRes.data?.data?.user;
 
       if (!provisionedUser?.id) {
         throw new Error(
-          'Account creation failed. Please try again.'
+          t('onboarding:common.accountCreationFailed')
         );
       }
 
@@ -313,6 +317,8 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
         communication_preferences:
           state.communicationPreferences,
 
+        additional_languages: state.additionalLanguages,
+
         other_conditions: state.otherConditions,
 
         onboarding_source:
@@ -337,7 +343,7 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
       if (sessionResult.status !== 'authenticated') {
         throw new Error(
           sessionResult.error ||
-            'Your profile was saved, but the server did not mark onboarding complete. Please try again.'
+            t('onboarding:common.onboardingIncompleteError')
         );
       }
 
@@ -350,13 +356,7 @@ export const PatientOnboardingScreen: React.FC<Props> = ({
         err
       );
 
-      const message =
-        err.response?.data?.error?.message ||
-        err.response?.data?.message ||
-        err.message ||
-        'Failed to complete onboarding. Please try again.';
-
-      setSubmitError(message);
+      setSubmitError(translateApiError(err, t, 'onboarding:common.onboardingSubmitFailed'));
     } finally {
       setSubmitting(false);
     }

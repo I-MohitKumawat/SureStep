@@ -25,6 +25,8 @@ import type {
 import {
   CAPABILITY_OPTIONS,
 } from '../../../types/care.types';
+import { useAppTranslation } from '../../../i18n';
+import { formatCapabilityLabel, formatSpecializationLabel } from '../../../constants/careTaxonomy';
 
 interface Step4Props {
   careCapabilities: string[];
@@ -103,6 +105,7 @@ export const Step4Capabilities: React.FC<
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation(['onboarding', 'marketplace']);
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -158,8 +161,8 @@ export const Step4Capabilities: React.FC<
 
   return (
     <OnboardingLayout
-      title="Your care skills"
-      subtitle="Select the care you can provide."
+      title={t('onboarding:caregiverSteps.step4.title')}
+      subtitle={t('onboarding:caregiverSteps.step4.subtitle')}
       currentStep={4}
       totalSteps={9}
       iconName="fitness-outline"
@@ -191,11 +194,11 @@ export const Step4Capabilities: React.FC<
         <View className="mb-[12px] flex-row items-center justify-between gap-[8px]">
 
           <Text className="flex-1 font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
-            Care capabilities *
+            {t('onboarding:caregiverSteps.step4.capabilitiesHeading')}
           </Text>
 
           <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-            {careCapabilities.length} selected
+            {t('onboarding:shared.selectedCount', { count: careCapabilities.length })}
           </Text>
 
         </View>
@@ -212,6 +215,7 @@ export const Step4Capabilities: React.FC<
               {row.map((item) => {
                 const selected =
                   careCapabilities.includes(item.id);
+                const capLabel = formatCapabilityLabel(item.id);
 
                 return (
                   <Pressable
@@ -220,7 +224,7 @@ export const Step4Capabilities: React.FC<
                       toggleCapability(item.id)
                     }
                     accessibilityRole="checkbox"
-                    accessibilityLabel={item.label}
+                    accessibilityLabel={capLabel}
                     accessibilityState={{
                       checked: selected,
                     }}
@@ -282,7 +286,7 @@ export const Step4Capabilities: React.FC<
                           : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
-                      {item.label}
+                      {capLabel}
                     </Text>
 
                   </Pressable>
@@ -313,7 +317,7 @@ export const Step4Capabilities: React.FC<
             )
           }
           accessibilityRole="button"
-          accessibilityLabel="Condition specializations, optional"
+          accessibilityLabel={t('onboarding:caregiverSteps.step4.specializationsA11y')}
           accessibilityState={{
             expanded: showSpecializations,
           }}
@@ -333,13 +337,13 @@ export const Step4Capabilities: React.FC<
           <View className="flex-1">
 
             <Text className="font-inter-semibold text-[14px] leading-[20px] text-care-ink dark:text-[#F5F7F6]">
-              Specializations
+              {t('onboarding:caregiverSteps.step4.specializationsHeading')}
             </Text>
 
             <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
               {specializations.length > 0
-                ? `${specializations.length} selected`
-                : 'Optional'}
+                ? t('onboarding:shared.selectedCount', { count: specializations.length })
+                : t('onboarding:shared.optional')}
             </Text>
 
           </View>
@@ -365,6 +369,7 @@ export const Step4Capabilities: React.FC<
             {SPECIALIZATION_OPTIONS.map((item) => {
               const selected =
                 specializations.includes(item.id);
+              const specLabel = formatSpecializationLabel(item.id);
 
               return (
                 <Pressable
@@ -373,7 +378,7 @@ export const Step4Capabilities: React.FC<
                     toggleSpecialization(item.id)
                   }
                   accessibilityRole="checkbox"
-                  accessibilityLabel={item.label}
+                  accessibilityLabel={specLabel}
                   accessibilityState={{
                     checked: selected,
                   }}
@@ -403,7 +408,7 @@ export const Step4Capabilities: React.FC<
                         : 'text-care-ink dark:text-[#F5F7F6]'
                     }`}
                   >
-                    {item.label}
+                    {specLabel}
                   </Text>
 
                   <Ionicons

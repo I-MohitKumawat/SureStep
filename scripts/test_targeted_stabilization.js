@@ -584,9 +584,19 @@ function loadTsModuleWithMocks(relPath, customMocks = {}, customCache = cache) {
     };
     const jsxShim = {
       Fragment: 'Fragment',
-      jsx: (type, props) => ({ type, props }),
-      jsxs: (type, props) => ({ type, props }),
-      jsxDEV: (type, props) => ({ type, props }),
+      jsx: (type, props, key) => {
+        if (typeof type === 'function' && props && 'report' in props && 'owner' in props) {
+          capturedLayoutProps.push(props);
+        }
+        return { type, props, key };
+      },
+      jsxs: (type, props, key) => ({ type, props, key }),
+      jsxDEV: (type, props, key) => {
+        if (typeof type === 'function' && props && 'report' in props && 'owner' in props) {
+          capturedLayoutProps.push(props);
+        }
+        return { type, props, key };
+      },
     };
 
     const capturedLayoutProps = [];
@@ -698,6 +708,18 @@ function loadTsModuleWithMocks(relPath, customMocks = {}, customCache = cache) {
         },
         validCoords: (lat, lng) => typeof lat === 'number' && typeof lng === 'number',
       },
+      '@rel:services/locationService': {
+        __esModule: true,
+        default: {
+          getCareCircleMap: async () => ({ data: { data: { caregivers: [], familyMembers: [] } } }),
+          getTrail: async () => ({ data: { data: { pings: [] } } }),
+        },
+      },
+      '@rel:utils/geofenceUtils': {
+        fetchReliableLocationTrail: async () => [],
+        isValidSampleCoords: (lat, lng) => typeof lat === 'number' && typeof lng === 'number',
+        MAX_RELIABLE_ACCURACY_M: 50,
+      },
       '@rel:components/safety/LiveSafetyMapLayout': {
         LiveSafetyMapLayout: (props) => {
           capturedLayoutProps.push(props);
@@ -723,7 +745,7 @@ function loadTsModuleWithMocks(relPath, customMocks = {}, customCache = cache) {
       stateIdx = 0; refIdx = 0; cbIdx = 0; effIdx = 0; memoIdx = 0;
       const outer = liveScreenMod.PatientLiveSafetyScreen(props);
       assert.ok(outer && outer.props, 'PatientLiveSafetyScreen must mount ScopedPatientLiveSafetyScreen');
-      const scopeKey = outer.props.key;
+      const scopeKey = outer.key ?? outer.props.key;
       const scopedEl = outer.type(outer.props);
       await runEffects();
       stateIdx = 0; refIdx = 0; cbIdx = 0; effIdx = 0; memoIdx = 0;

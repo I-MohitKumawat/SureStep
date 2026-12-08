@@ -26,6 +26,12 @@ import { CaregiverAlertFeedScreen }       from '../screens/caregiver/CaregiverAl
 import { CaregiverProfileEditScreen }     from '../screens/caregiver/CaregiverProfileEditScreen';
 import { CaregiverSettingsScreen }        from '../screens/caregiver/CaregiverSettingsScreen';
 import { CaregiverCareCircleScreen }      from '../screens/caregiver/CaregiverCareCircleScreen';
+import { CreateCareCircleScreen }         from '../screens/family/CreateCareCircleScreen';
+import { CareCircleManageScreen }         from '../screens/family/CareCircleManageScreen';
+import { CareCircleInviteScreen }         from '../screens/family/CareCircleInviteScreen';
+import { CareCirclePermissionsScreen }    from '../screens/family/CareCirclePermissionsScreen';
+import { PatientSafeZonesScreen }         from '../screens/family/PatientSafeZonesScreen';
+import { PatientSafeZoneEditorScreen }    from '../screens/family/PatientSafeZoneEditorScreen';
 import { JoinCareCircleScreen }           from '../screens/shared/JoinCareCircleScreen';
 import { CareRequestDetailScreen }        from '../screens/shared/CareRequestDetailScreen';
 import { CareRequestsListScreen }         from '../screens/shared/CareRequestsListScreen';
@@ -50,6 +56,12 @@ const CaregiverStack: React.FC = () => (
     <Stack.Screen name="CaregiverProfileEditScreen"     component={CaregiverProfileEditScreen} />
     <Stack.Screen name="CaregiverSettingsScreen"        component={CaregiverSettingsScreen} />
     <Stack.Screen name="CaregiverCareCircleScreen"      component={CaregiverCareCircleScreen} />
+    <Stack.Screen name="CreateCareCircleScreen"         component={CreateCareCircleScreen} />
+    <Stack.Screen name="CareCircleManageScreen"         component={CareCircleManageScreen} />
+    <Stack.Screen name="CareCircleInviteScreen"         component={CareCircleInviteScreen} />
+    <Stack.Screen name="CareCirclePermissionsScreen"    component={CareCirclePermissionsScreen} />
+    <Stack.Screen name="PatientSafeZonesScreen"         component={PatientSafeZonesScreen} />
+    <Stack.Screen name="PatientSafeZoneEditorScreen"    component={PatientSafeZoneEditorScreen} />
     <Stack.Screen name="JoinCareCircleScreen"           component={JoinCareCircleScreen} />
     <Stack.Screen name="CaregiverServicesScreen" component={CaregiverServicesScreen} />
     <Stack.Screen name="CaregiverServiceEditorScreen" component={CaregiverServiceEditorScreen} />

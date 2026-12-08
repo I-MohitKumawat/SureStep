@@ -30,6 +30,19 @@ import { useTheme } from '../../theme/ThemeContext';
 import type {
   RoutineEditorRole,
 } from '../../types/routineForm.types';
+import { useAppTranslation } from '../../i18n';
+
+const ACTIVITY_KEY_BY_ID: Record<string, string> = {
+  'memory-match': 'patient:activities.pairsTitle',
+  'word-search': 'patient:activities.wordTitle',
+  'jigsaw-puzzle': 'patient:activities.numberTitle',
+  'sit-and-step': 'patient:activities.stepsTitle',
+  'spin-and-strengthen': 'patient:activities.armTitle',
+  'neck-relief': 'patient:activities.neckTitle',
+  'music-listen': 'patient:activities.musicTitle',
+  'meditation': 'patient:activities.quietTitle',
+  'breathing-exercise': 'patient:activities.breatheTitle',
+};
 
 export interface RoutineCategorySelectorProps {
   selectedLabel: string;
@@ -77,6 +90,7 @@ export const RoutineCategorySelector: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'patient']);
 
   const { width, fontScale } =
     useWindowDimensions();
@@ -123,7 +137,7 @@ export const RoutineCategorySelector: React.FC<
           color: theme.colors.textPrimary,
         }}
       >
-        Category
+        {t('routines:manage.fieldCategory')}
         <Text style={{ color: accent }}>
           {' *'}
         </Text>
@@ -136,7 +150,7 @@ export const RoutineCategorySelector: React.FC<
             color: theme.colors.textSecondary,
           }}
         >
-          Current category ({legacyCategory}) will be preserved unless you choose one below.
+          {t('routines:editor.legacyCategoryNote', { category: legacyCategory })}
         </Text>
       )}
 
@@ -147,11 +161,14 @@ export const RoutineCategorySelector: React.FC<
         {ROUTINE_CATEGORY_OPTIONS.map(
           (option, index) => {
 
-            const displayLabel =
+            const fallbackLabel =
               role === 'family' &&
               option.familyLabel
                 ? option.familyLabel
                 : option.label;
+            const displayLabel = t(`routines:card.categories.${option.category}` as any, {
+              defaultValue: fallbackLabel,
+            });
 
             const active =
               normalizedSelected ===
@@ -271,7 +288,7 @@ export const RoutineCategorySelector: React.FC<
               color: theme.colors.textSecondary,
             }}
           >
-            Custom category label
+            {t('routines:editor.customCategoryLabel')}
           </Text>
 
           <View
@@ -300,11 +317,11 @@ export const RoutineCategorySelector: React.FC<
               onChangeText={(text) => onChangeCustomCategoryLabel?.(text)}
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
-              placeholder="e.g. Hydration, Reading"
+              placeholder={t('routines:editor.customCategoryPlaceholder')}
               placeholderTextColor={
                 theme.colors.textSecondary
               }
-              accessibilityLabel="Custom category"
+              accessibilityLabel={t('routines:editor.customCategoryLabel')}
               autoCapitalize="sentences"
               maxLength={60}
               returnKeyType="done"
@@ -328,11 +345,12 @@ export const RoutineCategorySelector: React.FC<
             className="mb-[8px] font-inter-medium text-[13px] leading-[19px]"
             style={{ color: theme.colors.textSecondary }}
           >
-            Linked activity
+            {t('routines:editor.linkedActivityLabel')}
           </Text>
           <View className="flex-row flex-wrap gap-[8px]">
             {Object.entries(ACTIVITY_TYPE_MAP).map(([actId, meta]) => {
               const chosen = linkedActivityId === actId;
+              const actKey = ACTIVITY_KEY_BY_ID[actId];
               return (
                 <Pressable
                   key={actId}
@@ -353,7 +371,7 @@ export const RoutineCategorySelector: React.FC<
                         : theme.colors.textPrimary,
                     }}
                   >
-                    {meta.title}
+                    {actKey ? t(actKey as any, { defaultValue: meta.title }) : meta.title}
                   </Text>
                 </Pressable>
               );
@@ -385,13 +403,13 @@ export const RoutineCategorySelector: React.FC<
               className="font-inter-medium text-[13px]"
               style={{ color: theme.colors.textPrimary }}
             >
-              Optional routine
+              {t('routines:editor.optionalRoutineTitle')}
             </Text>
             <Text
               className="font-inter-regular text-[12px]"
               style={{ color: theme.colors.textSecondary }}
             >
-              Can be skipped without affecting daily progress.
+              {t('routines:editor.optionalRoutineDesc')}
             </Text>
           </View>
         </Pressable>

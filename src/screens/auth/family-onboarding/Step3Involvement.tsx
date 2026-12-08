@@ -15,6 +15,7 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
+import { useAppTranslation } from '../../../i18n';
 
 interface Step3Props {
   involvementInterests: string[];
@@ -71,6 +72,7 @@ export const Step3Involvement: React.FC<Step3Props> = ({
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('FAMILY');
 
   const { width, fontScale } = useWindowDimensions();
@@ -105,8 +107,8 @@ export const Step3Involvement: React.FC<Step3Props> = ({
 
   return (
     <OnboardingLayout
-      title="How would you like to help?"
-      subtitle="Select all that apply."
+      title={t('familySteps.step3.title')}
+      subtitle={t('familySteps.step3.subtitle')}
       currentStep={3}
       totalSteps={5}
       iconName="heart-outline"
@@ -148,6 +150,7 @@ export const Step3Involvement: React.FC<Step3Props> = ({
                       involvementInterests.includes(
                         item.id
                       );
+                    const optTitle = t(`familySteps.step3.options.${item.id}.title` as any, { defaultValue: item.title });
 
                     return (
                       <Pressable
@@ -156,7 +159,7 @@ export const Step3Involvement: React.FC<Step3Props> = ({
                           toggleInterest(item.id)
                         }
                         accessibilityRole="checkbox"
-                        accessibilityLabel={item.title}
+                        accessibilityLabel={optTitle}
                         accessibilityState={{
                           checked: selected,
                         }}
@@ -216,7 +219,7 @@ export const Step3Involvement: React.FC<Step3Props> = ({
                               : 'text-care-ink dark:text-[#F5F7F6]'
                           }`}
                         >
-                          {item.title}
+                          {optTitle}
                         </Text>
 
                         {/* Horizontal selection indicator */}
@@ -256,8 +259,7 @@ export const Step3Involvement: React.FC<Step3Props> = ({
           />
 
           <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-            These are your preferences. Access is managed
-            by the Care Circle owner.
+            {t('familySteps.step3.note')}
           </Text>
         </View>
 

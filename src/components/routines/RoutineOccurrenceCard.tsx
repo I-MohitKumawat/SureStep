@@ -27,6 +27,7 @@ import {
 import {
   AuthorizedRoutineImage,
 } from './AuthorizedRoutineImage';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineOccurrence {
   id: string;
@@ -59,6 +60,7 @@ export interface RoutineOccurrence {
 
   completed_by?: string | null;
   signed_off_at?: string | null;
+  is_late_completion?: boolean;
 }
 
 export interface RoutineOccurrenceCardProps {
@@ -179,6 +181,7 @@ export const RoutineOccurrenceCard: React.FC<
   isSubmitting = false,
 }) => {
   const effectiveSubmitting = signingOff || isSubmitting;
+  const { t } = useAppTranslation(['routines', 'common']);
   const theme = useTheme();
 
   const isDark = theme.mode === 'dark';
@@ -222,15 +225,19 @@ export const RoutineOccurrenceCard: React.FC<
       null
     : null;
 
+  const occCat = occurrence?.category ?? '';
   const baseVisual =
-    CATEGORY_VISUALS[
-      occurrence?.category ?? ''
-    ] ?? DEFAULT_VISUAL;
+    CATEGORY_VISUALS[occCat] ?? DEFAULT_VISUAL;
 
   const visual =
-    occurrence?.category === 'CUSTOM' && occurrence?.category_label?.trim()
+    occCat === 'CUSTOM' && occurrence?.category_label?.trim()
       ? { ...baseVisual, label: occurrence.category_label.trim() }
-      : baseVisual;
+      : {
+          ...baseVisual,
+          label: CATEGORY_VISUALS[occCat]
+            ? t(`routines:card.categories.${occCat}` as any, { defaultValue: baseVisual.label })
+            : t('routines:card.categories.ROUTINE', { defaultValue: baseVisual.label }),
+        };
 
   const categoryColor = isDark
     ? visual.darkColor
@@ -257,7 +264,9 @@ export const RoutineOccurrenceCard: React.FC<
   const canComplete =
     canSignOff &&
     (occurrence?.status === 'SCHEDULED' ||
-      occurrence?.status === 'ONGOING');
+      occurrence?.status === 'ONGOING' ||
+      (occurrence?.status === 'OVERDUE' &&
+        occurrence?.category !== 'MEDICATION'));
 
   /*
    * Keep the outer View and its styles stable
@@ -311,7 +320,7 @@ export const RoutineOccurrenceCard: React.FC<
               color: theme.colors.textPrimary,
             }}
           >
-            No routine right now
+            {t('routines:card.noRoutineTitle')}
           </Text>
 
           <Text
@@ -320,7 +329,7 @@ export const RoutineOccurrenceCard: React.FC<
               color: theme.colors.textSecondary,
             }}
           >
-            Your scheduled routines will appear here.
+            {t('routines:card.noRoutineSubtitle')}
           </Text>
 
         </View>
@@ -418,7 +427,7 @@ export const RoutineOccurrenceCard: React.FC<
                 }}
                 resizeMode="contain"
                 accessibilityLabel={
-                  `${occurrence.title} reference image`
+                  t('routines:card.referenceImageA11y', { title: occurrence.title })
                 }
               />
 
@@ -436,7 +445,7 @@ export const RoutineOccurrenceCard: React.FC<
               }
               accessibilityRole="button"
               accessibilityLabel={
-                `View instructions for ${occurrence.title}`
+                t('routines:card.viewInstructionsA11y', { title: occurrence.title })
               }
               className="mt-[16px] min-h-[58px] flex-row items-center gap-[12px] rounded-[14px] px-[12px] py-[12px]"
               style={{
@@ -471,7 +480,7 @@ export const RoutineOccurrenceCard: React.FC<
                       theme.colors.textPrimary,
                   }}
                 >
-                  View instructions
+                  {t('routines:card.viewInstructions')}
                 </Text>
 
                 {steps.length > 0 && (
@@ -483,10 +492,7 @@ export const RoutineOccurrenceCard: React.FC<
                         theme.colors.textSecondary,
                     }}
                   >
-                    {steps.length}{' '}
-                    {steps.length === 1
-                      ? 'step'
-                      : 'steps'}
+                    {t('routines:card.steps', { count: steps.length })}
                   </Text>
 
                 )}
@@ -520,7 +526,7 @@ export const RoutineOccurrenceCard: React.FC<
               }}
               disabled={effectiveSubmitting}
               accessibilityRole="button"
-              accessibilityLabel="I've done this"
+              accessibilityLabel={t('routines:card.iveDoneThis')}
               accessibilityState={{
                 disabled: effectiveSubmitting,
                 busy: effectiveSubmitting,
@@ -555,8 +561,8 @@ export const RoutineOccurrenceCard: React.FC<
               <Text className="font-inter-semibold text-[17px] leading-[24px] text-white">
 
                 {effectiveSubmitting
-                  ? 'Saving...'
-                  : "I've done this"}
+                  ? t('common:actions.saving')
+                  : t('routines:card.iveDoneThis')}
 
               </Text>
 
@@ -590,7 +596,9 @@ export const RoutineOccurrenceCard: React.FC<
                     color: accent,
                   }}
                 >
-                  Routine completed
+                  {occurrence.is_late_completion
+                    ? t('routines:statuses.COMPLETED_LATE')
+                    : t('routines:statuses.COMPLETED')}
                 </Text>
 
               </View>
@@ -602,7 +610,7 @@ export const RoutineOccurrenceCard: React.FC<
                   }}
                   disabled={effectiveSubmitting}
                   accessibilityRole="button"
-                  accessibilityLabel="Undo completion"
+                  accessibilityLabel={t('routines:manage.undoCompletion')}
                   className="min-h-[42px] flex-row items-center justify-center gap-[8px] rounded-[12px] border px-[12px]"
                   style={{
                     backgroundColor: softBackground,
@@ -619,7 +627,7 @@ export const RoutineOccurrenceCard: React.FC<
                     className="font-inter-medium text-[13px]"
                     style={{ color: theme.colors.textSecondary }}
                   >
-                    {effectiveSubmitting ? 'Undoing…' : 'Undo completion'}
+                    {effectiveSubmitting ? t('routines:card.undoing') : t('routines:manage.undoCompletion')}
                   </Text>
                 </Pressable>
               )}
@@ -659,7 +667,9 @@ export const RoutineOccurrenceCard: React.FC<
                     : '#92400E',
                 }}
               >
-                This routine is overdue
+                {occurrence?.category === 'MEDICATION'
+                  ? t('routines:patientCard.medicationOverdueNotice')
+                  : t('routines:card.overdueCanComplete')}
               </Text>
 
             </View>
@@ -693,7 +703,7 @@ export const RoutineOccurrenceCard: React.FC<
                     theme.colors.textSecondary,
                 }}
               >
-                Routine cancelled
+                {t('routines:card.cancelled')}
               </Text>
 
             </View>

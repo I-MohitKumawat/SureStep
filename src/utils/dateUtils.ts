@@ -2,41 +2,31 @@
  * SureStep — src/utils/dateUtils.ts
  * Date formatting helpers used across all screens.
  */
+import i18n from '../i18n';
+import {
+  formatLocalizedDate,
+  formatLocalizedFriendlyDate,
+  formatLocalizedRelativeTime,
+  formatLocalizedTime,
+} from '../i18n/formatting';
 
-/** Format ISO date to 'DD Mon YYYY' — e.g. '22 May 2026' */
-export const formatDate = (iso: string): string => {
-  const d = new Date(iso);
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-};
+const tDate = (key: string, opts?: Record<string, any>) => String(i18n.t(key as any, opts as any));
 
-/** Returns relative time in lowercase format, e.g. '5 min ago', '2 hr ago', '1 d ago' */
-export const relativeTime = (isoOrMs?: string | number | null): string => {
-  if (!isoOrMs) return '—';
-  const ms  = typeof isoOrMs === 'string' ? new Date(isoOrMs).getTime() : isoOrMs;
-  const diff = Math.round((Date.now() - ms) / 60000);
-  if (diff < 1)  return 'Just now';
-  if (diff < 60) return `${diff} min ago`;
-  const hr = Math.floor(diff / 60);
-  if (hr < 24) return `${hr} hr ago`;
-  const days = Math.floor(hr / 24);
-  return `${days} d ago`;
-};
+/** Format ISO date using active app locale — e.g. '22 May 2026' */
+export const formatDate = (iso: string): string =>
+  formatLocalizedDate(iso, i18n.language);
 
-/** Returns HH:MM string from a Date or ISO string */
-export const toHHMM = (d: Date | string): string => {
-  const date = typeof d === 'string' ? new Date(d) : d;
-  return date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false });
-};
+/** Returns locale-aware relative time, e.g. '5 min ago', '2 hr ago', '1 d ago' */
+export const relativeTime = (isoOrMs?: string | number | null): string =>
+  formatLocalizedRelativeTime(isoOrMs, tDate);
 
-/** Returns 'Today', 'Yesterday', or formatted date */
-export const friendlyDate = (iso: string): string => {
-  const d     = new Date(iso);
-  const today = new Date();
-  const diff  = Math.floor((today.getTime() - d.getTime()) / 86_400_000);
-  if (diff === 0) return 'Today';
-  if (diff === 1) return 'Yesterday';
-  return formatDate(iso);
-};
+/** Returns localized HH:MM string from a Date or ISO string */
+export const toHHMM = (d: Date | string): string =>
+  formatLocalizedTime(d, i18n.language, false);
+
+/** Returns localized 'Today', 'Yesterday', or formatted date */
+export const friendlyDate = (iso: string): string =>
+  formatLocalizedFriendlyDate(iso, i18n.language, tDate);
 
 /**
  * Formats a Date in the device's local timezone as `YYYY-MM-DD`.

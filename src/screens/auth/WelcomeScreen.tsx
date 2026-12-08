@@ -1,16 +1,25 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, StatusBar, Text, TouchableOpacity, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Ionicons } from '@expo/vector-icons';
 
 import { ScreenContainer } from '../../components/shared/ScreenContainer';
+import { LanguagePickerModal } from '../../components/ui/LanguagePickerModal';
 import type { AuthStackParams } from '../../types/navigation.types';
 import { useAuth } from '../../context/AuthContext';
+import { setGuestAppLocale, useAppTranslation } from '../../i18n';
+import { getAppLocaleOption, isIndicLocale } from '../../i18n/config';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 
 type Props = NativeStackScreenProps<AuthStackParams, 'WelcomeScreen'>;
 
 export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
-  const { status, firebaseUser, user, logout } = useAuth();
+  const { status, firebaseUser, user, logout, appLocale } = useAuth();
+  const { t } = useAppTranslation(['auth', 'common']);
+  const [langModalOpen, setLangModalOpen] = useState(false);
+  const activeOption = getAppLocaleOption(appLocale);
+  const indic = isIndicLocale(appLocale);
 
   // Mid-onboarding: Firebase session exists but DB profile not yet created
   const isOnboarding = status === 'no_role' || status === 'no_profile';
@@ -22,7 +31,7 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
       case 'PATIENT': navigation.navigate('PatientOnboardingScreen', { intent: 'RECEIVING_CARE' }); return;
       case 'FAMILY': navigation.navigate('FamilyOnboardingScreen', { intent: 'SUPPORTING_AS_FAMILY' }); return;
       case 'CAREGIVER': navigation.navigate('CaregiverOnboardingScreen', { intent: 'PROFESSIONAL_CAREGIVER' }); return;
-      default: Alert.alert('Account setup unavailable', 'Please sign out and sign in again to recover your account.');
+      default: Alert.alert(t('common:errors.GENERIC', { defaultValue: t('auth:welcome.subtitle') }), t('common:account.unableToConnect'));
     }
   };
 
@@ -67,8 +76,13 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
                 <View className="w-[28px] h-[28px] rounded-[14px] bg-[#45C8EE] mt-[10px]" style={{"shadowColor":"#000","shadowOpacity":0.1,"shadowOffset":{"width":0,"height":6},"shadowRadius":10,"elevation":5}} />
               </View>
 
-              <Text className="font-inter-extrabold text-[28px] text-care-plum tracking-[9px]">SURESTEP</Text>
-              <Text className="font-inter-medium text-[14px] text-care-plum text-center mt-[6px]">Your daily care companion</Text>
+              <Text className={`font-inter-extrabold text-[28px] text-care-plum ${indic ? '' : 'tracking-[9px]'}`}>SURESTEP</Text>
+              <Text
+                className="font-inter-medium text-[14px] text-care-plum text-center mt-[6px] px-6"
+                style={getIndicSafeTextStyle(14, { latinRatio: 1.4 })}
+              >
+                {t('auth:welcome.tagline')}
+              </Text>
             </View>
 
             {/* BOTTOM SECTION */}
@@ -82,15 +96,20 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
                   <TouchableOpacity
                     activeOpacity={0.88}
                     onPress={handleContinue}
-                    className="w-[100%] h-[58px] rounded-[29px] bg-brand items-center justify-center mb-[16px]" style={{"shadowColor":"#0A5D50","shadowOpacity":0.28,"shadowOffset":{"width":0,"height":6},"shadowRadius":12,"elevation":6}}
+                    className="w-[100%] min-h-[58px] py-[12px] px-[16px] rounded-[29px] bg-brand items-center justify-center mb-[16px]" style={{"shadowColor":"#0A5D50","shadowOpacity":0.28,"shadowOffset":{"width":0,"height":6},"shadowRadius":12,"elevation":6}}
                   >
-                    <Text className="font-inter-bold text-[18px] tracking-[1.2px] text-white">
-                      Continue as{' '}
-                      <Text className="font-inter-extrabold">{firebaseUser?.phoneNumber ?? 'your number'}</Text>
+                    <Text
+                      className={`font-inter-bold text-[18px] text-white text-center ${indic ? '' : 'tracking-[1.2px]'}`}
+                      style={getIndicSafeTextStyle(18, { latinRatio: 1.35 })}
+                    >
+                      {t('common:actions.continue')}{' '}
+                      <Text className="font-inter-extrabold">{firebaseUser?.phoneNumber ?? ''}</Text>
                     </Text>
                   </TouchableOpacity>
                   <TouchableOpacity activeOpacity={0.7} onPress={() => logout()} className="mt-[8px] py-[10px] px-[16px] z-[10]">
-                    <Text className="font-inter-bold text-[14px] text-brand underline">Sign out / use a different number</Text>
+                    <Text className="font-inter-bold text-[14px] text-brand underline" style={getIndicSafeTextStyle(14)}>
+                      {t('common:actions.signOutSwitch')}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -99,17 +118,47 @@ export const WelcomeScreen: React.FC<Props> = ({ navigation }) => {
                   <TouchableOpacity
                     activeOpacity={0.88}
                     onPress={() => navigation.navigate('PhoneAuthScreen')}
-                    className="w-[100%] h-[58px] rounded-[29px] bg-brand items-center justify-center mb-[16px]" style={{"shadowColor":"#0A5D50","shadowOpacity":0.28,"shadowOffset":{"width":0,"height":6},"shadowRadius":12,"elevation":6}}
+                    className="w-[100%] min-h-[58px] py-[12px] px-[16px] rounded-[29px] bg-brand items-center justify-center mb-[14px]" style={{"shadowColor":"#0A5D50","shadowOpacity":0.28,"shadowOffset":{"width":0,"height":6},"shadowRadius":12,"elevation":6}}
                   >
-                    <Text className="font-inter-bold text-[18px] tracking-[1.2px] text-white">Sign In with Phone</Text>
+                    <Text
+                      className={`font-inter-bold text-[18px] text-white text-center ${indic ? '' : 'tracking-[1.2px]'}`}
+                      style={getIndicSafeTextStyle(18, { latinRatio: 1.35 })}
+                    >
+                      {t('auth:welcome.alreadyRegistered')}
+                    </Text>
                   </TouchableOpacity>
-                  <Text className="font-inter-medium text-[14px] text-[#084C41] text-center leading-[20px]">
-                    New to SureStep? Sign in to set up your profile.
+                  <Text
+                    className="font-inter-medium text-[14px] text-[#084C41] text-center mb-[14px]"
+                    style={getIndicSafeTextStyle(14, { latinRatio: 1.45 })}
+                  >
+                    {t('auth:welcome.subtitle')}
                   </Text>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setLangModalOpen(true)}
+                    className="flex-row items-center gap-[8px] rounded-full bg-white px-[16px] py-[10px] border border-[#C6E5DD]"
+                    accessibilityRole="button"
+                    accessibilityLabel={t('auth:welcome.languageButton', { label: activeOption.nativeLabel })}
+                  >
+                    <Ionicons name="language-outline" size={18} color="#0A5D50" />
+                    <Text
+                      className="font-inter-semibold text-[14px] text-[#0A5D50]"
+                      style={getIndicSafeTextStyle(14, { latinRatio: 1.45 })}
+                    >
+                      {t('auth:welcome.languageButton', { label: activeOption.nativeLabel })}
+                    </Text>
+                    <Ionicons name="chevron-down" size={16} color="#0A5D50" />
+                  </TouchableOpacity>
                 </View>
               )}
             </View>
           </View>
+          <LanguagePickerModal
+            visible={langModalOpen}
+            currentLocale={appLocale}
+            onSelect={(loc) => setGuestAppLocale(loc)}
+            onClose={() => setLangModalOpen(false)}
+          />
         </>
       )}
     </ScreenContainer>

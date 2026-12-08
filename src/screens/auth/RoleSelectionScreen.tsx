@@ -15,6 +15,7 @@ import { OnboardingLayout } from '../../components/onboarding/OnboardingLayout';
 import { OptionCard } from '../../components/onboarding/OptionCard';
 
 import { useAuth } from '../../context/AuthContext';
+import { useAppTranslation } from '../../i18n';
 
 import type {
   AuthStackParams,
@@ -28,29 +29,29 @@ type Props = NativeStackScreenProps<
 
 interface IntentOption {
   id: OnboardingIntent;
-  label: string;
+  labelKey: string;
   icon: keyof typeof Ionicons.glyphMap;
 }
 
 const INTENT_OPTIONS: IntentOption[] = [
   {
     id: 'RECEIVING_CARE',
-    label: "I'm receiving care myself",
+    labelKey: 'auth:role.patientTitle',
     icon: 'heart-outline',
   },
   {
     id: 'SETTING_UP_CARE',
-    label: "I'm setting up care for someone",
+    labelKey: 'auth:role.familyTitle',
     icon: 'shield-checkmark-outline',
   },
   {
     id: 'SUPPORTING_AS_FAMILY',
-    label: "I'm supporting someone as family",
+    labelKey: 'auth:role.familyDesc',
     icon: 'people-outline',
   },
   {
     id: 'PROFESSIONAL_CAREGIVER',
-    label: "I'm providing professional care",
+    labelKey: 'auth:role.caregiverTitle',
     icon: 'medkit-outline',
   },
 ];
@@ -59,6 +60,7 @@ export const RoleSelectionScreen: React.FC<Props> = ({
   navigation,
 }) => {
   const { firebaseUser } = useAuth();
+  const { t } = useAppTranslation(['auth', 'common']);
 
   const [selectedIntent, setSelectedIntent] =
     useState<OnboardingIntent | null>(null);
@@ -130,7 +132,7 @@ useFocusEffect(
 
   return (
     <OnboardingLayout
-      title={'How will you use\nSureStep?'}
+      title={t('auth:role.title')}
       currentStep={1}
       totalSteps={4}
       iconName="heart-outline"
@@ -138,7 +140,7 @@ useFocusEffect(
       iconBg="#E6F4F1"
       onBack={handleBack}
       onNext={handleContinue}
-      nextLabel="Continue"
+      nextLabel={t('auth:role.continueAs')}
       isNextDisabled={!selectedIntent}
       headerRight={
         phoneDisplay ? (
@@ -157,7 +159,7 @@ useFocusEffect(
         {INTENT_OPTIONS.map((option) => (
           <OptionCard
             key={option.id}
-            title={option.label}
+            title={t(option.labelKey)}
             icon={option.icon}
             selected={selectedIntent === option.id}
             onPress={() =>

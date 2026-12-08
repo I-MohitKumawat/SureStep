@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, ScrollView, Switch, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FamilyStackParams } from '../../types/navigation.types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { useFamilyContext } from '../../context/FamilyContext';
 import {
@@ -19,21 +19,24 @@ import {
 } from '../../services/careCircleService';
 import { getSocket } from '../../services/socketClient';
 import { CircleAvatar, CircleButton, CircleCard, CircleHeader, CircleState, CircleText, roleLabel, useCirclePalette } from '../../components/care-circle/CircleUI';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 
-type Props = NativeStackScreenProps<FamilyStackParams, 'CareCirclePermissionsScreen'>;
+type Props = NativeStackScreenProps<any>;
 const strict = { throwOnError: true } as const;
-const options = [
-  { key: 'Manage Member Permissions', title: 'Manage member permissions', desc: 'Delegate permissions to other members.' },
-  { key: 'Manage Caregiver Relationships', title: 'Manage caregiver relationships', desc: 'Manage care arrangements and assignments.' },
-  { key: 'Search/Request Caregivers', title: 'Find caregivers', desc: 'Search and send care requests.' },
-  { key: 'Manage Patient Memories', title: 'Manage memories', desc: 'Share, edit and remove patient memories.' },
-  { key: MANAGE_ROUTINES_PERMISSION, title: 'Manage routines', desc: 'Create, edit, pause and remove routines.' },
-];
+const OPTION_DEFS = [
+  { key: 'Manage Member Permissions', i18nKey: 'manageMemberPermissions' },
+  { key: 'Manage Caregiver Relationships', i18nKey: 'manageCaregiverRelationships' },
+  { key: 'Search/Request Caregivers', i18nKey: 'searchRequestCaregivers' },
+  { key: 'Manage Patient Memories', i18nKey: 'managePatientMemories' },
+  { key: MANAGE_ROUTINES_PERMISSION, i18nKey: 'manageRoutines' },
+] as const;
 
 export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation }) => {
-  const { circleId, memberId, memberName } = route.params;
+  const { circleId, memberId, memberName } = (route.params ?? {}) as FamilyStackParams['CareCirclePermissionsScreen'];
   const p = useCirclePalette();
   const insets = useSafeAreaInsets();
+  const { t } = useAppTranslation(['careCircle', 'common', 'errors']);
   const { user } = useAuth();
   const { reloadFamilyData } = useFamilyContext();
 
@@ -128,14 +131,14 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
         setInitial({ permissions: keys, scopes: ids });
         setStaleNotice(false);
       }
-    } catch {
+    } catch (e: any) {
       if (id === seq.current && !background) {
-        setError('Could not load member permissions.');
+        setError(translateApiError(e, t, 'careCircle:permissions.loadError'));
       }
     } finally {
       if (id === seq.current && !background) setLoading(false);
     }
-  }, [circleId, memberId, user?.id]);
+  }, [circleId, memberId, t, user?.id]);
 
   useFocusEffect(useCallback(() => {
     void load(false);
@@ -165,7 +168,7 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
     if (key === MANAGE_ROUTINES_PERMISSION && caregiver) {
       if (!value && lockedScope) return;
       if (value && !eligiblePatients.some((pt) => canScope(pt.id))) {
-        Alert.alert('No eligible assigned patients', 'Assign this caregiver to an active patient before granting Manage Routines.');
+        Alert.alert(t('careCircle:permissions.noEligiblePatientsTitle'), t('careCircle:permissions.noEligiblePatientsBody'));
         return;
       }
       if (!value) setScopes([]);
@@ -192,22 +195,22 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
       await reloadFamilyData().catch(() => {});
       navigation.goBack();
     } catch (e: any) {
-      Alert.alert('Unable to save', e?.response?.data?.error?.message || e?.message || 'Check your access and try again.');
+      Alert.alert(t('careCircle:permissions.saveFailedTitle'), translateApiError(e, t, 'careCircle:permissions.saveFailedBody'));
     } finally {
       lock.current = false;
       setSaving(false);
     }
   };
 
-  const displayOptions = caregiver ? options.filter((item) => item.key === MANAGE_ROUTINES_PERMISSION) : options;
+  const displayOptions = caregiver ? OPTION_DEFS.filter((item) => item.key === MANAGE_ROUTINES_PERMISSION) : OPTION_DEFS;
 
   return (
     <View className="flex-1" style={{ backgroundColor: p.bg }}>
-      <CircleHeader title="Permissions" onBack={() => navigation.goBack()} />
+      <CircleHeader title={t('careCircle:permissions.screenTitle')} onBack={() => navigation.goBack()} />
       {loading ? (
-        <View className="p-[16px]"><CircleState loading message="Loading permissions…" /></View>
+        <View className="p-[16px]"><CircleState loading message={t('careCircle:permissions.loading')} /></View>
       ) : error || !target ? (
-        <View className="p-[16px]"><CircleState message={error || 'Member unavailable.'} retry={() => void load(false)} /></View>
+        <View className="p-[16px]"><CircleState message={error || t('careCircle:permissions.memberUnavailable')} retry={() => void load(false)} /></View>
       ) : (
         <>
           <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
@@ -221,30 +224,30 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
               </View>
               <CircleText>
                 {isPatientTarget
-                  ? 'Patients retain autonomy and personal location consent controls. Delegated Care Circle administration permissions do not apply to Patient accounts.'
+                  ? t('careCircle:permissions.patientAutonomyNote')
                   : !canEdit
-                    ? 'You can view these permissions, but cannot edit them.'
+                    ? t('careCircle:permissions.viewOnlyNote')
                     : owner
-                      ? 'Choose only the access this member needs.'
-                      : 'You can delegate only authority you hold. Owner-controlled permissions are locked.'}
+                      ? t('careCircle:permissions.ownerEditNote')
+                      : t('careCircle:permissions.delegateEditNote')}
               </CircleText>
             </CircleCard>
 
             {staleNotice ? (
               <CircleCard>
-                <CircleText kind="danger">Permissions changed on the server while you were editing. Unsaved changes are preserved.</CircleText>
-                <CircleButton label="Reload latest permissions" variant="secondary" onPress={() => { dirtyRef.current = false; void load(false); }} />
+                <CircleText kind="danger">{t('careCircle:permissions.staleNotice')}</CircleText>
+                <CircleButton label={t('careCircle:permissions.reloadLatest')} variant="secondary" onPress={() => { dirtyRef.current = false; void load(false); }} />
               </CircleCard>
             ) : null}
 
             {isPatientTarget ? null : (
               <>
-                <CircleText kind="section">{caregiver ? 'Patient care access' : 'Delegated access'}</CircleText>
+                <CircleText kind="section">{caregiver ? t('careCircle:permissions.patientCareAccessSection') : t('careCircle:permissions.delegatedAccessSection')}</CircleText>
                 {caregiver ? (
                   <CircleCard>
-                    <CircleText kind="label">Care relationship access (read-only)</CircleText>
+                    <CircleText kind="label">{t('careCircle:permissions.careRelAccessTitle')}</CircleText>
                     <CircleText kind="caption">
-                      Caregivers can view and sign off care only for actively assigned patients (including valid notice periods). Circle admin and memory permissions cannot be delegated to caregivers.
+                      {t('careCircle:permissions.careRelAccessBody')}
                     </CircleText>
                   </CircleCard>
                 ) : null}
@@ -252,16 +255,18 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
                 {displayOptions.map((item) => {
                   const checked = permissions.includes(item.key);
                   const editable = canToggle(item.key) && !(caregiver && item.key === MANAGE_ROUTINES_PERMISSION && lockedScope);
+                  const itemTitle = t(`careCircle:permissions.options.${item.i18nKey}.title`);
+                  const itemDesc = t(`careCircle:permissions.options.${item.i18nKey}.desc`);
                   return (
                     <CircleCard key={item.key}>
                       <View className="flex-row items-center gap-[10px]">
                         <View className="flex-1 gap-[4px]">
-                          <CircleText kind="label">{item.title}</CircleText>
-                          <CircleText kind="caption">{item.desc}</CircleText>
-                          {!editable ? <CircleText kind="caption">Read only</CircleText> : null}
+                          <CircleText kind="label">{itemTitle}</CircleText>
+                          <CircleText kind="caption">{itemDesc}</CircleText>
+                          {!editable ? <CircleText kind="caption">{t('careCircle:permissions.readOnlyLabel')}</CircleText> : null}
                         </View>
                         <Switch
-                          accessibilityLabel={item.title}
+                          accessibilityLabel={itemTitle}
                           value={checked}
                           disabled={!editable}
                           onValueChange={(v) => toggle(item.key, v)}
@@ -271,18 +276,18 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
                       </View>
                       {caregiver && item.key === MANAGE_ROUTINES_PERMISSION && checked ? (
                         <View className="gap-[10px] rounded-[14px] p-[12px]" style={{ backgroundColor: p.soft }}>
-                          <CircleText kind="label">Choose assigned patients</CircleText>
+                          <CircleText kind="label">{t('careCircle:permissions.chooseAssignedPatients')}</CircleText>
                           <CircleText kind="caption">
-                            This grant applies only to actively assigned patients you select. No patient is selected automatically.
+                            {t('careCircle:permissions.chooseAssignedPatientsDesc')}
                           </CircleText>
                           {eligiblePatients.length === 0 ? (
-                            <CircleText>No active patient assignments yet for this caregiver.</CircleText>
+                            <CircleText>{t('careCircle:permissions.noActiveAssignments')}</CircleText>
                           ) : (
                             eligiblePatients.map((pt) => (
                               <View key={pt.id} className="flex-row items-center gap-[10px]">
                                 <View className="flex-1"><CircleText>{pt.name}</CircleText></View>
                                 <Switch
-                                  accessibilityLabel={`Manage routines for ${pt.name}`}
+                                  accessibilityLabel={t('careCircle:permissions.manageRoutinesForA11y', { name: pt.name })}
                                   value={scopes.includes(pt.id)}
                                   disabled={!canScope(pt.id)}
                                   onValueChange={(v) => togglePatient(pt.id, v)}
@@ -292,8 +297,8 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
                               </View>
                             ))
                           )}
-                          {invalidScope ? <CircleText kind="danger">Choose at least one assigned patient to save.</CircleText> : null}
-                          {lockedScope ? <CircleText kind="caption">Some existing grants are outside your authority and cannot be changed here.</CircleText> : null}
+                          {invalidScope ? <CircleText kind="danger">{t('careCircle:permissions.selectAtLeastOnePatient')}</CircleText> : null}
+                          {lockedScope ? <CircleText kind="caption">{t('careCircle:permissions.lockedScopeHint')}</CircleText> : null}
                         </View>
                       ) : null}
                     </CircleCard>
@@ -303,15 +308,15 @@ export const CareCirclePermissionsScreen: React.FC<Props> = ({ route, navigation
             )}
 
             <CircleCard>
-              <CircleText kind="label">Owner-only actions</CircleText>
-              <CircleText>Safe Zone management, ownership transfer, and incident resolution remain restricted to eligible Circle Owners.</CircleText>
+              <CircleText kind="label">{t('careCircle:permissions.ownerOnlyActionsTitle')}</CircleText>
+              <CircleText>{t('careCircle:permissions.ownerOnlyActionsBody')}</CircleText>
             </CircleCard>
           </ScrollView>
 
           {canEdit ? (
             <View className="border-t px-[16px] pt-[12px]" style={{ backgroundColor: p.surface, borderColor: p.border, paddingBottom: Math.max(insets.bottom, 12) }}>
               <CircleButton
-                label={saving ? 'Saving…' : 'Save permissions'}
+                label={saving ? t('common:actions.saving') : t('careCircle:permissions.savePermissions')}
                 icon="checkmark-outline"
                 busy={saving}
                 disabled={!dirty || invalidScope}

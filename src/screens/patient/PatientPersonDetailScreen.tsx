@@ -8,11 +8,13 @@ import { HomeHeader } from '../../components/patient/home/HomeHeader';
 import { getSocket } from '../../services/socketClient';
 import type { PatientStackParams } from '../../types/navigation.types';
 import { Action, Avatar, Back, callPerson, MemoryGrid, MemoryState, useMemoryColors, useMemoryPage } from '../../components/memories/MemoryUI';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientPersonDetailScreen'>;
 export const PatientPersonDetailScreen: React.FC<Props> = ({ route, navigation }) => {
   const { person } = route.params;
   const { user } = useAuth();
+  const { t } = useAppTranslation(['patient']);
   const focused = useIsFocused();
   const patientId = user?.id || '';
   const colors = useMemoryColors();
@@ -73,20 +75,20 @@ export const PatientPersonDetailScreen: React.FC<Props> = ({ route, navigation }
             </Text>
             {person.phone ? (
               <View className="w-full">
-                <Action colors={colors} primary label={`Call ${person.name}`} icon="call-outline" onPress={() => void callPerson(person)} />
+                <Action colors={colors} primary label={t('patient:memoriesScreen.callName', { name: person.name })} icon="call-outline" onPress={() => void callPerson(person)} />
               </View>
             ) : (
               <Text className="font-inter-regular text-[13px]" style={{ color: colors.muted }}>
-                Phone number unavailable
+                {t('patient:memoriesScreen.phoneUnavailable')}
               </Text>
             )}
           </View>
           <Text className="font-inter-semibold text-[20px]" style={{ color: colors.text }}>
-            Memories with {person.name}
+            {t('patient:memoriesScreen.titleWithPerson', { name: person.name })}
           </Text>
           {page.error && page.items.length > 0 && <MemoryState colors={colors} error empty="" retry={() => void page.reload()} />}
           {!page.items.length ? (
-            <MemoryState colors={colors} loading={page.loading} error={page.error} empty="No memories available yet." retry={() => void page.reload()} />
+            <MemoryState colors={colors} loading={page.loading} error={page.error} empty={t('patient:memoriesScreen.empty')} retry={() => void page.reload()} />
           ) : (
             <MemoryGrid
               colors={colors}
@@ -102,7 +104,7 @@ export const PatientPersonDetailScreen: React.FC<Props> = ({ route, navigation }
           )}
           <Action
             colors={colors}
-            label="View all memories"
+            label={t('patient:memoriesScreen.viewAllMemories')}
             icon="images-outline"
             onPress={() =>
               navigation.navigate('PatientMemoriesScreen', {

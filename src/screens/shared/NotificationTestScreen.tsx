@@ -28,6 +28,9 @@ import { scheduleTestAlarm } from '../../services/localAlarmService';
 import { getSocket } from '../../services/socketClient';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
+import { useAppTranslation } from '../../i18n';
+import { formatLocalizedTime } from '../../i18n/formatting';
+import { translateApiError } from '../../i18n/errorMap';
 import {
   checkExactAlarmPermission,
   checkBatteryOptimizationEnabled,
@@ -55,6 +58,7 @@ const SOCKET_EVENTS = [
 ];
 
 export const NotificationTestScreen: React.FC = () => {
+  const { t } = useAppTranslation('notifications');
   const navigation = useNavigation<any>();
   const { user } = useAuth();
   const role = user?.role ?? 'PATIENT';
@@ -109,7 +113,7 @@ export const NotificationTestScreen: React.FC = () => {
     const id = String(logIdRef.current++);
     const entry: SocketLogEntry = {
       id,
-      ts: new Date().toLocaleTimeString(),
+      ts: formatLocalizedTime(new Date()),
       event,
       data: typeof data === 'object' ? JSON.stringify(data).slice(0, 120) : String(data),
     };
@@ -147,8 +151,9 @@ export const NotificationTestScreen: React.FC = () => {
       const result = await action();
       addLog(`[TEST] ${key}`, result ?? 'success');
     } catch (err: any) {
-      addLog(`[ERROR] ${key}`, err?.message ?? 'failed');
-      Alert.alert('Error', err?.message ?? 'Action failed');
+      const msg = translateApiError(err, t, 'notifications:testScreen.actionFailed');
+      addLog(`[ERROR] ${key}`, msg);
+      Alert.alert(t('common:actions.dismiss') ? t('testScreen.headerTitle') : 'Error', msg);
     } finally {
       setLoading(null);
     }
@@ -191,22 +196,22 @@ export const NotificationTestScreen: React.FC = () => {
           <Ionicons name="arrow-back" size={24} color={C.textPrimary} />
         </Pressable>
         <View style={styles.headerText}>
-          <Text style={styles.headerTitle}>Notification Testing</Text>
-          <Text style={styles.headerSubtitle}>Developer Validation Panel</Text>
+          <Text style={styles.headerTitle}>{t('testScreen.headerTitle')}</Text>
+          <Text style={styles.headerSubtitle}>{t('testScreen.headerSubtitle')}</Text>
         </View>
         <View style={[styles.devBadge, { backgroundColor: accentColor }]}>
-          <Text style={styles.devBadgeText}>DEV</Text>
+          <Text style={styles.devBadgeText}>{t('testScreen.devBadge')}</Text>
         </View>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
-        <Text style={[styles.sectionTitle, { color: accentColor }]}>DIAGNOSTICS & SYSTEM STATUS</Text>
+        <Text style={[styles.sectionTitle, { color: accentColor }]}>{t('testScreen.diagnosticsSection')}</Text>
         <View style={styles.diagnosticsCard}>
           <View style={styles.statusRow}>
             <View style={styles.statusInfo}>
-              <Text style={styles.statusLabel}>Notification Permission</Text>
+              <Text style={styles.statusLabel}>{t('testScreen.notifPermission')}</Text>
               <Text style={[styles.statusValue, { color: notifPermission === 'granted' ? '#10B981' : '#EF4444' }]}>
-                {notifPermission === 'granted' ? 'Granted' : 'Denied'}
+                {notifPermission === 'granted' ? t('testScreen.granted') : t('testScreen.denied')}
               </Text>
             </View>
             {notifPermission !== 'granted' && (
@@ -214,7 +219,7 @@ export const NotificationTestScreen: React.FC = () => {
                 style={[styles.statusBtn, { backgroundColor: accentColor }]}
                 onPress={() => void requestNotificationPermissions().then(() => void refreshAllStatus())}
               >
-                <Text style={styles.statusBtnText}>Enable</Text>
+                <Text style={styles.statusBtnText}>{t('common:actions.enable')}</Text>
               </Pressable>
             )}
           </View>
@@ -223,13 +228,13 @@ export const NotificationTestScreen: React.FC = () => {
 
           <View style={styles.statusRow}>
             <View style={styles.statusInfo}>
-              <Text style={styles.statusLabel}>Exact Alarm Permission</Text>
+              <Text style={styles.statusLabel}>{t('testScreen.exactAlarmPermission')}</Text>
               <Text style={[styles.statusValue, { color: alarmPermission ? '#10B981' : '#F59E0B' }]}>
-                {alarmPermission ? 'Allowed' : 'Restricted'}
+                {alarmPermission ? t('testScreen.allowed') : t('testScreen.restricted')}
               </Text>
             </View>
             <Pressable style={[styles.statusBtn, { backgroundColor: '#7C3AED' }]} onPress={openExactAlarmSettings}>
-              <Text style={styles.statusBtnText}>Manage</Text>
+              <Text style={styles.statusBtnText}>{t('common:actions.manage')}</Text>
             </Pressable>
           </View>
 
@@ -237,13 +242,13 @@ export const NotificationTestScreen: React.FC = () => {
 
           <View style={styles.statusRow}>
             <View style={styles.statusInfo}>
-              <Text style={styles.statusLabel}>Battery Optimization</Text>
+              <Text style={styles.statusLabel}>{t('testScreen.batteryOptimization')}</Text>
               <Text style={[styles.statusValue, { color: batteryOptimized ? '#F59E0B' : '#10B981' }]}>
-                {batteryOptimized ? 'Active (Optimized)' : 'Disabled (Unrestricted)'}
+                {batteryOptimized ? t('testScreen.batteryActive') : t('testScreen.batteryDisabled')}
               </Text>
             </View>
             <Pressable style={[styles.statusBtn, { backgroundColor: '#F59E0B' }]} onPress={openBatteryOptimizationSettings}>
-              <Text style={styles.statusBtnText}>Configure</Text>
+              <Text style={styles.statusBtnText}>{t('testScreen.configure')}</Text>
             </Pressable>
           </View>
 
@@ -252,17 +257,17 @@ export const NotificationTestScreen: React.FC = () => {
           <View style={styles.statsRow}>
             <View style={styles.statBox}>
               <Text style={styles.statCount}>{scheduledCount}</Text>
-              <Text style={styles.statLabel}>Scheduled Alarms</Text>
+              <Text style={styles.statLabel}>{t('testScreen.scheduledAlarms')}</Text>
             </View>
           </View>
         </View>
 
-        <Text style={[styles.sectionTitle, { color: accentColor }]}>TRIGGER ACTIONS</Text>
+        <Text style={[styles.sectionTitle, { color: accentColor }]}>{t('testScreen.triggerSection')}</Text>
         <View style={styles.actionsCard}>
           {renderAction(
             'notification',
-            'Test Notification',
-            'Creates a real notification log + WS event',
+            t('testScreen.testNotification'),
+            t('testScreen.testNotificationDesc'),
             'notifications',
             accentColor,
             () => run('notification', triggerTestNotification),
@@ -270,8 +275,8 @@ export const NotificationTestScreen: React.FC = () => {
           <View style={styles.divider} />
           {renderAction(
             'alarm',
-            'Test Local Alarm',
-            'Local Expo notification fires in 5 seconds',
+            t('testScreen.testLocalAlarm'),
+            t('testScreen.testLocalAlarmDesc'),
             'alarm-outline',
             '#7C3AED',
             () => run('alarm', () => scheduleTestAlarm(5).then((id) => ({ scheduled: id }))),
@@ -279,16 +284,16 @@ export const NotificationTestScreen: React.FC = () => {
         </View>
 
         <View style={styles.logHeader}>
-          <Text style={[styles.sectionTitle, { color: accentColor }]}>LIVE SOCKET LOG</Text>
+          <Text style={[styles.sectionTitle, { color: accentColor }]}>{t('testScreen.liveSocketLog')}</Text>
           <Pressable onPress={() => setSocketLog([])} style={styles.clearBtn}>
-            <Text style={[styles.clearBtnText, { color: accentColor }]}>Clear</Text>
+            <Text style={[styles.clearBtnText, { color: accentColor }]}>{t('common:actions.clear')}</Text>
           </Pressable>
         </View>
         <View style={styles.logCard}>
           {socketLog.length === 0 ? (
             <View style={styles.emptyReminders}>
               <Ionicons name="radio-outline" size={28} color={C.textMuted} />
-              <Text style={styles.emptyText}>Waiting for socket events…</Text>
+              <Text style={styles.emptyText}>{t('testScreen.waitingSocket')}</Text>
             </View>
           ) : (
             socketLog.map((entry) => (

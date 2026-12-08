@@ -48,26 +48,27 @@ import {
   type CareRequestRateType,
   type CreateCareRequestPayload,
 } from '../../types/care.types';
-import { isCanonicalCapability } from '../../constants/careTaxonomy';
+import {
+  formatCapabilityLabel,
+  formatRoleLabel,
+  formatShiftLabel,
+  isCanonicalCapability,
+} from '../../constants/careTaxonomy';
 import { createCareRequest, type CareRequestError } from '../../services/careRequestService';
+import { useAppTranslation } from '../../i18n';
+import { formatLocalizedCurrencyInr } from '../../i18n/formatting';
 
 type Props =
   | NativeStackScreenProps<PatientStackParams, 'CareRequestScreen'>
   | NativeStackScreenProps<FamilyStackParams, 'CareRequestScreen'>;
 
-const DAY_LABELS = [
-  { day: 1, label: 'Mon' },
-  { day: 2, label: 'Tue' },
-  { day: 3, label: 'Wed' },
-  { day: 4, label: 'Thu' },
-  { day: 5, label: 'Fri' },
-  { day: 6, label: 'Sat' },
-  { day: 0, label: 'Sun' },
-];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { t } = useAppTranslation('marketplace');
   const C = useScreenColors();
   const styles = makeStyles(C);
+  const daysShort = (t('routines:editor.daysShort', { returnObjects: true }) as string[]) || [];
 
   const { caregiver, targetPatientId, targetPatientName } = route.params;
   const { user } = useAuth();
@@ -90,10 +91,10 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
 
   if (user?.role === 'PATIENT') {
     resolvedPatientId = user.id;
-    resolvedPatientName = user.name || 'You';
+    resolvedPatientName = user.name || t('careRequestsUi.form.youFallback');
   } else if (user?.role === 'FAMILY') {
     resolvedPatientId = targetPatientId || familyPatient?.id || null;
-    resolvedPatientName = targetPatientName || familyPatient?.name || 'Patient';
+    resolvedPatientName = targetPatientName || familyPatient?.name || t('careRequestsUi.form.patientFallback');
   }
 
   // ── State ──────────────────────────────────────────────────────────────────
@@ -163,45 +164,45 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
     const errors: Record<string, string> = {};
 
     if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-      errors.startDate = 'Start date must be in YYYY-MM-DD format.';
+      errors.startDate = t('careRequestsUi.form.startDateError');
     }
 
     if (scheduleType === 'DATE_RANGE') {
       if (!endDate || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
-        errors.endDate = 'End date is required for Date Range schedule.';
+        errors.endDate = t('careRequestsUi.form.endDateRequiredError');
       } else if (endDate < startDate) {
-        errors.endDate = 'End date cannot be earlier than start date.';
+        errors.endDate = t('careRequestsUi.form.endDateOrderError');
       }
     }
 
     if (scheduleType === 'RECURRING') {
       if (daysOfWeek.length === 0) {
-        errors.daysOfWeek = 'Please select at least one day of the week.';
+        errors.daysOfWeek = t('careRequestsUi.form.daysRequiredError');
       }
       if (selectedShifts.length === 0) {
-        errors.shifts = 'Please select at least one shift for recurring care.';
+        errors.shifts = t('careRequestsUi.form.shiftsRecurringError');
       }
     }
 
     if (scheduleType === 'DATE_RANGE' || scheduleType === 'ONE_TIME') {
       if (selectedShifts.length === 0) {
-        errors.shifts = 'Please select at least one requested shift.';
+        errors.shifts = t('careRequestsUi.form.shiftsRequiredError');
       }
     }
 
     const parsedRate = parseFloat(rateAmount);
     if (isNaN(parsedRate) || parsedRate <= 0) {
-      errors.rate = 'Please enter a valid rate greater than 0.';
+      errors.rate = t('careRequestsUi.form.rateError');
     }
 
     if (notes.length > 1000) {
-      errors.notes = 'Context notes cannot exceed 1000 characters.';
+      errors.notes = t('careRequestsUi.form.notesLengthError');
     }
 
     if (!resolvedPatientId) {
       errors.patient = isFamilyUser
-        ? 'A patient must be selected to request care on their behalf.'
-        : 'Patient account details could not be resolved.';
+        ? t('careRequestsUi.form.patientRequiredFamilyError')
+        : t('careRequestsUi.form.patientUnresolvedError');
     }
 
     setFormErrors(errors);
@@ -211,25 +212,25 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
   const handleSubmit = async () => {
     if (!canSendCareRequest) {
       Alert.alert(
-        'Permission Required',
+        t('careRequestsUi.form.permRequiredTitle'),
         isFamilyUser
-          ? 'You need the "Search/Request Caregivers" permission in this Care Circle to submit a care request.'
-          : 'Care requests are currently managed by your Care Circle.',
+          ? t('careRequestsUi.form.permRequiredFamilyBody')
+          : t('careRequestsUi.form.permRequiredPatientBody'),
       );
       return;
     }
     if (!resolvedPatientId) {
       Alert.alert(
-        'Missing Patient Context',
+        t('careRequestsUi.form.missingPatientTitle'),
         isFamilyUser
-          ? 'A patient must be selected to request care on their behalf. Please select a patient first.'
-          : 'Patient account details could not be found. Please sign in again.',
+          ? t('careRequestsUi.form.missingPatientFamilyBody')
+          : t('careRequestsUi.form.missingPatientSelfBody'),
       );
       return;
     }
 
     if (!validate()) {
-      Alert.alert('Validation Error', 'Please check the highlighted fields before submitting.');
+      Alert.alert(t('careRequestsUi.form.validationErrorTitle'), t('careRequestsUi.form.validationErrorBody'));
       return;
     }
 
@@ -252,11 +253,11 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
     try {
       const createdRequest = await createCareRequest(payload);
       Alert.alert(
-        'Request Sent',
-        `Your care interest has been sent to ${caregiver.name}. They will review your requirements and respond.`,
+        t('careRequestsUi.form.sentTitle'),
+        t('careRequestsUi.form.sentBody', { name: caregiver.name }),
         [
           {
-            text: 'View Requests',
+            text: t('careRequestsUi.form.viewRequestsBtn'),
             onPress: () => {
               (navigation as any).navigate('CareRequestsListScreen', {
                 initialTab: 'PENDING',
@@ -270,21 +271,21 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
       const error = err as CareRequestError;
       console.warn('[CareRequestScreen] Submission failed:', error);
 
-      let title = 'Unable to Submit Request';
+      let title = t('careRequestsUi.form.submitErrorTitle');
       let msg = error.message;
 
       if (error.code === 'DUPLICATE_REQUEST_PENDING') {
-        title = 'Pending Request Exists';
-        msg = `You already have an active pending care request with ${caregiver.name}. Please wait for their response or manage your existing request.`;
+        title = t('careRequestsUi.form.dupPendingTitle');
+        msg = t('careRequestsUi.form.dupPendingBody', { name: caregiver.name });
       } else if (error.code === 'ACTIVE_RELATIONSHIP_EXISTS') {
-        title = 'Already Connected';
-        msg = `${caregiver.name} is already part of your active care team.`;
+        title = t('careRequestsUi.form.alreadyConnectedTitle');
+        msg = t('careRequestsUi.form.alreadyConnectedBody', { name: caregiver.name });
       } else if (error.code === 'DISCOVERY_MANAGED_BY_FAMILY') {
-        title = 'Managed by Family';
-        msg = 'Your care discovery and requests are coordinated by your family circle members.';
+        title = t('careRequestsUi.form.managedByFamilyTitle');
+        msg = t('careRequestsUi.form.managedByFamilyBody');
       } else if (error.statusCode === 409 && error.code === 'CAREGIVER_CAPACITY_EXCEEDED') {
-        title = 'Caregiver Capacity Full';
-        msg = `${caregiver.name} is currently managing their maximum patient capacity and cannot accept new requests at this time.`;
+        title = t('careRequestsUi.form.capacityFullTitle');
+        msg = t('careRequestsUi.form.capacityFullBody', { name: caregiver.name });
       }
 
       Alert.alert(title, msg);
@@ -305,14 +306,14 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           android_ripple={{ color: C.border }}
           hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common:actions.back')}
         >
           <Ionicons name="arrow-back" size={22} color={C.textPrimary} />
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common:actions.back')}</Text>
         </Pressable>
 
         <View style={{ flex: 1, marginHorizontal: 12 }}>
-          <Text style={styles.headerTitle}>Request Care</Text>
+          <Text style={styles.headerTitle}>{t('careRequestsUi.form.title')}</Text>
         </View>
       </View>
 
@@ -330,7 +331,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             <AuthorizedAvatarImage
               uri={caregiver.photoUrl || caregiver.profile_photo_url}
               style={styles.cgAvatarImg}
-              accessibilityLabel={`${caregiver.name} profile photo`}
+              accessibilityLabel={t('common:account.profilePhoto', { name: caregiver.name })}
               fallback={
                 <View style={styles.cgAvatarFallback}>
                   <Ionicons name="person" size={24} color={C.accent} />
@@ -340,7 +341,9 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={{ flex: 1 }}>
               <Text style={styles.cgNameText}>{caregiver.name}</Text>
               <Text style={styles.cgRoleText}>
-                {caregiver.professionalRole || caregiver.professional_role || 'Professional Caregiver'} · {caregiver.serviceCity || caregiver.location || 'Bengaluru'}
+                {(caregiver.professionalRole || caregiver.professional_role)
+                  ? formatRoleLabel(caregiver.professionalRole || caregiver.professional_role)
+                  : t('careRequestsUi.form.caregiverRoleFallback')} · {caregiver.serviceCity || caregiver.location || t('careRequestsUi.form.cityFallback')}
               </Text>
             </View>
           </View>
@@ -348,7 +351,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
               <Ionicons name="person-circle-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Care Recipient</Text>
+              <Text style={styles.sectionTitle}>{t('careRequestsUi.form.careRecipientTitle')}</Text>
             </View>
 
             <View style={styles.recipientBox}>
@@ -356,13 +359,15 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
                 <Ionicons name="person" size={20} color={C.accent} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.recipientName}>{resolvedPatientName || (isFamilyUser ? 'No Patient Selected' : 'You')}</Text>
+                <Text style={styles.recipientName}>
+                  {resolvedPatientName || (isFamilyUser ? t('careRequestsUi.form.noPatientSelected') : t('careRequestsUi.form.youFallback'))}
+                </Text>
                 <Text style={styles.recipientContext}>
                   {isFamilyUser
                     ? (resolvedPatientId
-                        ? `Care arranged on behalf of patient by ${user?.name || 'Family'}`
-                        : 'No linked patient selected. Please select a patient before requesting care.')
-                    : 'Requesting personal care assistance (Self)'}
+                        ? t('careRequestsUi.form.arrangedByFamily', { name: user?.name || t('careRequestsUi.form.familyFallback') })
+                        : t('careRequestsUi.form.selectPatientHint'))
+                    : t('careRequestsUi.form.requestingSelfHint')}
                 </Text>
               </View>
             </View>
@@ -372,8 +377,8 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
                 <Ionicons name="alert-circle" size={18} color="#DC2626" style={{ marginRight: 8 }} />
                 <Text style={styles.errorBannerText}>
                   {isFamilyUser
-                    ? 'A patient must be selected to request care on their behalf. Please navigate from your linked patient dashboard.'
-                    : 'Unable to resolve your patient profile. Please sign in again.'}
+                    ? t('careRequestsUi.form.missingPatientBannerFamily')
+                    : t('careRequestsUi.form.missingPatientBannerSelf')}
                 </Text>
               </View>
             )}
@@ -381,7 +386,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             <View style={styles.privacyNoteBox}>
               <Ionicons name="shield-outline" size={14} color="#059669" style={{ marginRight: 6, marginTop: 1 }} />
               <Text style={styles.privacyNoteText}>
-                Full legal name and phone contact remain private and are revealed only upon mutual care confirmation.
+                {t('careRequestsUi.form.privacyNote')}
               </Text>
             </View>
           </View>
@@ -390,33 +395,28 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
               <Ionicons name="calendar-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Schedule Terms</Text>
+              <Text style={styles.sectionTitle}>{t('careRequestsUi.form.scheduleTermsTitle')}</Text>
             </View>
 
             {/* Schedule Type Selector */}
-            <Text style={styles.inputLabel}>Schedule Type</Text>
+            <Text style={styles.inputLabel}>{t('careRequestsUi.form.scheduleTypeLabel')}</Text>
             <View style={styles.segmentedRow}>
-              {[
-                { type: 'RECURRING' as const, label: 'Weekly' },
-                { type: 'DATE_RANGE' as const, label: 'Date Range' },
-                { type: 'ONE_TIME' as const, label: 'One-Time' },
-                { type: 'FLEXIBLE' as const, label: 'Flexible' },
-              ].map((s) => (
+              {(['RECURRING', 'DATE_RANGE', 'ONE_TIME', 'FLEXIBLE'] as const).map((sType) => (
                 <Pressable
-                  key={s.type}
+                  key={sType}
                   style={[
                     styles.segmentBtn,
-                    scheduleType === s.type && styles.segmentBtnActive,
+                    scheduleType === sType && styles.segmentBtnActive,
                   ]}
-                  onPress={() => setScheduleType(s.type)}
+                  onPress={() => setScheduleType(sType)}
                 >
                   <Text
                     style={[
                       styles.segmentBtnText,
-                      scheduleType === s.type && styles.segmentBtnTextActive,
+                      scheduleType === sType && styles.segmentBtnTextActive,
                     ]}
                   >
-                    {s.label}
+                    {(t as any)(`careRequestsUi.scheduleTypes.${sType}`)}
                   </Text>
                 </Pressable>
               ))}
@@ -425,7 +425,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             {/* Dates */}
             <View style={styles.dateInputsRow}>
               <View style={{ flex: 1, marginRight: scheduleType === 'DATE_RANGE' || scheduleType === 'FLEXIBLE' ? 8 : 0 }}>
-                <Text style={styles.inputLabel}>Start Date (YYYY-MM-DD) *</Text>
+                <Text style={styles.inputLabel}>{t('careRequestsUi.form.startDateLabel')}</Text>
                 <TextInput
                   style={[styles.textInput, formErrors.startDate && styles.textInputError]}
                   value={startDate}
@@ -439,7 +439,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
               {(scheduleType === 'DATE_RANGE' || scheduleType === 'FLEXIBLE') && (
                 <View style={{ flex: 1, marginLeft: 8 }}>
                   <Text style={styles.inputLabel}>
-                    {scheduleType === 'DATE_RANGE' ? 'End Date *' : 'End Date (Optional)'}
+                    {scheduleType === 'DATE_RANGE' ? t('careRequestsUi.form.endDateRequiredLabel') : t('careRequestsUi.form.endDateOptionalLabel')}
                   </Text>
                   <TextInput
                     style={[styles.textInput, formErrors.endDate && styles.textInputError]}
@@ -457,19 +457,19 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             {(scheduleType === 'RECURRING' || scheduleType === 'DATE_RANGE') && (
               <View style={{ marginTop: 14 }}>
                 <Text style={styles.inputLabel}>
-                  {scheduleType === 'RECURRING' ? 'Days of Week *' : 'Days of Week (Optional)'}
+                  {scheduleType === 'RECURRING' ? t('careRequestsUi.form.daysRequiredLabel') : t('careRequestsUi.form.daysOptionalLabel')}
                 </Text>
                 <View style={styles.daysRow}>
-                  {DAY_LABELS.map((d) => {
-                    const isSelected = daysOfWeek.includes(d.day);
+                  {DAY_ORDER.map((dayNum) => {
+                    const isSelected = daysOfWeek.includes(dayNum);
                     return (
                       <Pressable
-                        key={d.day}
+                        key={dayNum}
                         style={[styles.dayChip, isSelected && styles.dayChipActive]}
-                        onPress={() => toggleDay(d.day)}
+                        onPress={() => toggleDay(dayNum)}
                       >
                         <Text style={[styles.dayChipText, isSelected && styles.dayChipTextActive]}>
-                          {d.label}
+                          {daysShort[dayNum] || dayNum}
                         </Text>
                       </Pressable>
                     );
@@ -482,7 +482,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
             {/* Requested Shifts */}
             <View style={{ marginTop: 14 }}>
               <Text style={styles.inputLabel}>
-                {scheduleType === 'FLEXIBLE' ? 'Requested Shifts (Optional)' : 'Requested Shifts *'}
+                {scheduleType === 'FLEXIBLE' ? t('careRequestsUi.form.shiftsOptionalLabel') : t('careRequestsUi.form.shiftsRequiredLabel')}
               </Text>
               <View style={styles.chipsWrap}>
                 {SHIFT_OPTIONS.map((shift) => {
@@ -500,7 +500,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
                         style={{ marginRight: 6 }}
                       />
                       <Text style={[styles.shiftChipText, isSelected && styles.shiftChipTextActive]}>
-                        {shift.label}
+                        {formatShiftLabel(shift.id)}
                       </Text>
                     </Pressable>
                   );
@@ -514,9 +514,9 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
               <Ionicons name="medkit-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Care Needs & Assistance</Text>
+              <Text style={styles.sectionTitle}>{t('careRequestsUi.form.careNeedsTitle')}</Text>
             </View>
-            <Text style={styles.cardSub}>Select the duties required for this arrangement:</Text>
+            <Text style={styles.cardSub}>{t('careRequestsUi.form.careNeedsSub')}</Text>
 
             <View style={styles.chipsWrap}>
               {CAPABILITY_OPTIONS.map((cap) => {
@@ -534,7 +534,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
                       style={{ marginRight: 6 }}
                     />
                     <Text style={[styles.capChipText, isSelected && styles.capChipTextActive]}>
-                      {cap.label}
+                      {formatCapabilityLabel(cap.id)}
                     </Text>
                   </Pressable>
                 );
@@ -546,7 +546,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
               <Ionicons name="cash-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Proposed Rate</Text>
+              <Text style={styles.sectionTitle}>{t('careRequestsUi.form.proposedRateTitle')}</Text>
             </View>
 
             <View style={styles.rateTypeRow}>
@@ -555,7 +555,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
                 onPress={() => setRateType('HOURLY')}
               >
                 <Text style={[styles.rateTypeBtnText, rateType === 'HOURLY' && styles.rateTypeBtnTextActive]}>
-                  Hourly Rate
+                  {t('careRequestsUi.rateTypes.HOURLY')}
                 </Text>
               </Pressable>
               <Pressable
@@ -563,7 +563,7 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
                 onPress={() => setRateType('DAILY')}
               >
                 <Text style={[styles.rateTypeBtnText, rateType === 'DAILY' && styles.rateTypeBtnTextActive]}>
-                  Daily Rate
+                  {t('careRequestsUi.rateTypes.DAILY')}
                 </Text>
               </Pressable>
             </View>
@@ -578,7 +578,9 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
                 placeholder="400"
                 placeholderTextColor={C.textMuted}
               />
-              <Text style={styles.rateUnitSuffix}>{rateType === 'HOURLY' ? '/ hour' : '/ day'}</Text>
+              <Text style={styles.rateUnitSuffix}>
+                {rateType === 'HOURLY' ? t('careRequestsUi.form.perHourSuffix') : t('careRequestsUi.form.perDaySuffix')}
+              </Text>
             </View>
             {formErrors.rate && <Text style={styles.errorSubText}>{formErrors.rate}</Text>}
           </View>
@@ -587,10 +589,10 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
           <View style={styles.card}>
             <View style={styles.sectionHeaderRow}>
               <Ionicons name="document-text-outline" size={20} color={C.accent} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Care Context & Notes</Text>
+              <Text style={styles.sectionTitle}>{t('careRequestsUi.form.contextNotesTitle')}</Text>
             </View>
             <Text style={styles.cardSub}>
-              Share key routine details, communication preferences, or safety considerations:
+              {t('careRequestsUi.form.contextNotesSub')}
             </Text>
 
             <TextInput
@@ -600,48 +602,50 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
               maxLength={1000}
               value={notes}
               onChangeText={setNotes}
-              placeholder="e.g. Needs gentle verbal prompts for breakfast, prefers afternoon walks in quiet areas, sundowning reassurance..."
+              placeholder={t('careRequestsUi.form.contextNotesPlaceholder')}
               placeholderTextColor={C.textMuted}
             />
             <View style={styles.notesCounterWrap}>
-              <Text style={styles.notesCounterText}>{notes.length} / 1000</Text>
+              <Text style={styles.notesCounterText}>{t('careRequestsUi.form.notesCount', { count: notes.length })}</Text>
             </View>
           </View>
 
           {/* SECTION F: REVIEW & SUBMIT */}
           <View style={styles.summaryCard}>
-            <Text style={styles.summaryTitle}>Proposal Summary</Text>
+            <Text style={styles.summaryTitle}>{t('careRequestsUi.form.proposalSummaryTitle')}</Text>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Caregiver:</Text>
+              <Text style={styles.summaryLabel}>{t('careRequestsUi.form.caregiverLabel')}</Text>
               <Text style={styles.summaryVal}>{caregiver.name}</Text>
             </View>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Recipient:</Text>
-              <Text style={styles.summaryVal}>{resolvedPatientName || (isFamilyUser ? 'Patient' : 'You')}</Text>
-            </View>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Schedule:</Text>
+              <Text style={styles.summaryLabel}>{t('careRequestsUi.form.recipientLabel')}</Text>
               <Text style={styles.summaryVal}>
-                {scheduleType === 'RECURRING'
-                  ? 'Weekly recurring'
-                  : scheduleType === 'DATE_RANGE'
-                  ? `${startDate} to ${endDate}`
-                  : scheduleType === 'ONE_TIME'
-                  ? `One-time on ${startDate}`
-                  : 'Flexible'}
+                {resolvedPatientName || (isFamilyUser ? t('careRequestsUi.form.patientFallback') : t('careRequestsUi.form.youFallback'))}
               </Text>
             </View>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Proposed Rate:</Text>
+              <Text style={styles.summaryLabel}>{t('careRequestsUi.form.scheduleLabel')}</Text>
               <Text style={styles.summaryVal}>
-                ₹{rateAmount} {rateType === 'HOURLY' ? '/ hr' : '/ day'}
+                {scheduleType === 'RECURRING'
+                  ? t('careRequestsUi.form.weeklyRecurringLabel')
+                  : scheduleType === 'DATE_RANGE'
+                  ? t('careRequestsUi.form.dateRangeSpan', { start: startDate, end: endDate })
+                  : scheduleType === 'ONE_TIME'
+                  ? t('careRequestsUi.form.oneTimeOn', { date: startDate })
+                  : t('careRequestsUi.scheduleTypes.FLEXIBLE')}
+              </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>{t('careRequestsUi.form.proposedRateLabel')}</Text>
+              <Text style={styles.summaryVal}>
+                {formatLocalizedCurrencyInr(Number(rateAmount) || 0)} {rateType === 'HOURLY' ? t('careRequestsUi.list.ratePerHr') : t('careRequestsUi.list.ratePerDay')}
               </Text>
             </View>
 
             <View style={styles.expiryNotice}>
               <Ionicons name="time-outline" size={14} color="#B45309" style={{ marginRight: 6 }} />
               <Text style={styles.expiryNoticeText}>
-                72-Hour Response Window: Proposal automatically expires if unconfirmed.
+                {t('careRequestsUi.form.expiryNotice')}
               </Text>
             </View>
 
@@ -657,12 +661,12 @@ export const CareRequestScreen: React.FC<Props> = ({ route, navigation }) => {
               {submitting ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
-                <Text style={styles.submitBtnText}>Send Request →</Text>
+                <Text style={styles.submitBtnText}>{t('careRequestsUi.form.sendRequestBtn')}</Text>
               )}
             </Pressable>
 
             <Text style={styles.requestReassuranceText}>
-              Sending a request expresses your interest. The caregiver will review your details and respond.
+              {t('careRequestsUi.form.sendReassurance')}
             </Text>
           </View>
         </ScrollView>

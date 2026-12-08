@@ -37,6 +37,7 @@ import type {
 } from '../../types/routineForm.types';
 
 import { RoutineCard } from './RoutineCard';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineListProps {
   routines: RoutineDefinition[];
@@ -92,19 +93,19 @@ export interface RoutineListProps {
 
 const FILTER_OPTIONS: ReadonlyArray<{
   key: RoutineListFilter;
-  label: string;
+  labelKey: 'filterAll' | 'filterActive' | 'filterPaused';
 }> = [
   {
     key: 'ALL',
-    label: 'All',
+    labelKey: 'filterAll',
   },
   {
     key: 'ACTIVE',
-    label: 'Active',
+    labelKey: 'filterActive',
   },
   {
     key: 'PAUSED',
-    label: 'Paused',
+    labelKey: 'filterPaused',
   },
 ];
 
@@ -127,8 +128,8 @@ export const RoutineList: React.FC<
   canToggleActive = false,
   canDelete = false,
 
-  emptyTitle = 'No routines yet',
-  emptyDescription = 'Create routines for a calm, predictable day.',
+  emptyTitle,
+  emptyDescription,
 
   onChangeFilter,
   onRefresh,
@@ -145,6 +146,7 @@ export const RoutineList: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'common']);
 
   const isDark = theme.mode === 'dark';
 
@@ -199,23 +201,22 @@ export const RoutineList: React.FC<
    */
 
   const resolvedEmptyTitle =
-    emptyTitle !== 'No routines yet'
+    emptyTitle
       ? emptyTitle
       : filter === 'ACTIVE'
-        ? 'No active routines'
+        ? t('routines:list.emptyActiveTitle')
         : filter === 'PAUSED'
-          ? 'No paused routines'
-          : 'No routines yet';
+          ? t('routines:list.emptyPausedTitle')
+          : t('routines:list.emptyTitle');
 
   const resolvedEmptyDescription =
-    emptyDescription !==
-      'Create routines for a calm, predictable day.'
+    emptyDescription
       ? emptyDescription
       : filter === 'ACTIVE'
-        ? 'Active routines will appear here.'
+        ? t('routines:list.emptyActiveDesc')
         : filter === 'PAUSED'
-          ? 'Paused routines will appear here.'
-          : emptyDescription;
+          ? t('routines:list.emptyPausedDesc')
+          : t('routines:list.emptyDescription');
 
   return (
     <ScrollView
@@ -270,6 +271,7 @@ export const RoutineList: React.FC<
 
               const selected =
                 filter === option.key;
+              const optLabel = t(`routines:list.${option.labelKey}`);
 
               return (
 
@@ -279,7 +281,7 @@ export const RoutineList: React.FC<
                     onChangeFilter(option.key)
                   }
                   accessibilityRole="tab"
-                  accessibilityLabel={`${option.label} routines`}
+                  accessibilityLabel={t('routines:list.filterA11y', { label: optLabel })}
                   accessibilityState={{
                     selected,
                   }}
@@ -319,7 +321,7 @@ export const RoutineList: React.FC<
                         : theme.colors.textSecondary,
                     }}
                   >
-                    {option.label}
+                    {optLabel}
                   </Text>
 
                 </Pressable>
@@ -364,7 +366,7 @@ export const RoutineList: React.FC<
                     color: warningColor,
                   }}
                 >
-                  Couldn't refresh
+                  {t('routines:list.refreshErrorTitle')}
                 </Text>
 
                 <Text
@@ -384,7 +386,7 @@ export const RoutineList: React.FC<
                       theme.colors.textSecondary,
                   }}
                 >
-                  Showing existing routines.
+                  {t('routines:list.showingExisting')}
                 </Text>
 
               </View>
@@ -395,7 +397,7 @@ export const RoutineList: React.FC<
                   onPress={onRetry}
                   disabled={refreshing}
                   accessibilityRole="button"
-                  accessibilityLabel="Retry refreshing routines"
+                  accessibilityLabel={t('routines:list.retryRefreshA11y')}
                   accessibilityState={{
                     disabled: refreshing,
                     busy: refreshing,
@@ -422,7 +424,7 @@ export const RoutineList: React.FC<
                         color: accent,
                       }}
                     >
-                      Retry
+                      {t('common:actions.retry')}
                     </Text>
 
                   )}
@@ -466,7 +468,7 @@ export const RoutineList: React.FC<
                   theme.colors.textSecondary,
               }}
             >
-              Loading routines...
+              {t('routines:list.loadingRoutines')}
             </Text>
 
           </View>
@@ -510,7 +512,7 @@ export const RoutineList: React.FC<
                   theme.colors.textPrimary,
               }}
             >
-              Couldn't load routines
+              {t('routines:list.loadErrorTitle')}
             </Text>
 
             <Text
@@ -529,7 +531,7 @@ export const RoutineList: React.FC<
                 onPress={onRetry}
                 disabled={refreshing}
                 accessibilityRole="button"
-                accessibilityLabel="Try loading routines again"
+                accessibilityLabel={t('routines:list.tryLoadAgainA11y')}
                 accessibilityState={{
                   disabled: refreshing,
                   busy: refreshing,
@@ -565,8 +567,8 @@ export const RoutineList: React.FC<
                 <Text className="font-inter-semibold text-[14px] text-white">
 
                   {refreshing
-                    ? 'Trying again...'
-                    : 'Try again'}
+                    ? t('routines:list.tryingAgain')
+                    : t('common:actions.tryAgain')}
 
                 </Text>
 
@@ -644,7 +646,7 @@ export const RoutineList: React.FC<
                 <Pressable
                   onPress={onCreate}
                   accessibilityRole="button"
-                  accessibilityLabel="Add a new routine"
+                  accessibilityLabel={t('routines:list.addRoutineA11y')}
                   className="mt-[20px] min-h-[48px] flex-row items-center justify-center gap-[8px] rounded-[12px] px-[24px] py-[12px] active:opacity-75"
                   style={{
                     backgroundColor:
@@ -664,7 +666,7 @@ export const RoutineList: React.FC<
                       color: accent,
                     }}
                   >
-                    Add routine
+                    {t('routines:manage.addRoutine')}
                   </Text>
 
                 </Pressable>
@@ -691,10 +693,7 @@ export const RoutineList: React.FC<
                 }}
               >
 
-                {routineCount}{' '}
-                {routineCount === 1
-                  ? 'routine'
-                  : 'routines'}
+                {t('routines:list.count', { count: routineCount })}
 
               </Text>
 
@@ -704,7 +703,7 @@ export const RoutineList: React.FC<
                   onPress={onRefresh}
                   disabled={refreshing || loading}
                   accessibilityRole="button"
-                  accessibilityLabel="Refresh routine list"
+                  accessibilityLabel={t('routines:list.refreshListA11y')}
                   accessibilityState={{
                     disabled:
                       refreshing || loading,

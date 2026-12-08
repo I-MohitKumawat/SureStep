@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
 import { getLanguageDisplayName } from '../../../constants/languages';
+import { formatLocalizedDate, useAppTranslation } from '../../../i18n';
 
 interface Step5Props {
   data: {
@@ -62,14 +63,18 @@ const INTEREST_LABELS: Record<string, string> = {
 
 /* Format date without UTC conversion */
 
-const formatDate = (value: string): string => {
-  if (!value) return 'Not provided';
+const formatDate = (
+  value: string,
+  locale: string,
+  fallback: string,
+): string => {
+  if (!value) return fallback;
 
   const date = new Date(`${value}T12:00:00`);
 
   if (isNaN(date.getTime())) return value;
 
-  return date.toLocaleDateString('en-GB', {
+  return formatLocalizedDate(date, locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -86,7 +91,9 @@ interface DetailRowProps {
 const DetailRow: React.FC<DetailRowProps> = ({
   label,
   value,
-}) => (
+}) => {
+  const { t } = useAppTranslation('onboarding');
+  return (
   <View className="flex-row items-start justify-between gap-[12px] py-[5px]">
 
     <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
@@ -94,11 +101,12 @@ const DetailRow: React.FC<DetailRowProps> = ({
     </Text>
 
     <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
-      {value || 'Not provided'}
+      {value || t('shared.notProvided')}
     </Text>
 
   </View>
-);
+  );
+};
 
 /* Reusable expandable review section */
 
@@ -125,6 +133,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
   onEdit,
   children,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const palette = useRolePalette('FAMILY');
   return (
   <View>
@@ -189,7 +198,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
         onPress={onEdit}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={`Edit ${title}`}
+        accessibilityLabel={t('familySteps.step5.labels.editA11y', { title })}
         accessibilityState={{ disabled }}
         className={`min-h-[44px] flex-row items-center justify-center gap-[4px] rounded-[10px] bg-brand-tint dark:bg-[#203E32] px-[10px] active:opacity-70 ${
           disabled ? 'opacity-50' : ''
@@ -202,7 +211,7 @@ const ReviewSection: React.FC<ReviewSectionProps> = ({
         />
 
         <Text className="font-inter-semibold text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-          Edit
+          {t('shared.edit')}
         </Text>
 
       </Pressable>
@@ -235,6 +244,7 @@ export const Step5Review: React.FC<Step5Props> = ({
   submitting,
   submitError,
 }) => {
+  const { t, i18n } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('FAMILY');
 
 
@@ -268,15 +278,23 @@ export const Step5Review: React.FC<Step5Props> = ({
 
   /* Display values */
 
-  const proximityLabel =
-    PROXIMITY_LABELS[data.proximity] ||
-    data.proximity ||
-    'Not specified';
+  const proximityLabel = data.proximity
+    ? t(`familySteps.step2.proximities.${data.proximity}.title` as any, {
+        defaultValue: PROXIMITY_LABELS[data.proximity] || data.proximity,
+      })
+    : t('shared.notSpecified');
+
+  const relationDisplay = data.relationLabel
+    ? t(`familySteps.step2.relations.${data.relationLabel}` as any, {
+        defaultValue: data.relationLabel,
+      })
+    : '';
 
   const languageLabel = data.language
-    ? getLanguageDisplayName(data.language) ||
-      data.language
-    : 'Not selected';
+    ? t(`languageNames.${getLanguageDisplayName(data.language)}` as any, {
+        defaultValue: getLanguageDisplayName(data.language) || data.language,
+      })
+    : t('shared.notSelected');
 
   const interestCount =
     data.involvementInterests.length;
@@ -297,33 +315,31 @@ export const Step5Review: React.FC<Step5Props> = ({
   const personalSummary =
     [data.name, data.city]
       .filter(Boolean)
-      .join(' · ') || 'Not provided';
+      .join(' · ') || t('shared.notProvided');
 
   const connectionSummary =
     [
-      data.relationLabel,
+      relationDisplay,
       data.proximity ? proximityLabel : '',
     ]
       .filter(Boolean)
-      .join(' · ') || 'Not provided';
+      .join(' · ') || t('shared.notProvided');
 
   const involvementSummary =
     interestCount === 0
-      ? 'None selected'
-      : `${interestCount} preference${
-          interestCount === 1 ? '' : 's'
-        } selected`;
+      ? t('shared.noneSelected')
+      : t('familySteps.step5.summaries.areasCount', { count: interestCount });
 
   const circleSummary = hasVerifiedInvite
-    ? `${data.verifiedPatientName}'s Care Circle`
+    ? t('familySteps.step4.verifiedCircleName', { name: data.verifiedPatientName })
     : hasUnverifiedInvite
-      ? 'Invitation not verified'
-      : 'Not connected yet';
+      ? t('familySteps.step5.summaries.invitationNotVerified')
+      : t('familySteps.step5.summaries.notConnectedYet');
 
   return (
     <OnboardingLayout
-      title="You're almost ready!"
-      subtitle="Review your details before finishing."
+      title={t('familySteps.step5.title')}
+      subtitle={t('familySteps.step5.subtitle')}
       currentStep={5}
       totalSteps={5}
       iconName="checkmark-done-circle-outline"
@@ -337,7 +353,7 @@ export const Step5Review: React.FC<Step5Props> = ({
           onSubmit();
         }
       }}
-      nextLabel="Complete setup"
+      nextLabel={t('familySteps.step5.completeSetup')}
       isNextLoading={submitting}
       isNextDisabled={
         submitting || hasUnverifiedInvite
@@ -362,7 +378,7 @@ export const Step5Review: React.FC<Step5Props> = ({
             <View className="flex-1">
 
               <Text className="font-inter-semibold text-[13px] text-red-700 dark:text-[#FCA5A5]">
-                Unable to complete setup
+                {t('shared.unableCompleteSetup')}
               </Text>
 
               <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
@@ -387,8 +403,7 @@ export const Step5Review: React.FC<Step5Props> = ({
             <View className="flex-1">
 
               <Text className="font-inter-medium text-[13px] leading-[19px] text-[#78551A] dark:text-[#FCD34D]">
-                Verify your invitation or choose
-                to connect later.
+                {t('familySteps.step5.unverifiedBannerTitle')}
               </Text>
 
               <Pressable
@@ -398,7 +413,7 @@ export const Step5Review: React.FC<Step5Props> = ({
                 className="min-h-[44px] justify-center"
               >
                 <Text className="font-inter-semibold text-[13px] text-brand-dark dark:text-[#9CE2D0]">
-                  Edit invitation
+                  {t('familySteps.step5.circleStates.editInvitation')}
                 </Text>
               </Pressable>
 
@@ -427,7 +442,7 @@ export const Step5Review: React.FC<Step5Props> = ({
 
           <ReviewSection
             {...sectionProps(1)}
-            title="About you"
+            title={t('familySteps.step5.sections.aboutYou')}
             summary={personalSummary}
             icon="person-outline"
           >
@@ -436,34 +451,38 @@ export const Step5Review: React.FC<Step5Props> = ({
               <View className="mb-[12px] items-center">
                 <Image
                   source={{ uri: data.photoUri }}
-                  accessibilityLabel="Profile photo"
+                  accessibilityLabel={t('familySteps.step5.labels.profilePhoto')}
                   className="h-[64px] w-[64px] rounded-full"
                 />
               </View>
             )}
 
             <DetailRow
-              label="Full name"
+              label={t('familySteps.step5.labels.fullName')}
               value={data.name}
             />
 
             <DetailRow
-              label="Date of birth"
-              value={formatDate(data.dob)}
+              label={t('familySteps.step5.labels.dob')}
+              value={formatDate(data.dob, i18n.language, t('shared.notProvided'))}
             />
 
             <DetailRow
-              label="Gender"
-              value={data.gender}
+              label={t('familySteps.step5.labels.gender')}
+              value={
+                data.gender
+                  ? t(`genderOptions.${data.gender}` as any, { defaultValue: data.gender })
+                  : ''
+              }
             />
 
             <DetailRow
-              label="City"
+              label={t('familySteps.step5.labels.city')}
               value={data.city}
             />
 
             <DetailRow
-              label="Language"
+              label={t('familySteps.step5.labels.language')}
               value={languageLabel}
             />
 
@@ -473,18 +492,18 @@ export const Step5Review: React.FC<Step5Props> = ({
 
           <ReviewSection
             {...sectionProps(2)}
-            title="Your connection"
+            title={t('familySteps.step5.sections.yourConnection')}
             summary={connectionSummary}
             icon="people-outline"
           >
 
             <DetailRow
-              label="Relationship"
-              value={data.relationLabel}
+              label={t('familySteps.step5.labels.relationship')}
+              value={relationDisplay}
             />
 
             <DetailRow
-              label="Proximity"
+              label={t('familySteps.step5.labels.proximity')}
               value={proximityLabel}
             />
 
@@ -494,7 +513,7 @@ export const Step5Review: React.FC<Step5Props> = ({
 
           <ReviewSection
             {...sectionProps(3)}
-            title="Your involvement"
+            title={t('familySteps.step5.sections.careInvolvement')}
             summary={involvementSummary}
             icon="heart-outline"
           >
@@ -515,8 +534,9 @@ export const Step5Review: React.FC<Step5Props> = ({
                       />
 
                       <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
-                        {INTEREST_LABELS[interest] ||
-                          interest.replace(/_/g, ' ')}
+                        {t(`familySteps.step3.options.${interest}.title` as any, {
+                          defaultValue: INTEREST_LABELS[interest] || interest.replace(/_/g, ' '),
+                        })}
                       </Text>
                     </View>
                   )
@@ -525,7 +545,7 @@ export const Step5Review: React.FC<Step5Props> = ({
               </View>
             ) : (
               <Text className="font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
-                No involvement preferences selected.
+                {t('familySteps.step5.summaries.noInvolvementSelected')}
               </Text>
             )}
 
@@ -535,7 +555,7 @@ export const Step5Review: React.FC<Step5Props> = ({
 
           <ReviewSection
             {...sectionProps(4)}
-            title="Care Circle"
+            title={t('familySteps.step5.sections.careCircle')}
             summary={circleSummary}
             icon="shield-checkmark-outline"
             showDivider={false}
@@ -545,12 +565,12 @@ export const Step5Review: React.FC<Step5Props> = ({
               <View>
 
                 <DetailRow
-                  label="Invitation code"
+                  label={t('familySteps.step5.labels.invitationCode')}
                   value={data.inviteCode}
                 />
 
                 <DetailRow
-                  label="Connecting to"
+                  label={t('familySteps.step5.labels.connectingTo')}
                   value={data.verifiedPatientName || ''}
                 />
 
@@ -565,7 +585,7 @@ export const Step5Review: React.FC<Step5Props> = ({
                   />
 
                   <Text className="flex-1 font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-                    Invitation verified
+                    {t('familySteps.step5.circleStates.verifiedTitle')}
                   </Text>
 
                 </View>
@@ -581,8 +601,7 @@ export const Step5Review: React.FC<Step5Props> = ({
                   />
 
                   <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-                    A join request will be submitted
-                    when you complete setup.
+                    {t('familySteps.step5.circleStates.verifiedBody')}
                   </Text>
 
                 </View>
@@ -598,7 +617,7 @@ export const Step5Review: React.FC<Step5Props> = ({
                 />
 
                 <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
-                  Your invitation has not been verified.
+                  {t('familySteps.step5.circleStates.unverifiedTitle')}
                 </Text>
 
               </View>
@@ -612,7 +631,7 @@ export const Step5Review: React.FC<Step5Props> = ({
                 />
 
                 <Text className="flex-1 font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
-                  You can connect later from your dashboard.
+                  {t('familySteps.step5.circleStates.connectLaterBody')}
                 </Text>
 
               </View>
@@ -633,7 +652,7 @@ export const Step5Review: React.FC<Step5Props> = ({
           />
 
           <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-            You're one step away from getting started.
+            {t('familySteps.step5.readyNote')}
           </Text>
 
         </View>

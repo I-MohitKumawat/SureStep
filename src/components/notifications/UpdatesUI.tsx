@@ -4,6 +4,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { F } from '../../theme/fonts';
+import i18n from '../../i18n';
+import { formatLocalizedDateTime } from '../../i18n/formatting';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 
 export type UpdatesIcon = React.ComponentProps<typeof Ionicons>['name'];
 export function useUpdatesPalette() {
@@ -28,7 +31,7 @@ export function useUpdatesPalette() {
 }
 export function UT({ children, size=14, kind='body', color, style }: {children:React.ReactNode;size?:number;kind?:'body'|'medium'|'heading';color?:string;style?:TextStyle}) {
   const p=useUpdatesPalette();
-  return <Text style={[{fontFamily:kind==='heading'?F.semiBold:kind==='medium'?F.medium:F.regular,fontSize:size,lineHeight:Math.ceil(size*1.45),color:color??p.ink},style]}>{children}</Text>;
+  return <Text style={[{fontFamily:kind==='heading'?F.semiBold:kind==='medium'?F.medium:F.regular,fontSize:size,color:color??p.ink},getIndicSafeTextStyle(size,{latinRatio:1.45}),style]}>{children}</Text>;
 }
 export function UCard({children,style}:{children:React.ReactNode;style?:ViewStyle}) {
   const p=useUpdatesPalette();return <View style={[{backgroundColor:p.surface,borderWidth:1,borderColor:p.border,borderRadius:18,padding:16,gap:12},style]}>{children}</View>;
@@ -43,13 +46,13 @@ export function UButton({label,onPress,secondary=false,disabled=false,busy=false
   const p=useUpdatesPalette();return <Pressable accessibilityRole="button" accessibilityState={{disabled:disabled||busy,busy}} disabled={disabled||busy} onPress={onPress} android_ripple={{color:secondary?p.soft:'rgba(255,255,255,0.22)'}} style={{minHeight:50,borderRadius:13,padding:12,alignItems:'center',justifyContent:'center',backgroundColor:secondary?p.soft:p.primary,borderWidth:secondary?1:0,borderColor:secondary?p.border:'transparent',opacity:disabled||busy?0.55:1}}>{busy?<ActivityIndicator color={secondary?p.accent:'#FFFFFF'}/>:<UT kind="heading" color={secondary?p.accent:'#FFFFFF'} style={{textAlign:'center'}}>{label}</UT>}</Pressable>;
 }
 export function UHeader({title,subtitle,back,right}:{title:string;subtitle?:string;back?:()=>void;right?:React.ReactNode}){
-  const p=useUpdatesPalette();return <View className="flex-row items-center" style={{paddingHorizontal:20,paddingVertical:14,gap:12}}>{back?<UIconButton icon="chevron-back" label="Go back" onPress={back}/>:null}<View className="flex-1" style={{minWidth:0}}><UT size={24} kind="heading">{title}</UT>{subtitle?<UT color={p.muted} size={13}>{subtitle}</UT>:null}</View>{right}</View>;
+  const p=useUpdatesPalette();return <View className="flex-row items-center" style={{paddingHorizontal:20,paddingVertical:14,gap:12}}>{back?<UIconButton icon="chevron-back" label={String(i18n.t('common:actions.goBack'))} onPress={back}/>:null}<View className="flex-1" style={{minWidth:0}}><UT size={24} kind="heading">{title}</UT>{subtitle?<UT color={p.muted} size={13}>{subtitle}</UT>:null}</View>{right}</View>;
 }
 export function UNotice({title,message,icon='information-circle-outline',retry,error=false}:{title:string;message?:string;icon?:UpdatesIcon;retry?:()=>void;error?:boolean}){
-  const p=useUpdatesPalette();return <UCard style={{backgroundColor:error?p.dangerBg:p.surface}}><UIcon icon={icon} color={error?p.danger:p.accent} bg={error?p.dangerBg:p.soft}/><UT size={16} kind="heading" color={error?p.danger:p.ink}>{title}</UT>{message?<UT color={p.muted}>{message}</UT>:null}{retry?<UButton label="Try again" secondary onPress={retry}/>:null}</UCard>;
+  const p=useUpdatesPalette();return <UCard style={{backgroundColor:error?p.dangerBg:p.surface}}><UIcon icon={icon} color={error?p.danger:p.accent} bg={error?p.dangerBg:p.soft}/><UT size={16} kind="heading" color={error?p.danger:p.ink}>{title}</UT>{message?<UT color={p.muted}>{message}</UT>:null}{retry?<UButton label={String(i18n.t('common:actions.tryAgain'))} secondary onPress={retry}/>:null}</UCard>;
 }
-export function ULoading(){const p=useUpdatesPalette();return <UCard><ActivityIndicator color={p.accent}/><UT color={p.muted} style={{textAlign:'center'}}>Loading…</UT></UCard>;}
+export function ULoading(){const p=useUpdatesPalette();return <UCard><ActivityIndicator color={p.accent}/><UT color={p.muted} style={{textAlign:'center'}}>{i18n.t('common:loading')}</UT></UCard>;}
 export function UChoices<T extends string>({options,value,onChange,disabled=false}:{options:readonly {value:T;label:string}[];value:T|string;onChange:(v:T)=>void;disabled?:boolean}){
   const p=useUpdatesPalette();return <View className="flex-row flex-wrap" style={{gap:8}}>{options.map(o=>{const selected=o.value===value;return <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{selected,disabled}} disabled={disabled} onPress={()=>onChange(o.value)} style={{minHeight:46,flexGrow:1,borderWidth:1,borderColor:selected?p.accent:p.border,backgroundColor:selected?p.soft:p.surface,paddingHorizontal:12,paddingVertical:11,borderRadius:12,alignItems:'center',justifyContent:'center'}}><UT kind="medium" color={selected?p.accent:p.muted} style={{textAlign:'center'}}>{o.label}</UT></Pressable>;})}</View>;
 }
-export function updateDate(value:string){const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleString([], {day:'numeric',month:'short',year:'numeric',hour:'numeric',minute:'2-digit'}):'Time unavailable';}
+export function updateDate(value:string){return formatLocalizedDateTime(value) || String(i18n.t('common:account.timeUnavailable'));}

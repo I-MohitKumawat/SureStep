@@ -58,7 +58,7 @@ const make_styles = (C:ScreenColors) => StyleSheet.create({
   routineOuterContainer: { backgroundColor: C.surfaceAlt, borderRadius: 20, paddingVertical: 12, paddingHorizontal: 10, marginHorizontal: 16, marginTop: 10, marginBottom: 14, shadowColor: '#000', shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
   routineListViewport: { height: 276, marginBottom: 14, overflow: 'hidden' },
   routineListContent: { paddingVertical: 96 },
-  routineCapsule: { height: 84, borderRadius: 20, paddingHorizontal: 16, marginBottom: 12, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000', shadowOpacity: 0.08, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 2 },
+  routineCapsule: { minHeight: 84, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, marginBottom: 12, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', shadowColor: '#000', shadowOpacity: 0.08, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 2 },
   routineCapsuleTextCol: { flex: 1, paddingRight: 8 },
   routineCapsuleTitle: { fontFamily: F.bold, fontSize: 16 },
   routineCapsuleMeta: { fontFamily: F.regular, fontSize: 13, marginTop: 3 },
@@ -85,7 +85,7 @@ const make_styles = (C:ScreenColors) => StyleSheet.create({
   reminderToast: { backgroundColor: C.primary, borderRadius: 12, paddingHorizontal: 18, paddingVertical: 10, shadowColor: C.primary, shadowOpacity: 0.25, shadowOffset: { width: 0, height: 4 }, shadowRadius: 8, elevation: 6 },
   reminderToastText: { fontFamily: F.semiBold, color: C.primaryText, fontSize: 14 },
 
-  bottomBarBand: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 76, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.border },
+  bottomBarBand: { position: 'absolute', left: 0, right: 0, bottom: 0, minHeight: 76, backgroundColor: C.surface, borderTopWidth: 1, borderTopColor: C.border },
   bottomBar: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingTop: 8, paddingBottom: 8 },
   bottomTab: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 4, position: 'relative' },
   bottomTabIconWrap: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },

@@ -114,10 +114,16 @@ export const CaregiverProvider = ({ children }: { children: ReactNode }) => {
     socket.on('relationship:change', handleAccessChange);
     socket.on('circle:terminated', handleAccessChange);
     socket.on('circle:member_removed', handleAccessChange);
+    socket.on('circle:member_left', handleAccessChange);
+    socket.on('circle:ownership_transferred', handleAccessChange);
+    socket.on('patient:owner_agreement_created', handleAccessChange);
     return () => {
       socket.off('relationship:change', handleAccessChange);
       socket.off('circle:terminated', handleAccessChange);
       socket.off('circle:member_removed', handleAccessChange);
+      socket.off('circle:member_left', handleAccessChange);
+      socket.off('circle:ownership_transferred', handleAccessChange);
+      socket.off('patient:owner_agreement_created', handleAccessChange);
     };
   }, [status, user?.id, reloadCaregivers]);
 

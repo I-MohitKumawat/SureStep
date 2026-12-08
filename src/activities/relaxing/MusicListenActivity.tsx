@@ -3,6 +3,7 @@ import { Platform, View } from 'react-native';
 import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system/legacy';
 import { ActivityPanel, ActivityButton, ActivityText } from '../../components/activities/ActivityUI';
+import { useAppTranslation } from '../../i18n';
 import type { GameProps } from '../../games/gameProps';
 
 function buildWavBytes(notes: { hz: number; dur: number }[]): Uint8Array {
@@ -144,6 +145,7 @@ const SONGS: Song[] = [
 ];
 
 export function MusicListenActivity({ onDone, onScoreUpdate, onProgressMeta, paused }: GameProps) {
+  const { t } = useAppTranslation('patient');
   const [selected, setSelected] = useState<Song | null>(null);
   const [playing, setPlaying] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -252,11 +254,13 @@ export function MusicListenActivity({ onDone, onScoreUpdate, onProgressMeta, pau
 
   return (
     <ActivityPanel>
-      <ActivityText kind="heading">Choose a melody</ActivityText>
-      {SONGS.map((song) => (
+      <ActivityText kind="heading">{t('activitiesPlay.chooseMelody')}</ActivityText>
+      {SONGS.map((song) => {
+        const songTitle = t(`activitiesPlay.songs.${song.id}` as any, { defaultValue: song.title });
+        return (
         <ActivityButton
           key={song.id}
-          label={song.title + (selected?.id === song.id ? ' · Selected' : '')}
+          label={songTitle + (selected?.id === song.id ? t('activitiesPlay.selectedSuffix') : '')}
           secondary={selected?.id !== song.id}
           disabled={paused || busy}
           onPress={() => {
@@ -270,13 +274,24 @@ export function MusicListenActivity({ onDone, onScoreUpdate, onProgressMeta, pau
             });
           }}
         />
-      ))}
+        );
+      })}
 
       {selected && (
         <View className="gap-3">
-          <ActivityText center>{playing ? 'Now playing' : selected.title}</ActivityText>
+          <ActivityText center>
+            {playing
+              ? t('activitiesPlay.nowPlaying')
+              : t(`activitiesPlay.songs.${selected.id}` as any, { defaultValue: selected.title })}
+          </ActivityText>
           <ActivityButton
-            label={busy ? 'Preparing…' : playing ? 'Stop music' : 'Play music'}
+            label={
+              busy
+                ? t('activitiesPlay.preparingAudio')
+                : playing
+                  ? t('activitiesPlay.stopMusic')
+                  : t('activitiesPlay.playMusic')
+            }
             icon={playing ? 'pause-outline' : 'play-outline'}
             disabled={paused || busy}
             onPress={() => {
@@ -284,9 +299,9 @@ export function MusicListenActivity({ onDone, onScoreUpdate, onProgressMeta, pau
               else void play();
             }}
           />
-          {error && <ActivityText>Unable to play this melody. Try again.</ActivityText>}
+          {error && <ActivityText>{t('activitiesPlay.playMusicError')}</ActivityText>}
           <ActivityButton
-            label="Done listening"
+            label={t('activitiesPlay.doneListening')}
             secondary
             disabled={paused || busy}
             onPress={() => {

@@ -34,10 +34,15 @@ import {
   getOutgoingCareRequests,
 } from '../../services/careRequestService';
 import { getSocket } from '../../services/socketClient';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
+import { formatRoleLabel, formatShiftLabel } from '../../constants/careTaxonomy';
+import { formatLocalizedCurrencyInr, formatLocalizedDate } from '../../i18n/formatting';
 
 type Props = NativeStackScreenProps<any, 'CareRequestsListScreen'>;
 
 export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { t } = useAppTranslation('marketplace');
   const C = useScreenColors();
   const styles = makeStyles(C);
 
@@ -69,8 +74,8 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
       setRequests([]);
       setError(
         user?.role === 'FAMILY'
-          ? 'You need the "Search/Request Caregivers" permission in this Care Circle to view outgoing care requests.'
-          : 'Care requests are currently managed by your Care Circle.',
+          ? t('careRequestsUi.list.familyPermError')
+          : t('careRequestsUi.list.patientManagedError'),
       );
       setLoading(false);
       setRefreshing(false);
@@ -87,12 +92,12 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
       }
     } catch (err: any) {
       console.warn('[CareRequestsListScreen] Error loading requests:', err);
-      setError(err?.response?.data?.error?.message || err?.message || 'Failed to load care requests');
+      setError(translateApiError(err, t, 'marketplace:careRequestsUi.list.loadErrorFallback'));
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [isCaregiver, canAccessOutgoing, user?.role, isFamilyLoading, activeTab, targetPatientId]);
+  }, [isCaregiver, canAccessOutgoing, user?.role, isFamilyLoading, activeTab, targetPatientId, t]);
 
   useEffect(() => {
     setLoading(true);
@@ -153,7 +158,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
     const isExpired = item.status === 'EXPIRED';
 
     const shiftText = (item.requestedShifts || [])
-      .map((s) => SHIFT_OPTIONS.find((opt) => opt.id === s)?.label || s)
+      .map((s) => formatShiftLabel(s))
       .join(', ');
 
     return (
@@ -166,13 +171,15 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           <View style={{ flex: 1 }}>
             <Text style={styles.cardRecipient}>
               {isCaregiver
-                ? `Patient: ${item.patient?.firstName || 'A patient'}`
-                : `Caregiver: ${item.caregiver?.name || 'Caregiver'}`}
+                ? t('careRequestsUi.list.patientLine', { name: item.patient?.firstName || t('careRequestsUi.list.patientFallback') })
+                : t('careRequestsUi.list.caregiverLine', { name: item.caregiver?.name || t('careRequestsUi.list.caregiverFallback') })}
             </Text>
             <Text style={styles.cardSub}>
               {isCaregiver
-                ? `${item.patient?.approximateAge ? `${item.patient.approximateAge} yrs · ` : ''}${item.patient?.city || 'Location unspecified'}`
-                : item.caregiver?.professionalRole || 'Professional Caregiver'}
+                ? `${item.patient?.approximateAge ? t('careRequestsUi.list.approxAgePrefix', { age: item.patient.approximateAge }) : ''}${item.patient?.city || t('careRequestsUi.list.locationUnspecified')}`
+                : item.caregiver?.professionalRole
+                  ? formatRoleLabel(item.caregiver.professionalRole)
+                  : t('careRequestsUi.form.caregiverRoleFallback')}
             </Text>
           </View>
 
@@ -198,16 +205,16 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
               ]}
             >
               {isCaregiver
-                ? item.status
+                ? (t as any)(`requests.status.${item.status}`, { defaultValue: item.status })
                 : isPending
-                ? 'Waiting for a response'
+                ? t('careRequestsUi.list.statusRequesterPending')
                 : isAccepted
-                ? 'Request accepted'
+                ? t('careRequestsUi.list.statusRequesterAccepted')
                 : isDeclined
-                ? 'Declined'
+                ? t('careRequestsUi.list.statusRequesterDeclined')
                 : isWithdrawn
-                ? 'Withdrawn'
-                : 'No longer active'}
+                ? t('careRequestsUi.list.statusRequesterWithdrawn')
+                : t('careRequestsUi.list.statusRequesterExpired')}
             </Text>
           </View>
         </View>
@@ -217,8 +224,8 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           <View style={styles.detailRow}>
             <Ionicons name="calendar-outline" size={13} color={C.textSecondary} style={{ marginRight: 6 }} />
             <Text style={styles.detailText}>
-              {item.scheduleType.replace(/_/g, ' ')} · {item.startDate}
-              {item.endDate ? ` to ${item.endDate}` : ''}
+              {(t as any)(`careRequestsUi.scheduleTypes.${item.scheduleType}`, { defaultValue: item.scheduleType.replace(/_/g, ' ') })} · {item.startDate}
+              {item.endDate ? ` — ${item.endDate}` : ''}
             </Text>
           </View>
 
@@ -234,17 +241,17 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           <View style={styles.detailRow}>
             <Ionicons name="cash-outline" size={13} color={C.textSecondary} style={{ marginRight: 6 }} />
             <Text style={styles.detailRateText}>
-              ₹{item.proposedRateInr} {item.proposedRateType === 'HOURLY' ? '/ hr' : '/ day'}
+              {formatLocalizedCurrencyInr(item.proposedRateInr)} {item.proposedRateType === 'HOURLY' ? t('careRequestsUi.list.ratePerHr') : t('careRequestsUi.list.ratePerDay')}
             </Text>
           </View>
         </View>
 
         <View style={styles.cardFooter}>
           <Text style={styles.cardFooterDate}>
-            Created {new Date(item.createdAt).toLocaleDateString()}
+            {t('careRequestsUi.list.createdOn', { date: formatLocalizedDate(item.createdAt) })}
           </Text>
           <View style={styles.chevronWrap}>
-            <Text style={styles.viewDetailText}>View Details</Text>
+            <Text style={styles.viewDetailText}>{t('careRequestsUi.list.viewDetails')}</Text>
             <Ionicons name="chevron-forward" size={14} color={C.accent} />
           </View>
         </View>
@@ -262,15 +269,15 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           android_ripple={{ color: C.border }}
           hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common:actions.back')}
         >
           <Ionicons name="arrow-back" size={22} color={C.textPrimary} />
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common:actions.back')}</Text>
         </Pressable>
 
         <View style={{ flex: 1, marginHorizontal: 12 }}>
           <Text style={styles.headerTitle}>
-            {isCaregiver ? 'Care Inquiries' : 'My Requests'}
+            {isCaregiver ? t('careRequestsUi.list.caregiverTitle') : t('careRequestsUi.list.requesterTitle')}
           </Text>
         </View>
       </View>
@@ -282,7 +289,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           onPress={() => setActiveTab('PENDING')}
         >
           <Text style={[styles.tabText, activeTab === 'PENDING' && styles.tabTextActive]}>
-            Pending ({activeTab === 'PENDING' ? requests.length : '...'})
+            {t('careRequestsUi.list.tabPending', { count: activeTab === 'PENDING' ? String(requests.length) : '...' } as any)}
           </Text>
         </Pressable>
         <Pressable
@@ -290,7 +297,7 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
           onPress={() => setActiveTab('ALL')}
         >
           <Text style={[styles.tabText, activeTab === 'ALL' && styles.tabTextActive]}>
-            All requests
+            {t('careRequestsUi.list.tabAll')}
           </Text>
         </Pressable>
       </View>
@@ -299,14 +306,14 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
       {loading && !refreshing ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={C.accent} />
-          <Text style={styles.loadingText}>Loading requests...</Text>
+          <Text style={styles.loadingText}>{t('careRequestsUi.list.loading')}</Text>
         </View>
       ) : error ? (
         <View style={styles.centerContainer}>
           <Ionicons name="alert-circle-outline" size={40} color="#EF4444" />
           <Text style={styles.errorText}>{error}</Text>
           <Pressable style={styles.retryBtn} onPress={loadRequests}>
-            <Text style={styles.retryBtnText}>Retry</Text>
+            <Text style={styles.retryBtnText}>{t('common:actions.retry')}</Text>
           </Pressable>
         </View>
       ) : requests.length === 0 ? (
@@ -315,22 +322,22 @@ export const CareRequestsListScreen: React.FC<Props> = ({ route, navigation }) =
             <Ionicons name="document-text-outline" size={36} color={C.textMuted} />
           </View>
           <Text style={styles.emptyTitle}>
-            {activeTab === 'PENDING' ? 'No Pending Requests' : 'No Request History'}
+            {activeTab === 'PENDING' ? t('careRequestsUi.list.emptyPendingTitle') : t('careRequestsUi.list.emptyHistoryTitle')}
           </Text>
           <Text style={styles.emptySub}>
             {isCaregiver
-              ? 'New patient care proposals will appear here for your review and acceptance.'
-              : 'You have no care proposals in this tab. You can discover and request care from professional caregivers.'}
+              ? t('careRequestsUi.list.emptyCaregiverSub')
+              : t('careRequestsUi.list.emptyRequesterSub')}
           </Text>
           {isCaregiver ? (
             <Pressable style={styles.discoverBtn} onPress={() => navigation.navigate('CaregiverProfileEditScreen')}>
               <Ionicons name="sparkles-outline" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-              <Text style={styles.discoverBtnText}>Manage Profile & Visibility</Text>
+              <Text style={styles.discoverBtnText}>{t('careRequestsUi.list.manageProfileBtn')}</Text>
             </Pressable>
           ) : canAccessOutgoing ? (
             <Pressable style={styles.discoverBtn} onPress={handleGoToDiscovery}>
               <Ionicons name="search" size={16} color="#FFFFFF" style={{ marginRight: 6 }} />
-              <Text style={styles.discoverBtnText}>Explore Care Discovery</Text>
+              <Text style={styles.discoverBtnText}>{t('careRequestsUi.list.exploreDiscoveryBtn')}</Text>
             </Pressable>
           ) : null}
         </View>

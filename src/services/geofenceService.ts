@@ -59,13 +59,14 @@ export const requestLocationRefresh = async (patientId: string): Promise<void> =
   await apiClient.post(`/location/patient/${patientId}/refresh-request`, undefined, { timeout: 8_000 });
 };
 
-// ─── FCM Device Token Registration ───────────────────────────────────────────
+// ─── FCM Device Token Registration & Unregistration ──────────────────────────
 
 export const registerDeviceToken = async (
   deviceToken: string,
   deviceType: 'PHONE_IOS' | 'PHONE_ANDROID',
   deviceName?: string,
   appVersion?: string,
+  options?: { installationId?: string; transport?: 'FCM' | 'EXPO' },
 ): Promise<void> => {
   await apiClient.post(
     '/alerts/devices/register',
@@ -74,9 +75,30 @@ export const registerDeviceToken = async (
       device_type: deviceType,
       device_name: deviceName,
       app_version: appVersion,
+      installation_id: options?.installationId,
+      transport: options?.transport ?? 'FCM',
     },
     { timeout: 10_000 },
   );
+};
+
+export const unregisterDeviceToken = async (params: {
+  installationId?: string;
+  deviceToken?: string;
+}): Promise<{ unregistered: boolean; deletedCount: number }> => {
+  const res = await apiClient.post(
+    '/alerts/devices/unregister',
+    {
+      installation_id: params.installationId,
+      device_token: params.deviceToken,
+    },
+    { timeout: 5_000 },
+  );
+  const data = res.data?.data ?? res.data ?? {};
+  return {
+    unregistered: Boolean(data.unregistered),
+    deletedCount: Number(data.deleted_count ?? 0),
+  };
 };
 
 // ─── SOS Trigger ─────────────────────────────────────────────────────────────
@@ -86,7 +108,25 @@ export interface TriggerSosResult {
   alert?: any;
   delivery?: {
     circle_id?: string | null;
+    incident_created?: boolean;
     external_recipient_count?: number;
+    in_app_notifications_created?: number;
+    push_dispatch_attempted?: boolean;
+    push_tokens_attempted?: number;
+    push_provider_accepted_count?: number;
+    push_provider_accepted?: boolean;
+    client_receipt_acknowledged_count?: number;
+    client_receipt_acknowledged?: boolean;
+    opened_count?: number;
+    confirmed_delivery?: boolean;
+    delivery_status?:
+      | 'opened'
+      | 'client_receipt_acknowledged'
+      | 'push_provider_accepted'
+      | 'push_dispatch_attempted'
+      | 'in_app_created_only'
+      | 'incident_created_only'
+      | string;
     notifications_sent?: number;
     emergency_notified?: boolean;
   };

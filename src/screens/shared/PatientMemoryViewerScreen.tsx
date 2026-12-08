@@ -9,9 +9,11 @@ import { fetchMemoryById, markMemoriesViewed } from '../../services/memoryServic
 import { getSocket } from '../../services/socketClient';
 import { Action, Avatar, authorOf, Back, memoryDate, remoteMedia, useMemoryColors } from '../../components/memories/MemoryUI';
 import { AuthorizedMemoryImage, AuthorizedMemoryVideo } from '../../components/memories/AuthorizedMemoryMedia';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientMemoryViewerScreen'>;
 export const PatientMemoryViewerScreen: React.FC<Props> = ({ route, navigation }) => {
+  const { t } = useAppTranslation('patient');
   const { user, status } = useAuth();
   const colors = useMemoryColors(user?.role === 'FAMILY');
   const { height } = useWindowDimensions();
@@ -116,13 +118,13 @@ export const PatientMemoryViewerScreen: React.FC<Props> = ({ route, navigation }
           <View className="items-center gap-3 px-4">
             <Ionicons name="lock-closed-outline" size={36} color={colors.muted} />
             <Text className="font-inter-semibold text-[18px] text-center" style={{ color: colors.text }}>
-              Memory unavailable
+              {t('memoryViewer.unavailableTitle')}
             </Text>
             <Text className="font-inter-regular text-[14px] text-center" style={{ color: colors.muted }}>
-              This memory was removed or is no longer shared with you.
+              {t('memoryViewer.unavailableBody')}
             </Text>
           </View>
-          <Action colors={colors} label="Close" primary onPress={() => navigation.goBack()} />
+          <Action colors={colors} label={t('common:actions.close')} primary onPress={() => navigation.goBack()} />
         </View>
       </SafeAreaView>
     );
@@ -135,7 +137,10 @@ export const PatientMemoryViewerScreen: React.FC<Props> = ({ route, navigation }
       <View className="px-4 pt-2 pb-2 flex-row items-center justify-between gap-2">
         <Back colors={colors} onPress={() => navigation.goBack()} />
         <Text className="font-inter-medium text-[14px]" style={{ color: colors.muted }}>
-          {Math.min(index + 1, memories.length)} of {memories.length}
+          {t('memoryViewer.counter', {
+            current: Math.min(index + 1, memories.length),
+            total: memories.length,
+          })}
         </Text>
       </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 24 }}>
@@ -159,8 +164,8 @@ export const PatientMemoryViewerScreen: React.FC<Props> = ({ route, navigation }
                 {!uri || failed ? (
                   <View className="p-6 gap-3 items-center">
                     <Ionicons name="image-outline" size={36} color={colors.muted} />
-                    <Text className="font-inter-medium text-[16px]" style={{ color: colors.text }}>Memory unavailable</Text>
-                    {uri && <Action colors={colors} label="Try again" onPress={() => setRetry((v) => v + 1)} />}
+                    <Text className="font-inter-medium text-[16px]" style={{ color: colors.text }}>{t('memoryViewer.unavailableTitle')}</Text>
+                    {uri && <Action colors={colors} label={t('common:actions.tryAgain')} onPress={() => setRetry((v) => v + 1)} />}
                   </View>
                 ) : memory.media_type === 'PHOTO' ? (
                   <View style={{ width: '100%', height: Math.min(height * 0.48, 420) }}>
@@ -202,7 +207,7 @@ export const PatientMemoryViewerScreen: React.FC<Props> = ({ route, navigation }
           )}
           {!!memory.associated_person_name && memory.associated_person_name !== author && (
             <Text className="font-inter-regular text-[14px]" style={{ color: colors.muted }}>
-              With {memory.associated_person_name}
+              {t('memoryViewer.withPerson', { name: memory.associated_person_name })}
             </Text>
           )}
         </View>
@@ -211,12 +216,12 @@ export const PatientMemoryViewerScreen: React.FC<Props> = ({ route, navigation }
         {memories.length > 1 ? (
           <View className="flex-row gap-3">
             <View className="flex-1">
-              <Action colors={colors} label="Previous" icon="chevron-back" disabled={index <= 0} onPress={() => setIndex((i) => Math.max(0, i - 1))} />
+              <Action colors={colors} label={t('common:actions.previous')} icon="chevron-back" disabled={index <= 0} onPress={() => setIndex((i) => Math.max(0, i - 1))} />
             </View>
             <View className="flex-1">
               <Action
                 colors={colors}
-                label={index >= memories.length - 1 ? 'Close' : 'Next'}
+                label={index >= memories.length - 1 ? t('common:actions.close') : t('common:actions.next')}
                 icon={index >= memories.length - 1 ? 'checkmark' : 'chevron-forward'}
                 primary
                 onPress={() => (index >= memories.length - 1 ? navigation.goBack() : setIndex((i) => i + 1))}
@@ -224,7 +229,7 @@ export const PatientMemoryViewerScreen: React.FC<Props> = ({ route, navigation }
             </View>
           </View>
         ) : (
-          <Action colors={colors} label="Close" primary onPress={() => navigation.goBack()} />
+          <Action colors={colors} label={t('common:actions.close')} primary onPress={() => navigation.goBack()} />
         )}
       </View>
     </SafeAreaView>

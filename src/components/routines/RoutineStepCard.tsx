@@ -25,6 +25,7 @@ import type {
   RoutineStepDraft,
 } from '../../types/routineForm.types';
 import { AuthorizedRoutineImage } from './AuthorizedRoutineImage';
+import { useAppTranslation } from '../../i18n';
 
 export interface RoutineStepCardProps {
   step: RoutineStepDraft;
@@ -70,6 +71,7 @@ export const RoutineStepCard: React.FC<
 }) => {
 
   const theme = useTheme();
+  const { t } = useAppTranslation(['routines', 'common']);
 
   const isDark = theme.mode === 'dark';
 
@@ -158,7 +160,7 @@ export const RoutineStepCard: React.FC<
               color: theme.colors.textPrimary,
             }}
           >
-            Step {index + 1}
+            {t('routines:editor.stepLabel', { number: index + 1 })}
           </Text>
 
         </View>
@@ -175,9 +177,7 @@ export const RoutineStepCard: React.FC<
               disabled={!canMoveUp}
               onPress={onMoveUp}
               accessibilityRole="button"
-              accessibilityLabel={`Move step ${
-                index + 1
-              } up`}
+              accessibilityLabel={t('routines:editor.moveStepUpA11y', { number: index + 1 })}
               accessibilityState={{
                 disabled: !canMoveUp,
               }}
@@ -209,9 +209,7 @@ export const RoutineStepCard: React.FC<
               disabled={!canMoveDown}
               onPress={onMoveDown}
               accessibilityRole="button"
-              accessibilityLabel={`Move step ${
-                index + 1
-              } down`}
+              accessibilityLabel={t('routines:editor.moveStepDownA11y', { number: index + 1 })}
               accessibilityState={{
                 disabled: !canMoveDown,
               }}
@@ -240,9 +238,7 @@ export const RoutineStepCard: React.FC<
           <Pressable
             onPress={onRemove}
             accessibilityRole="button"
-            accessibilityLabel={`Remove step ${
-              index + 1
-            }`}
+            accessibilityLabel={t('routines:editor.removeStepA11y', { number: index + 1 })}
             className="h-[44px] w-[44px] items-center justify-center rounded-[10px] active:opacity-70"
             style={{
               backgroundColor: isDark
@@ -275,7 +271,7 @@ export const RoutineStepCard: React.FC<
           color: theme.colors.textPrimary,
         }}
       >
-        Instruction
+        {t('routines:editor.instructionRequiredLabel')}
 
         <Text style={{ color: accent }}>
           {' *'}
@@ -306,13 +302,11 @@ export const RoutineStepCard: React.FC<
           onBlur={() =>
             setTitleFocused(false)
           }
-          placeholder="What needs to be done?"
+          placeholder={t('routines:editor.instructionPlaceholder')}
           placeholderTextColor={
             theme.colors.textSecondary
           }
-          accessibilityLabel={`Instruction for step ${
-            index + 1
-          }`}
+          accessibilityLabel={t('routines:editor.instructionForStepA11y', { number: index + 1 })}
           autoCapitalize="sentences"
           multiline
           className="min-h-[48px] font-inter-medium text-[14px] leading-[21px]"
@@ -339,7 +333,7 @@ export const RoutineStepCard: React.FC<
                 theme.colors.textSecondary,
             }}
           >
-            Additional guidance (optional)
+            {t('routines:editor.additionalGuidanceLabel')}
           </Text>
 
           <View
@@ -365,13 +359,11 @@ export const RoutineStepCard: React.FC<
               onBlur={() =>
                 setDescriptionFocused(false)
               }
-              placeholder="Add a helpful reminder..."
+              placeholder={t('routines:editor.additionalGuidancePlaceholder')}
               placeholderTextColor={
                 theme.colors.textSecondary
               }
-              accessibilityLabel={`Additional guidance for step ${
-                index + 1
-              }`}
+              accessibilityLabel={t('routines:editor.additionalGuidanceA11y', { number: index + 1 })}
               autoCapitalize="sentences"
               multiline
               className="min-h-[48px] font-inter-regular text-[13px] leading-[20px]"
@@ -402,7 +394,7 @@ export const RoutineStepCard: React.FC<
                 theme.colors.textSecondary,
             }}
           >
-            Reference photo
+            {t('routines:editor.referencePhotoLabel')}
           </Text>
 
           {/* Existing or selected image */}
@@ -422,9 +414,7 @@ export const RoutineStepCard: React.FC<
             <View className="relative">
               <AuthorizedRoutineImage
                 uri={displayPhotoUri}
-                accessibilityLabel={`Reference photo for step ${
-                  index + 1
-                }`}
+                accessibilityLabel={t('routines:editor.referencePhotoA11y', { number: index + 1 })}
                 className="w-full"
                 style={{
                   aspectRatio: 16 / 10,
@@ -436,7 +426,7 @@ export const RoutineStepCard: React.FC<
                 <View className="absolute inset-0 items-center justify-center bg-black/45 px-[16px]">
                   <ActivityIndicator size="small" color="#FFFFFF" />
                   <Text className="mt-[8px] font-inter-semibold text-[12px] text-white">
-                    Uploading photo ({uploadProgressPct}%)...
+                    {t('routines:editor.uploadingPhotoPct', { pct: uploadProgressPct })}
                   </Text>
                   <View className="mt-[8px] h-[5px] w-full max-w-[200px] overflow-hidden rounded-full bg-white/30">
                     <View
@@ -465,7 +455,7 @@ export const RoutineStepCard: React.FC<
                   className="flex-1 font-inter-regular text-[12px] leading-[17px]"
                   style={{ color: theme.colors.error }}
                 >
-                  {step.uploadError || 'Image upload failed. Please retry or remove.'}
+                  {step.uploadError || t('routines:editor.imageUploadFailed')}
                 </Text>
               </View>
             )}
@@ -485,9 +475,7 @@ export const RoutineStepCard: React.FC<
                 <Pressable
                   onPress={onRetryPhoto}
                   accessibilityRole="button"
-                  accessibilityLabel={`Retry upload for step ${
-                    index + 1
-                  }`}
+                  accessibilityLabel={t('routines:editor.retryUploadA11y', { number: index + 1 })}
                   className="min-h-[44px] flex-1 flex-row items-center justify-center gap-[7px] px-[8px] py-[10px] active:opacity-70"
                 >
 
@@ -503,7 +491,7 @@ export const RoutineStepCard: React.FC<
                       color: accent,
                     }}
                   >
-                    Retry
+                    {t('common:actions.retry')}
                   </Text>
 
                 </Pressable>
@@ -515,9 +503,7 @@ export const RoutineStepCard: React.FC<
                 <Pressable
                   onPress={onPickPhoto}
                   accessibilityRole="button"
-                  accessibilityLabel={`Change reference photo for step ${
-                    index + 1
-                  }`}
+                  accessibilityLabel={t('routines:editor.changePhotoA11y', { number: index + 1 })}
                   className="min-h-[44px] flex-1 flex-row items-center justify-center gap-[7px] px-[8px] py-[10px] active:opacity-70"
                 >
 
@@ -533,7 +519,7 @@ export const RoutineStepCard: React.FC<
                       color: accent,
                     }}
                   >
-                    Change photo
+                    {t('routines:editor.changePhoto')}
                   </Text>
 
                 </Pressable>
@@ -549,9 +535,7 @@ export const RoutineStepCard: React.FC<
                       })
                 }
                 accessibilityRole="button"
-                accessibilityLabel={`Remove reference photo for step ${
-                  index + 1
-                }`}
+                accessibilityLabel={t('routines:editor.removePhotoA11y', { number: index + 1 })}
                 className="min-h-[44px] flex-1 flex-row items-center justify-center gap-[7px] px-[8px] py-[10px] active:opacity-70"
               >
 
@@ -567,7 +551,7 @@ export const RoutineStepCard: React.FC<
                     color: theme.colors.error,
                   }}
                 >
-                  {isUploadingPhoto ? 'Cancel' : 'Remove'}
+                  {isUploadingPhoto ? t('common:actions.cancel') : t('common:actions.remove')}
                 </Text>
 
               </Pressable>
@@ -585,9 +569,7 @@ export const RoutineStepCard: React.FC<
         <Pressable
           onPress={onPickPhoto}
           accessibilityRole="button"
-          accessibilityLabel={`Add optional reference photo to step ${
-            index + 1
-          }`}
+          accessibilityLabel={t('routines:editor.addPhotoA11y', { number: index + 1 })}
           className="mt-[14px] min-h-[68px] flex-row items-center gap-[10px] rounded-[12px] border border-dashed p-[12px] active:opacity-75"
           style={{
             backgroundColor:
@@ -623,7 +605,7 @@ export const RoutineStepCard: React.FC<
                 color: accent,
               }}
             >
-              Add reference photo
+              {t('routines:editor.addReferencePhoto')}
             </Text>
 
             <Text
@@ -633,7 +615,7 @@ export const RoutineStepCard: React.FC<
                   theme.colors.textSecondary,
               }}
             >
-              Optional
+              {t('routines:editor.optional')}
             </Text>
 
           </View>

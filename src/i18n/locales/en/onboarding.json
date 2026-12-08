@@ -1,0 +1,815 @@
+{
+  "common": {
+    "stepOf": "Step {{current}} of {{total}}",
+    "reviewHeading": "Review your details",
+    "finishSetup": "Complete setup",
+    "submitting": "Saving your profile…",
+    "requiredField": "This field is required before continuing.",
+    "progressA11y": "Onboarding progress",
+    "roleMismatchError": "Account role mismatch. Please sign out and sign in again.",
+    "accountCreationFailed": "Account creation failed. Please try again.",
+    "onboardingIncompleteError": "Your profile was saved, but the server did not mark onboarding complete. Please try again.",
+    "onboardingSubmitFailed": "Failed to complete onboarding. Please try again."
+  },
+  "patient": {
+    "aboutTitle": "About you",
+    "aboutSubtitle": "Share basic details so your care experience feels personal.",
+    "nameLabel": "Full name",
+    "namePlaceholder": "Enter your full name",
+    "dobLabel": "Date of birth",
+    "genderLabel": "Gender",
+    "cityLabel": "City",
+    "cityPlaceholder": "Enter city",
+    "commTitle": "Communication preferences",
+    "commSubtitle": "Tell us how you prefer to read and speak.",
+    "primaryLangLabel": "Primary spoken language",
+    "additionalLangLabel": "Additional languages you understand",
+    "livingTitle": "Living situation",
+    "severityTitle": "Support stage",
+    "medsTitle": "Medications",
+    "medsQuestion": "Do you take regular medications?",
+    "medsYes": "Yes, I take medications",
+    "medsNo": "No regular medications",
+    "addMed": "Add medication",
+    "needsTitle": "Daily care needs",
+    "safetyTitle": "Safety considerations",
+    "emergencyTitle": "Emergency contact",
+    "emergencyDesc": "Someone we can help you call quickly if needed.",
+    "comfortTitle": "Comfort & familiarity",
+    "triggersTitle": "Things that cause stress",
+    "comfortItemsLabel": "Comforting items or activities",
+    "reviewTitle": "Ready to begin"
+  },
+  "family": {
+    "aboutTitle": "About you",
+    "nameLabel": "Your full name",
+    "relationLabel": "Your relationship to the patient",
+    "cityLabel": "City",
+    "preferredLangLabel": "Preferred language",
+    "proximityTitle": "How close do you live?",
+    "interestsTitle": "How would you like to help?",
+    "alertsTitle": "Safety alert preferences",
+    "reviewTitle": "Review family profile",
+    "inviteRedeemFallback": "Your Family profile was saved, but the Care Circle invitation code could not be redeemed. You can retry submitting or turn off the invite code on Step 4.",
+    "familyIncompleteError": "Your Family profile was saved, but the server did not mark onboarding complete. Please try again."
+  },
+  "caregiver": {
+    "aboutTitle": "Personal details",
+    "roleTitle": "Professional background",
+    "experienceTitle": "Experience & skills",
+    "availabilityTitle": "Schedule & service area",
+    "qualificationsTitle": "Training & qualifications",
+    "languagesTitle": "Languages spoken with patients",
+    "languagesSubtitle": "Choose the languages you can comfortably speak while providing care.",
+    "bioTitle": "Profile introduction",
+    "reviewTitle": "Review caregiver profile",
+    "postSaveTitle": "Profile saved",
+    "postSaveDesc": "Your directory visibility is off by default. If you only support Care Circles you join or create, you can continue privately right away.",
+    "postSaveListingNote": "If you want families and patients to discover you in search, set up your bio, service city, visibility consent, and publish at least one service.",
+    "setupListing": "Set up professional listing",
+    "continuePrivately": "Continue privately",
+    "selectRoleBeforeSubmit": "Please select your professional role before completing setup.",
+    "caregiverSubmitFailed": "Failed to complete professional onboarding. Please try again.",
+    "sessionRefreshFailed": "Your caregiver profile was saved, but your session did not finish refreshing. Please try again.",
+    "enterWorkspaceFailed": "Unable to enter workspace. Please try again.",
+    "postSavePrivateTitle": "Profile saved privately"
+  },
+  "medicationModal": {
+    "editTitle": "Edit medication",
+    "addTitle": "Add medication",
+    "dismissA11y": "Dismiss medication form",
+    "helperNote": "Use your prescribed medication instructions. You can add this later.",
+    "missingFieldsError": "Enter the medication name, prescribed dose and time. You can add this later if unsure.",
+    "nameLabel": "Medication name",
+    "namePlaceholder": "Enter name",
+    "dosageLabel": "Prescribed dose",
+    "dosagePlaceholder": "Enter prescribed dose",
+    "whenLabel": "When do you take it?",
+    "instructionsLabel": "Instructions (optional)",
+    "instructionsPlaceholder": "Add prescribed instructions",
+    "instructionsA11y": "Medication instructions",
+    "saveButton": "Save medication",
+    "times": {
+      "Morning": "Morning",
+      "Afternoon": "Afternoon",
+      "Evening": "Evening",
+      "Bedtime": "Bedtime"
+    }
+  },
+  "genderOptions": {
+    "Male": "Male",
+    "Female": "Female",
+    "Non-binary": "Non-binary",
+    "Other": "Other",
+    "Prefer not to say": "Prefer not to say"
+  },
+  "languageNames": {
+    "English": "English",
+    "Hindi": "Hindi",
+    "Kannada": "Kannada",
+    "Tamil": "Tamil",
+    "Telugu": "Telugu",
+    "Malayalam": "Malayalam",
+    "Bengali": "Bengali",
+    "Marathi": "Marathi",
+    "Gujarati": "Gujarati",
+    "Punjabi": "Punjabi",
+    "Urdu": "Urdu",
+    "Odia": "Odia",
+    "Assamese": "Assamese"
+  },
+  "shared": {
+    "optional": "Optional",
+    "selectedCount": "{{count}} selected",
+    "addedCount": "{{count}} added",
+    "done": "Done",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "edit": "Edit",
+    "saveChanges": "Save changes",
+    "continue": "Continue",
+    "skipForNow": "Skip for now",
+    "notProvided": "Not provided",
+    "notSpecified": "Not specified",
+    "notSelected": "Not selected",
+    "noneSelected": "None selected",
+    "notAdded": "Not added",
+    "selected": "Selected",
+    "yes": "Yes",
+    "no": "No",
+    "permissionNeeded": "Permission Needed",
+    "photoPermissionBody": "Please allow access to your photos.",
+    "photoSelectError": "Unable to select photo",
+    "tryAgain": "Please try again.",
+    "selectLanguage": "Select language",
+    "locationPermission": "Location Permission",
+    "locationPermissionBody": "Please allow location access to detect your city.",
+    "locationNotice": "Location Notice",
+    "locationDetectError": "Unable to detect your city right now. You can enter it manually.",
+    "cityDetectedError": "City could not be determined from coordinates.",
+    "unableCompleteSetup": "Unable to complete setup"
+  },
+  "patientSteps": {
+    "step1": {
+      "titleSelf": "Let’s get to know you",
+      "titleOther": "About your loved one",
+      "subtitle": "Tell us a little bit so we can personalize the experience.",
+      "changePhotoA11y": "Change profile photo",
+      "addPhotoA11y": "Add optional profile photo",
+      "changePhoto": "Change photo",
+      "addPhoto": "Add profile photo",
+      "fullNameSelf": "Full name *",
+      "fullNameOther": "Their full name *",
+      "namePlaceholderSelf": "Enter your full name",
+      "namePlaceholderOther": "Enter their full name",
+      "dobLabel": "Date of birth *",
+      "ageYears": "{{age}} years old",
+      "selectDob": "Select date of birth",
+      "genderLabel": "Gender *"
+    },
+    "step2": {
+      "title": "Language & Understanding",
+      "subtitle": "Helps us adapt the interface for comfort.",
+      "primaryLangLabel": "Primary language *",
+      "primaryHintSelf": "Choose your preferred language",
+      "primaryHintOther": "Choose their preferred language",
+      "otherLangsLabel": "Other languages",
+      "otherLangsHint": "Optional · Select all that apply",
+      "comfortLabel": "Comfort & formatting",
+      "comfortHint": "Choose what makes understanding easier",
+      "prefs": {
+        "simple_text": {
+          "title": "Simple text",
+          "desc": "Short, clear wording"
+        },
+        "voice_prompts": {
+          "title": "Voice & audio prompts",
+          "desc": "Spoken gentle reminders"
+        },
+        "visual_icons": {
+          "title": "Visual icons & photos",
+          "desc": "Helpful visual cues"
+        },
+        "large_text": {
+          "title": "Large high-contrast font",
+          "desc": "Clearer, bigger display"
+        }
+      }
+    },
+    "step3": {
+      "titleSelf": "Your Home & Living Setup",
+      "titleOther": "Home & Living Setup",
+      "subtitle": "Helps tailor safety alerts and daily routines.",
+      "cityLabel": "City or area *",
+      "cityPlaceholder": "Enter city or area",
+      "detectLocation": "Detect current location",
+      "detectingLocation": "Detecting location…",
+      "livingLabel": "Living arrangement *",
+      "livingHintSelf": "Who do you currently live with?",
+      "livingHintOther": "Who lives at home with them?",
+      "arrangements": {
+        "ALONE": "Living alone",
+        "WITH_SPOUSE": "With spouse / partner",
+        "WITH_FAMILY": "With family members",
+        "WITH_CAREGIVER": "With full-time caregiver",
+        "ASSISTED_LIVING": "Assisted living",
+        "OTHER": "Other living setup"
+      }
+    },
+    "step4": {
+      "title": "Health information",
+      "subtitle": "Helps personalize daily assistance.",
+      "pageCounter": "{{current}} of {{total}}",
+      "memoryStatusLabel": "Memory care status *",
+      "conditionTypeLabel": "Condition type *",
+      "selectConditionPlaceholder": "Select condition",
+      "supportNote": "Choose “Not sure” if you don't know.",
+      "dailySupportLabel": "Daily support level *",
+      "dailySupportHint": "How much daily assistance is needed?",
+      "otherHealthLabel": "Other health factors",
+      "otherHealthHint": "Select all that apply.",
+      "disclaimer": "These preferences help personalise daily assistance. They are not a medical assessment.",
+      "diagnosisOptions": {
+        "DIAGNOSED": "Diagnosed",
+        "SUSPECTED": "Not formally diagnosed",
+        "NO_DEMENTIA": "Memory decline / Aging",
+        "NOT_SURE": "Prefer not to say"
+      },
+      "dementiaTypes": {
+        "Alzheimer's": "Alzheimer's",
+        "Vascular": "Vascular",
+        "Lewy Body": "Lewy Body",
+        "Frontotemporal": "Frontotemporal",
+        "MCI": "Mild Cognitive Impairment (MCI)",
+        "Mixed / Other": "Mixed / Other",
+        "Unknown": "Unknown"
+      },
+      "stages": {
+        "Mild": {
+          "label": "Mild",
+          "desc": "Occasional reminders needed"
+        },
+        "Moderate": {
+          "label": "Moderate",
+          "desc": "Daily routine assistance needed"
+        },
+        "Severe": {
+          "label": "Severe",
+          "desc": "Continuous daily assistance needed"
+        },
+        "Unknown": {
+          "label": "Not sure",
+          "desc": "Unsure about support level"
+        }
+      },
+      "conditions": {
+        "Hypertension": "Hypertension",
+        "Diabetes": "Diabetes",
+        "Heart Disease": "Heart Disease",
+        "Mobility Impairment": "Mobility Impairment",
+        "Sensory Loss": "Sensory Loss",
+        "None": "None"
+      }
+    },
+    "step5": {
+      "title": "Daily medications",
+      "subtitle": "Set up a gentle medication schedule.",
+      "questionSelf": "Do you take regular medications?",
+      "questionOther": "Do they take regular medications?",
+      "scheduleHeading": "Medication schedule",
+      "noneAdded": "No medications added",
+      "addLaterHint": "You can set these up later.",
+      "addMed": "Add medication",
+      "addAnotherMed": "Add another medication",
+      "optionalNote": "You don't need to have all the medication details ready right now. You can continue without completing the schedule.",
+      "addLaterBtnSelf": "Add remaining medications later",
+      "addLaterBtnOther": "Add medications later",
+      "removeAlertTitle": "Remove medication?",
+      "removeAlertBody": "This medication will be removed from your schedule.",
+      "clearAlertTitle": "Remove medication schedule?",
+      "clearAlertBody": "Selecting No will remove the medications you have already added.",
+      "confirm": "Confirm",
+      "editMedA11y": "Edit {{name}}",
+      "removeMedA11y": "Remove {{name}}"
+    },
+    "step6": {
+      "titleSelf": "How can we help you?",
+      "titleOther": "How can we support them?",
+      "subtitle": "Select all that apply.",
+      "options": {
+        "medications": {
+          "title": "Medication reminders",
+          "desc": "Timely reminders for prescriptions"
+        },
+        "safety_navigation": {
+          "title": "Safe navigation",
+          "desc": "Guidance and safe zones"
+        },
+        "daily_schedule": {
+          "title": "Daily structure",
+          "desc": "Predictable calm routines"
+        },
+        "sos_emergency": {
+          "title": "SOS & emergency",
+          "desc": "One-tap quick alert"
+        },
+        "memory_companionship": {
+          "title": "Memory support",
+          "desc": "Photos and calm engagement"
+        },
+        "family_coordination": {
+          "title": "Family coordination",
+          "desc": "Keep loved ones informed"
+        }
+      }
+    },
+    "step7": {
+      "title": "Safety & Peace of Mind",
+      "subtitleSelf": "Select any concerns that apply to you.",
+      "subtitleOther": "Select any concerns that apply to them.",
+      "noConcerns": "No safety concerns",
+      "options": {
+        "wandering": {
+          "title": "Leaving home / wandering",
+          "desc": "Walks out unattended"
+        },
+        "falls": {
+          "title": "Balance or falls",
+          "desc": "Needs stability support"
+        },
+        "confusion": {
+          "title": "Evening confusion",
+          "desc": "Restlessness at dusk"
+        },
+        "night_restlessness": {
+          "title": "Nighttime waking",
+          "desc": "Wakes during sleeping hours"
+        },
+        "phone_difficulty": {
+          "title": "Difficulty using a phone",
+          "desc": "Struggles with calls or buttons"
+        },
+        "forgetting_meals": {
+          "title": "Forgetting meals or hydration",
+          "desc": "Needs mealtime prompts"
+        }
+      }
+    },
+    "step8": {
+      "titleSelf": "Your emergency contact",
+      "titleOther": "Emergency contact",
+      "subtitle": "Who should we alert first in an emergency?",
+      "nameLabel": "Contact name",
+      "namePlaceholder": "Enter full name",
+      "relationLabel": "Relationship",
+      "phoneLabel": "Phone number",
+      "phoneError": "Enter a valid phone number.",
+      "addLaterBtn": "Add contact later",
+      "laterModalTitle": "Add contact later?",
+      "laterModalBody": "You can add an emergency contact anytime in Settings.",
+      "laterModalDiscard": "Any contact information entered here will not be saved.",
+      "keepEditingBtn": "Add emergency contact",
+      "skipBtn": "Skip for now",
+      "relations": {
+        "Spouse": "Spouse",
+        "Son": "Son",
+        "Daughter": "Daughter",
+        "Sibling": "Sibling",
+        "Grandchild": "Grandchild",
+        "Caregiver": "Caregiver",
+        "Friend": "Friend",
+        "Other": "Other"
+      }
+    },
+    "step9": {
+      "title": "You're almost ready!",
+      "subtitle": "Review your details before finishing.",
+      "completeSetup": "Complete setup",
+      "sections": {
+        "aboutSelf": "About you",
+        "aboutOther": "Patient details",
+        "language": "Language & communication",
+        "living": "Home & living",
+        "health": "Memory & health",
+        "medications": "Daily medications",
+        "careNeeds": "Care preferences",
+        "safety": "Safety concerns",
+        "emergency": "Emergency contact"
+      },
+      "labels": {
+        "fullName": "Full name",
+        "dob": "Date of birth",
+        "gender": "Gender",
+        "primaryLang": "Primary language",
+        "otherLangs": "Other languages",
+        "comfortPrefs": "Comfort preferences",
+        "city": "City or area",
+        "livingSetup": "Living setup",
+        "memoryCare": "Memory care",
+        "conditionType": "Condition type",
+        "supportLevel": "Support level",
+        "otherHealth": "Other health factors",
+        "contactName": "Name",
+        "relationship": "Relationship",
+        "phone": "Phone",
+        "editSectionA11y": "Edit {{title}}"
+      },
+      "summaries": {
+        "otherLangCount_one": "{{count}} other language",
+        "otherLangCount_other": "{{count}} other languages",
+        "noneSet": "None set",
+        "medCount_one": "{{count}} medication scheduled",
+        "medCount_other": "{{count}} medications scheduled",
+        "needsCount_one": "{{count}} preference selected",
+        "needsCount_other": "{{count}} preferences selected",
+        "noConcernsSelected": "No safety concerns selected",
+        "concernsCount_one": "{{count}} concern noted",
+        "concernsCount_other": "{{count}} concerns noted",
+        "notAddedYet": "Not added yet",
+        "noMedicationsScheduled": "No daily medications scheduled."
+      },
+      "editDetails": "Edit details"
+    }
+  },
+  "familySteps": {
+    "step1": {
+      "title": "About you",
+      "subtitle": "A little about yourself.",
+      "changePhotoA11y": "Change profile photo",
+      "addPhotoA11y": "Add profile photo",
+      "changePhoto": "Change photo",
+      "addPhoto": "Add photo",
+      "fullName": "Full name *",
+      "namePlaceholder": "Enter your full name",
+      "dobLabel": "Date of birth *",
+      "ageYears": "{{age}} years old",
+      "selectDob": "Select date of birth",
+      "genderLabel": "Gender *",
+      "cityLabel": "City or area *",
+      "cityPlaceholder": "Enter city",
+      "detectLocation": "Detect current location",
+      "detectingLocation": "Detecting location…",
+      "preferredLangLabel": "Preferred language *"
+    },
+    "step2": {
+      "title": "Your connection",
+      "subtitle": "Tell us how you're connected.",
+      "relationshipLabel": "Your relationship *",
+      "proximityLabel": "How close do you live? *",
+      "relations": {
+        "Spouse or partner": "Spouse or partner",
+        "Son or daughter": "Son or daughter",
+        "Parent": "Parent",
+        "Sibling": "Sibling",
+        "Grandchild": "Grandchild",
+        "Other relative": "Other relative",
+        "Family friend": "Family friend",
+        "Other": "Other"
+      },
+      "proximities": {
+        "TOGETHER": {
+          "title": "Live together",
+          "desc": "In the same home"
+        },
+        "NEARBY": {
+          "title": "Live nearby",
+          "desc": "Same city or short travel"
+        },
+        "DIFFERENT_CITY": {
+          "title": "Different city",
+          "desc": "Another city or town"
+        },
+        "DIFFERENT_COUNTRY": {
+          "title": "Different country",
+          "desc": "Supporting from abroad"
+        }
+      }
+    },
+    "step3": {
+      "title": "How would you like to help?",
+      "subtitle": "Select all that apply.",
+      "note": "These are your preferences. Access is managed by the Care Circle owner.",
+      "options": {
+        "stay_connected": {
+          "title": "Stay connected",
+          "desc": "Receive regular updates"
+        },
+        "appointments_routines": {
+          "title": "Routines & schedule",
+          "desc": "Help plan daily tasks"
+        },
+        "medication": {
+          "title": "Medications",
+          "desc": "Check medication schedules"
+        },
+        "safety_location": {
+          "title": "Safety & location",
+          "desc": "Safety alerts & safe zones"
+        },
+        "coordinate_care": {
+          "title": "Coordinate care",
+          "desc": "Help organize family support"
+        },
+        "emergency": {
+          "title": "Emergency contact",
+          "desc": "Receive SOS alerts"
+        },
+        "everyday_care": {
+          "title": "Day-to-day support",
+          "desc": "Assist directly with daily care"
+        }
+      }
+    },
+    "step4": {
+      "title": "Join a Care Circle",
+      "subtitle": "Connect with your loved one.",
+      "haveCodeQuestion": "Have an invite code?",
+      "yesHaveOne": "Yes, I have one",
+      "notYet": "Not yet",
+      "codeLabel": "Invitation code",
+      "codePlaceholder": "Enter code",
+      "verifyBtn": "Verify",
+      "verifiedHeading": "Invitation verified",
+      "verifiedCircleName": "{{name}}'s Care Circle",
+      "verifiedCircleFallback": "Care Circle",
+      "approvalNotice": "Joining requires the Care Circle owner's approval.",
+      "connectLaterNotice": "You can connect later from your dashboard.",
+      "connectLaterBtn": "Connect later",
+      "errors": {
+        "enterValidCode": "Please enter a valid invitation code.",
+        "identifyCircleFailed": "Unable to identify the Care Circle. Please try again.",
+        "invalidOrExpired": "Invalid or expired invitation code.",
+        "verifyFirst": "Please verify your invitation code first."
+      }
+    },
+    "step5": {
+      "title": "You're almost ready!",
+      "subtitle": "Review your details before finishing.",
+      "completeSetup": "Complete setup",
+      "unverifiedBannerTitle": "Verify your invitation or choose to connect later.",
+      "sections": {
+        "aboutYou": "About you",
+        "yourConnection": "Your connection",
+        "careInvolvement": "Care involvement",
+        "careCircle": "Care Circle"
+      },
+      "labels": {
+        "fullName": "Full name",
+        "dob": "Date of birth",
+        "gender": "Gender",
+        "city": "City or area",
+        "language": "Language",
+        "relationship": "Relationship",
+        "proximity": "Proximity",
+        "invitationCode": "Invitation code",
+        "connectingTo": "Connecting to",
+        "profilePhoto": "Profile photo",
+        "editA11y": "Edit {{title}}"
+      },
+      "summaries": {
+        "areasCount_one": "{{count}} preference selected",
+        "areasCount_other": "{{count}} preferences selected",
+        "verifiedWithCode": "Verified · Code {{code}}",
+        "verifiedNotSpecified": "Verified",
+        "verificationRequired": "Verification required",
+        "connectLater": "Connect later",
+        "invitationNotVerified": "Invitation not verified",
+        "notConnectedYet": "Not connected yet",
+        "noInvolvementSelected": "No involvement preferences selected."
+      },
+      "circleStates": {
+        "verifiedTitle": "Invitation verified",
+        "verifiedBody": "A join request will be submitted when you complete setup.",
+        "unverifiedTitle": "Your invitation has not been verified.",
+        "editInvitation": "Edit invitation",
+        "connectLaterTitle": "Connect later",
+        "connectLaterBody": "You can connect later from your dashboard."
+      },
+      "readyNote": "You're one step away from getting started."
+    }
+  },
+  "caregiverSteps": {
+    "step1": {
+      "title": "Your professional profile",
+      "subtitle": "Start with your personal details.",
+      "changePhotoA11y": "Change profile photo",
+      "addPhotoA11y": "Add profile photo",
+      "changePhoto": "Change photo",
+      "addPhoto": "Add profile photo",
+      "fullName": "Full legal name *",
+      "namePlaceholder": "Enter your full legal name",
+      "dobLabel": "Date of birth *",
+      "ageYears": "{{age}} years old",
+      "selectDob": "Select date of birth",
+      "under18Error": "Caregivers must be at least 18 years old.",
+      "genderLabel": "Gender *",
+      "cityLabel": "Base city / locality *",
+      "cityPlaceholder": "Enter city or locality",
+      "detectLocation": "Detect current location",
+      "detectingLocation": "Detecting location…",
+      "primaryLangLabel": "Primary working language *"
+    },
+    "step2": {
+      "title": "Your professional role",
+      "subtitle": "Choose your primary care role.",
+      "roles": {
+        "DEMENTIA_SPECIALIST": {
+          "title": "Dementia Care Specialist",
+          "desc": "Memory and cognitive support"
+        },
+        "GERIATRIC_CAREGIVER": {
+          "title": "Geriatric Caregiver",
+          "desc": "Elder care and daily routines"
+        },
+        "NURSE_CLINICAL": {
+          "title": "Nursing & Clinical Assistant",
+          "desc": "Clinical and bedside care"
+        },
+        "GENERAL_CAREGIVER": {
+          "title": "General Home Care Aide",
+          "desc": "Personal care and daily assistance"
+        },
+        "PALLIATIVE_CARE": {
+          "title": "Palliative & End-of-Life Care",
+          "desc": "Comfort and compassionate care"
+        },
+        "COMPANION": {
+          "title": "Companion Caregiver",
+          "desc": "Companionship and activities"
+        },
+        "OTHER": {
+          "title": "Other Care Professional",
+          "desc": "Other professional care services"
+        }
+      }
+    },
+    "step3": {
+      "title": "Your experience",
+      "subtitle": "Tell us about your caregiving experience.",
+      "totalExpLabel": "Total caregiving experience *",
+      "dementiaExpLabel": "Dementia care experience *",
+      "zeroYears": "0 years",
+      "none": "None",
+      "enterYearsPlaceholder": "Enter years",
+      "unitYear": "Year",
+      "unitYears": "Years",
+      "presetYear_one": "{{count}} year",
+      "presetYear_other": "{{count}} years",
+      "exceedsTotalError": "Cannot exceed total caregiving experience.",
+      "trainingHeading": "Dementia care training",
+      "trainingSub": "Completed formal training",
+      "trainingA11y": "Completed formal dementia care training"
+    },
+    "step4": {
+      "title": "Your care skills",
+      "subtitle": "Select the care you can provide.",
+      "capabilitiesHeading": "Care capabilities *",
+      "specializationsHeading": "Specializations",
+      "specializationsA11y": "Condition specializations, optional"
+    },
+    "step5": {
+      "title": "Qualifications",
+      "subtitle": "Add your professional credentials.",
+      "yourCredentials": "Your credentials",
+      "emptyTitle": "No qualifications added",
+      "emptySub": "Add a certificate or qualification.",
+      "selfReportedBadge": "Self-reported",
+      "editItemA11y": "Edit {{name}}",
+      "removeItemA11y": "Remove {{name}}",
+      "addBtn": "Add qualification",
+      "selfReportedNotice": "Qualifications are self-reported, not verified.",
+      "removeConfirmTitle": "Remove qualification?",
+      "removeConfirmBody": "Remove \"{{name}}\" from your profile?",
+      "closeFormA11y": "Close qualification form",
+      "modalEditTitle": "Edit qualification",
+      "modalAddTitle": "Add qualification",
+      "modalSub": "Self-reported credential",
+      "closeA11y": "Close",
+      "qualNameLabel": "Qualification name *",
+      "qualNameA11y": "Qualification name",
+      "qualNamePlaceholder": "e.g. GNM, BLS, Dementia Care",
+      "issuerLabel": "Issuing organization *",
+      "issuerA11y": "Issuing organization",
+      "issuerPlaceholder": "Institute or organization",
+      "yearLabel": "Year completed",
+      "yearPlaceholder": "e.g. {{year}}",
+      "yearError": "Enter a year between 1900 and {{year}}.",
+      "descLabel": "Description",
+      "descA11y": "Qualification description",
+      "descPlaceholder": "Skills or training covered",
+      "saveQualification": "Save qualification"
+    },
+    "step6": {
+      "title": "Languages you speak",
+      "subtitle": "How can you communicate with patients?",
+      "heading": "Spoken languages *",
+      "otherLanguages": "Other languages",
+      "removeLangA11y": "Remove {{language}}",
+      "anotherLangPrompt": "Another language?",
+      "anotherLangA11y": "Add another spoken language",
+      "anotherLangPlaceholder": "e.g. Konkani, Tulu",
+      "addLangA11y": "Add language",
+      "duplicateNotice": "This language is already selected."
+    },
+    "step7": {
+      "title": "Availability & service area",
+      "subtitle": "Set your working preferences.",
+      "workingShiftsLabel": "Working shifts *",
+      "serviceAreaLabel": "Service area",
+      "primaryServiceAreaA11y": "Primary service area",
+      "cityPlaceholder": "Enter city or locality",
+      "usesBaseCity": "Uses your base city:",
+      "travelRadiusLabel": "Travel radius *",
+      "travelRadiusA11y": "Travel radius in kilometers",
+      "kmUnit": "km",
+      "enterDistancePlaceholder": "Enter distance",
+      "maxPatientsLabel": "Maximum patients *",
+      "maxPatientsHint": "How many active patients can you safely support?",
+      "maxPatientsA11y": "Maximum active patients",
+      "patientSingular": "Patient",
+      "patientPlural": "Patients",
+      "enterCapacityPlaceholder": "Enter capacity",
+      "positiveWholeNumberError": "Enter a positive whole number."
+    },
+    "step8": {
+      "title": "Your profile preferences",
+      "subtitle": "Personalize your professional profile.",
+      "expectedRatesLabel": "Expected rates",
+      "hourlyRateLabel": "Hourly rate",
+      "perHour": "Per hour",
+      "dailyRateLabel": "Daily rate",
+      "perDay": "Per day",
+      "validAmountError": "Enter a valid positive amount.",
+      "ratesBlankNote": "Leave blank to discuss pricing directly with families.",
+      "bioLabel": "Professional bio",
+      "bioPlaceholder": "Tell families about your experience and approach to care.",
+      "visibilityHeading": "Profile visibility",
+      "visibilityTitle": "Private until you publish",
+      "visibilityBody": "After setup, visit My services to create your listings and explicitly allow directory visibility. Your profile will not be listed automatically."
+    },
+    "step9": {
+      "title": "You're almost ready!",
+      "subtitle": "Review your professional profile.",
+      "completeProfile": "Complete profile",
+      "selectedPhotoA11y": "Selected profile photo",
+      "privateProfile": "Private profile",
+      "negotiable": "Negotiable",
+      "negotiableRates": "Negotiable rates",
+      "invalidAmount": "Invalid amount",
+      "perHrUnit": "hr",
+      "perDayUnit": "day",
+      "sections": {
+        "personal": "Personal details",
+        "role": "Professional role",
+        "experience": "Experience & training",
+        "capabilities": "Care capabilities",
+        "qualifications": "Qualifications",
+        "languages": "Spoken languages",
+        "availability": "Availability & area",
+        "pricing": "Pricing & visibility"
+      },
+      "labels": {
+        "fullLegalName": "Full legal name",
+        "dob": "Date of birth",
+        "gender": "Gender",
+        "baseCity": "Base city",
+        "primaryLang": "Primary language",
+        "profilePhoto": "Profile photo",
+        "primaryRole": "Primary role",
+        "totalExp": "Total experience",
+        "dementiaExp": "Dementia experience",
+        "formalTraining": "Formal dementia training",
+        "careSkills": "Care skills",
+        "specializations": "Specializations",
+        "serviceArea": "Service area",
+        "travelRadius": "Travel radius",
+        "maxPatients": "Maximum patients",
+        "acceptedShifts": "Accepted shifts",
+        "hourlyRate": "Hourly rate",
+        "dailyRate": "Daily rate",
+        "bio": "Professional bio",
+        "visibility": "Profile visibility"
+      },
+      "summaries": {
+        "expTotalWithNone": "{{total}} total · Dementia experience not specified",
+        "expTotalWithDementia": "{{total}} total · {{dementia}} dementia care",
+        "skillCount_one": "{{count}} skill",
+        "skillCount_other": "{{count}} skills",
+        "specCount_one": "{{count}} specialization",
+        "specCount_other": "{{count}} specializations",
+        "credAdded_one": "{{count}} credential added",
+        "credAdded_other": "{{count}} credentials added",
+        "credNoneOptional": "None added · Optional",
+        "yesSelfReported": "Yes, self-reported",
+        "noSpecializations": "No specializations selected.",
+        "noQualificationsOptional": "No qualifications added. This section is optional.",
+        "noLanguages": "No spoken languages selected.",
+        "patientCapacity_one": "{{count}} patient",
+        "patientCapacity_other": "{{count}} patients",
+        "dementiaExceedsTotal": "Dementia experience cannot exceed total caregiving experience.",
+        "staysPrivateBody": "Your profile stays private. You can publish services after setup.",
+        "selfReportedFooter": "Your professional details are self-reported. Directory visibility follows your selected preference."
+      }
+    }
+  }
+}

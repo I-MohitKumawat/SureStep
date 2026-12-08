@@ -21,11 +21,16 @@ import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayou
 import {
   getLanguageDisplayName,
 } from '../../../constants/languages';
-
 import {
-  CAPABILITY_OPTIONS,
-  SHIFT_OPTIONS,
-} from '../../../types/care.types';
+  formatCapabilityLabel,
+  formatShiftLabel,
+  formatSpecializationLabel,
+} from '../../../constants/careTaxonomy';
+import {
+  formatLocalizedDate,
+  formatLocalizedNumber,
+  useAppTranslation,
+} from '../../../i18n';
 
 import type {
   CaregiverOnboardingState,
@@ -73,14 +78,18 @@ const humanize = (value: string): string =>
       letter.toUpperCase()
     );
 
-const formatDate = (value: string): string => {
-  if (!value) return 'Not provided';
+const formatDate = (
+  value: string,
+  locale: string,
+  fallback: string,
+): string => {
+  if (!value) return fallback;
 
   const date = new Date(`${value}T12:00:00`);
 
   if (isNaN(date.getTime())) return value;
 
-  return date.toLocaleDateString('en-GB', {
+  return formatLocalizedDate(date, locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -88,66 +97,37 @@ const formatDate = (value: string): string => {
 };
 
 const formatYears = (
-  value: number | null
+  value: number | null,
+  t: (k: string, opts?: any) => string,
 ): string => {
   if (value === null) {
-    return 'Not specified';
+    return t('shared.notSpecified');
   }
 
-  return `${value} ${
-    value === 1 ? 'year' : 'years'
-  }`;
+  return t('caregiverSteps.step3.presetYear', { count: value });
 };
-
-const formatCount = (
-  count: number,
-  singular: string,
-  plural: string
-): string =>
-  `${count} ${
-    count === 1 ? singular : plural
-  }`;
-
-const getCapabilityLabel = (
-  id: string
-): string =>
-  CAPABILITY_OPTIONS.find(
-    (item) => item.id === id
-  )?.label || humanize(id);
-
-const getShiftLabel = (
-  id: string
-): string =>
-  SHIFT_OPTIONS.find(
-    (item) => item.id === id
-  )?.label || humanize(id);
-
-const getSpecializationLabel = (
-  id: string
-): string =>
-  SPECIALIZATION_LABELS[id] ||
-  humanize(id);
 
 const formatRate = (
   value: string,
-  unit: string
+  unit: string,
+  locale: string,
+  t: (k: string, opts?: any) => string,
 ): string => {
   const trimmed = value.trim();
 
-  if (!trimmed) return 'Negotiable';
+  if (!trimmed) return t('caregiverSteps.step9.negotiable');
 
   if (
     !/^\d+(\.\d{1,2})?$/.test(trimmed) ||
     !Number.isFinite(Number(trimmed)) ||
     Number(trimmed) <= 0
   ) {
-    return 'Invalid amount';
+    return t('caregiverSteps.step9.invalidAmount');
   }
 
-  const formatted = Number(trimmed)
-    .toLocaleString('en-IN', {
-      maximumFractionDigits: 2,
-    });
+  const formatted = formatLocalizedNumber(Number(trimmed), locale, {
+    maximumFractionDigits: 2,
+  });
 
   return `₹${formatted}/${unit}`;
 };
@@ -164,7 +144,9 @@ const DetailRow: React.FC<
 > = ({
   label,
   value,
-}) => (
+}) => {
+  const { t } = useAppTranslation('onboarding');
+  return (
   <View className="flex-row items-start justify-between gap-[12px] py-[5px]">
 
     <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
@@ -172,11 +154,12 @@ const DetailRow: React.FC<
     </Text>
 
     <Text className="flex-1 text-right font-inter-medium text-[13px] leading-[19px] text-care-ink dark:text-[#F5F7F6]">
-      {value || 'Not provided'}
+      {value || t('shared.notProvided')}
     </Text>
 
   </View>
-);
+  );
+};
 
 /* Reusable text label */
 
@@ -200,16 +183,17 @@ const SelectionList: React.FC<
   SelectionListProps
 > = ({
   items,
-  emptyText = 'None selected',
+  emptyText,
   icon = 'checkmark-circle-outline',
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
   if (items.length === 0) {
     return (
       <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-        {emptyText}
+        {emptyText ?? t('shared.noneSelected')}
       </Text>
     );
   }
@@ -269,6 +253,7 @@ const ReviewSection: React.FC<
   onEdit,
   children,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const palette = useRolePalette('CAREGIVER');
   return (
   <View>
@@ -338,7 +323,7 @@ const ReviewSection: React.FC<
         onPress={onEdit}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={`Edit ${title}`}
+        accessibilityLabel={t('caregiverSteps.step5.editItemA11y', { name: title })}
         accessibilityState={{ disabled }}
         className={`min-h-[44px] flex-row items-center justify-center gap-[4px] rounded-[10px] bg-care-selected dark:bg-[#203E32] px-[10px] active:opacity-70 ${
           disabled ? 'opacity-50' : ''
@@ -352,7 +337,7 @@ const ReviewSection: React.FC<
         />
 
         <Text className="font-inter-semibold text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-          Edit
+          {t('shared.edit')}
         </Text>
 
       </Pressable>
@@ -387,6 +372,7 @@ export const Step9Review: React.FC<
   submitting,
   submitError,
 }) => {
+  const { t, i18n } = useAppTranslation(['onboarding', 'marketplace']);
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -436,88 +422,81 @@ export const Step9Review: React.FC<
 
   /* Formatted profile values */
 
-  const roleLabel =
-    ROLE_LABELS[data.professionalRole] ||
-    humanize(data.professionalRole) ||
-    'Not selected';
+  const roleLabel = data.professionalRole
+    ? t(`onboarding:caregiverSteps.step2.roles.${data.professionalRole}.title` as any, {
+        defaultValue: ROLE_LABELS[data.professionalRole] || humanize(data.professionalRole),
+      })
+    : t('onboarding:shared.notSelected');
 
   const languageLabel =
     data.language
-      ? getLanguageDisplayName(data.language) ||
-        data.language
-      : 'Not selected';
+      ? t(`onboarding:languageNames.${getLanguageDisplayName(data.language)}` as any, {
+          defaultValue: getLanguageDisplayName(data.language) || data.language,
+        })
+      : t('onboarding:shared.notSelected');
 
   const totalExperience =
-    formatYears(data.yearsExperience);
+    formatYears(data.yearsExperience, t);
 
   const dementiaExperience =
-    formatYears(data.dementiaExperienceYears);
+    formatYears(data.dementiaExperienceYears, t);
 
   const serviceArea =
     data.serviceCity.trim() ||
     data.city.trim() ||
-    'Not specified';
+    t('onboarding:shared.notSpecified');
 
   const radiusLabel =
     data.serviceRadiusKm !== null
-      ? `${data.serviceRadiusKm} km`
-      : 'Not specified';
+      ? `${data.serviceRadiusKm} ${t('onboarding:caregiverSteps.step7.kmUnit')}`
+      : t('onboarding:shared.notSpecified');
 
   const capacityLabel =
     data.maxPatients !== null
-      ? formatCount(
-          data.maxPatients,
-          'patient',
-          'patients'
-        )
-      : 'Not specified';
+      ? t('onboarding:caregiverSteps.step9.summaries.patientCapacity', { count: data.maxPatients })
+      : t('onboarding:shared.notSpecified');
 
   const hourlyRateLabel =
-    formatRate(data.hourlyRate, 'hr');
+    formatRate(data.hourlyRate, t('onboarding:caregiverSteps.step9.perHrUnit'), i18n.language, t);
 
   const dailyRateLabel =
-    formatRate(data.dailyRate, 'day');
+    formatRate(data.dailyRate, t('onboarding:caregiverSteps.step9.perDayUnit'), i18n.language, t);
 
-  const visibilityLabel = 'Private profile';
+  const visibilityLabel = t('onboarding:caregiverSteps.step9.privateProfile');
 
   /* Summary values */
 
   const personalSummary =
     [data.name, data.city]
       .filter(Boolean)
-      .join(' · ') || 'Not provided';
+      .join(' · ') || t('onboarding:shared.notProvided');
 
   const experienceSummary =
-    `${totalExperience} total · ${
-      data.dementiaExperienceYears === null
-        ? 'Dementia experience not specified'
-        : `${dementiaExperience} dementia care`
-    }`;
+    data.dementiaExperienceYears === null
+      ? t('onboarding:caregiverSteps.step9.summaries.expTotalWithNone', { total: totalExperience })
+      : t('onboarding:caregiverSteps.step9.summaries.expTotalWithDementia', {
+          total: totalExperience,
+          dementia: dementiaExperience,
+        });
 
   const capabilitySummary =
-    `${formatCount(
-      data.careCapabilities.length,
-      'skill',
-      'skills'
-    )} · ${formatCount(
-      data.specializations.length,
-      'specialization',
-      'specializations'
-    )}`;
+    `${t('onboarding:caregiverSteps.step9.summaries.skillCount', {
+      count: data.careCapabilities.length,
+    })} · ${t('onboarding:caregiverSteps.step9.summaries.specCount', {
+      count: data.specializations.length,
+    })}`;
 
   const qualificationSummary =
     data.qualifications.length > 0
-      ? `${formatCount(
-          data.qualifications.length,
-          'credential',
-          'credentials'
-        )} added`
-      : 'None added · Optional';
+      ? t('onboarding:caregiverSteps.step9.summaries.credAdded', { count: data.qualifications.length })
+      : t('onboarding:caregiverSteps.step9.summaries.credNoneOptional');
 
   const languageSummary =
     data.languagesSpoken.length > 0
-      ? data.languagesSpoken.join(', ')
-      : 'None selected';
+      ? data.languagesSpoken
+          .map((lang) => t(`onboarding:languageNames.${lang}` as any, { defaultValue: lang }))
+          .join(', ')
+      : t('onboarding:shared.noneSelected');
 
   const availabilitySummary =
     [serviceArea, radiusLabel]
@@ -529,7 +508,7 @@ export const Step9Review: React.FC<
       ? hourlyRateLabel
       : data.dailyRate.trim()
         ? dailyRateLabel
-        : 'Negotiable rates'
+        : t('onboarding:caregiverSteps.step9.negotiableRates')
     } · ${visibilityLabel}`;
 
   /* Submission */
@@ -542,8 +521,8 @@ export const Step9Review: React.FC<
 
   return (
     <OnboardingLayout
-      title="You're almost ready!"
-      subtitle="Review your professional profile."
+      title={t('onboarding:caregiverSteps.step9.title')}
+      subtitle={t('onboarding:caregiverSteps.step9.subtitle')}
       currentStep={9}
       totalSteps={9}
       iconName="checkmark-done-circle-outline"
@@ -553,7 +532,7 @@ export const Step9Review: React.FC<
         if (!submitting) onBack();
       }}
       onNext={handleSubmit}
-      nextLabel="Complete profile"
+      nextLabel={t('onboarding:caregiverSteps.step9.completeProfile')}
       isNextLoading={submitting}
       isNextDisabled={submitting}
     >
@@ -578,7 +557,7 @@ export const Step9Review: React.FC<
             <View className="flex-1">
 
               <Text className="font-inter-semibold text-[13px] text-red-700 dark:text-[#FCA5A5]">
-                Unable to complete setup
+                {t('onboarding:shared.unableCompleteSetup')}
               </Text>
 
               <Text className="mt-[4px] font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
@@ -610,7 +589,7 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(1)}
-            title="Personal details"
+            title={t('onboarding:caregiverSteps.step9.sections.personal')}
             summary={personalSummary}
             icon="person-outline"
           >
@@ -622,7 +601,7 @@ export const Step9Review: React.FC<
                   source={{
                     uri: data.photoUri,
                   }}
-                  accessibilityLabel="Selected profile photo"
+                  accessibilityLabel={t('onboarding:caregiverSteps.step9.selectedPhotoA11y')}
                   className="h-[72px] w-[72px] rounded-full"
                 />
 
@@ -630,36 +609,40 @@ export const Step9Review: React.FC<
             )}
 
             <DetailRow
-              label="Full legal name"
+              label={t('onboarding:caregiverSteps.step9.labels.fullLegalName')}
               value={data.name}
             />
 
             <DetailRow
-              label="Date of birth"
-              value={formatDate(data.dob)}
+              label={t('onboarding:caregiverSteps.step9.labels.dob')}
+              value={formatDate(data.dob, i18n.language, t('onboarding:shared.notProvided'))}
             />
 
             <DetailRow
-              label="Gender"
-              value={data.gender}
+              label={t('onboarding:caregiverSteps.step9.labels.gender')}
+              value={
+                data.gender
+                  ? t(`onboarding:genderOptions.${data.gender}` as any, { defaultValue: data.gender })
+                  : ''
+              }
             />
 
             <DetailRow
-              label="Base city"
+              label={t('onboarding:caregiverSteps.step9.labels.baseCity')}
               value={data.city}
             />
 
             <DetailRow
-              label="Primary language"
+              label={t('onboarding:caregiverSteps.step9.labels.primaryLang')}
               value={languageLabel}
             />
 
             <DetailRow
-              label="Profile photo"
+              label={t('onboarding:caregiverSteps.step9.labels.profilePhoto')}
               value={
                 data.photoUri
-                  ? 'Selected'
-                  : 'Not added'
+                  ? t('onboarding:shared.selected')
+                  : t('onboarding:shared.notAdded')
               }
             />
 
@@ -669,13 +652,13 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(2)}
-            title="Professional role"
+            title={t('onboarding:caregiverSteps.step9.sections.role')}
             summary={roleLabel}
             icon="briefcase-outline"
           >
 
             <DetailRow
-              label="Primary role"
+              label={t('onboarding:caregiverSteps.step9.labels.primaryRole')}
               value={roleLabel}
             />
 
@@ -685,29 +668,29 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(3)}
-            title="Experience & training"
+            title={t('onboarding:caregiverSteps.step9.sections.experience')}
             summary={experienceSummary}
             icon="medal-outline"
           >
 
             <DetailRow
-              label="Total experience"
+              label={t('onboarding:caregiverSteps.step9.labels.totalExp')}
               value={totalExperience}
             />
 
             <DetailRow
-              label="Dementia experience"
+              label={t('onboarding:caregiverSteps.step9.labels.dementiaExp')}
               value={dementiaExperience}
             />
 
             <DetailRow
-              label="Formal dementia training"
+              label={t('onboarding:caregiverSteps.step9.labels.formalTraining')}
               value={
                 data.hasDementiaTraining === null
-                  ? 'Not specified'
+                  ? t('onboarding:shared.notSpecified')
                   : data.hasDementiaTraining
-                    ? 'Yes, self-reported'
-                    : 'No'
+                    ? t('onboarding:caregiverSteps.step9.summaries.yesSelfReported')
+                    : t('onboarding:shared.no')
               }
             />
 
@@ -725,8 +708,7 @@ export const Step9Review: React.FC<
                   />
 
                   <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-red-700 dark:text-[#FCA5A5]">
-                    Dementia experience cannot exceed
-                    total caregiving experience.
+                    {t('onboarding:caregiverSteps.step9.summaries.dementiaExceedsTotal')}
                   </Text>
 
                 </View>
@@ -739,19 +721,19 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(4)}
-            title="Care capabilities"
+            title={t('onboarding:caregiverSteps.step9.sections.capabilities')}
             summary={capabilitySummary}
             icon="fitness-outline"
           >
 
             <DetailHeading>
-              Care skills
+              {t('onboarding:caregiverSteps.step9.labels.careSkills')}
             </DetailHeading>
 
             <SelectionList
               items={
                 data.careCapabilities.map(
-                  getCapabilityLabel
+                  formatCapabilityLabel
                 )
               }
             />
@@ -759,16 +741,16 @@ export const Step9Review: React.FC<
             <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
-              Specializations
+              {t('onboarding:caregiverSteps.step9.labels.specializations')}
             </DetailHeading>
 
             <SelectionList
               items={
                 data.specializations.map(
-                  getSpecializationLabel
+                  formatSpecializationLabel
                 )
               }
-              emptyText="No specializations selected."
+              emptyText={t('onboarding:caregiverSteps.step9.summaries.noSpecializations')}
               icon="ribbon-outline"
             />
 
@@ -778,7 +760,7 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(5)}
-            title="Qualifications"
+            title={t('onboarding:caregiverSteps.step9.sections.qualifications')}
             summary={qualificationSummary}
             icon="school-outline"
           >
@@ -821,7 +803,7 @@ export const Step9Review: React.FC<
                           </Text>
 
                           <Text className="mt-[5px] font-inter-medium text-[11px] text-[#256C78] dark:text-[#9BE2E4]">
-                            Self-reported
+                            {t('onboarding:caregiverSteps.step5.selfReportedBadge')}
                           </Text>
 
                         </View>
@@ -844,8 +826,7 @@ export const Step9Review: React.FC<
             ) : (
 
               <Text className="font-inter-regular text-[13px] leading-[19px] text-care-muted dark:text-[#B5C4BD]">
-                No qualifications added.
-                This section is optional.
+                {t('onboarding:caregiverSteps.step9.summaries.noQualificationsOptional')}
               </Text>
 
             )}
@@ -856,7 +837,7 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(6)}
-            title="Spoken languages"
+            title={t('onboarding:caregiverSteps.step9.sections.languages')}
             summary={languageSummary}
             icon="language-outline"
           >
@@ -880,7 +861,7 @@ export const Step9Review: React.FC<
                       />
 
                       <Text className="shrink font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-                        {language}
+                        {t(`onboarding:languageNames.${language}` as any, { defaultValue: language })}
                       </Text>
 
                     </View>
@@ -893,7 +874,7 @@ export const Step9Review: React.FC<
             ) : (
 
               <Text className="font-inter-regular text-[13px] text-care-muted dark:text-[#B5C4BD]">
-                No spoken languages selected.
+                {t('onboarding:caregiverSteps.step9.summaries.noLanguages')}
               </Text>
 
             )}
@@ -904,36 +885,36 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(7)}
-            title="Availability & area"
+            title={t('onboarding:caregiverSteps.step9.sections.availability')}
             summary={availabilitySummary}
             icon="map-outline"
           >
 
             <DetailRow
-              label="Service area"
+              label={t('onboarding:caregiverSteps.step9.labels.serviceArea')}
               value={serviceArea}
             />
 
             <DetailRow
-              label="Travel radius"
+              label={t('onboarding:caregiverSteps.step9.labels.travelRadius')}
               value={radiusLabel}
             />
 
             <DetailRow
-              label="Maximum patients"
+              label={t('onboarding:caregiverSteps.step9.labels.maxPatients')}
               value={capacityLabel}
             />
 
             <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
-              Accepted shifts
+              {t('onboarding:caregiverSteps.step9.labels.acceptedShifts')}
             </DetailHeading>
 
             <SelectionList
               items={
                 data.availabilityTypes.map(
-                  getShiftLabel
+                  formatShiftLabel
                 )
               }
               icon="time-outline"
@@ -945,36 +926,36 @@ export const Step9Review: React.FC<
 
           <ReviewSection
             {...sectionProps(8)}
-            title="Pricing & visibility"
+            title={t('onboarding:caregiverSteps.step9.sections.pricing')}
             summary={pricingSummary}
             icon="wallet-outline"
             showDivider={false}
           >
 
             <DetailRow
-              label="Hourly rate"
+              label={t('onboarding:caregiverSteps.step9.labels.hourlyRate')}
               value={hourlyRateLabel}
             />
 
             <DetailRow
-              label="Daily rate"
+              label={t('onboarding:caregiverSteps.step9.labels.dailyRate')}
               value={dailyRateLabel}
             />
 
             <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
-              Professional bio
+              {t('onboarding:caregiverSteps.step9.labels.bio')}
             </DetailHeading>
 
             <Text className="font-inter-regular text-[13px] leading-[20px] text-care-muted dark:text-[#B5C4BD]">
-              {data.bio.trim() || 'Not added'}
+              {data.bio.trim() || t('onboarding:shared.notAdded')}
             </Text>
 
             <View className="my-[14px] h-px bg-care-border dark:bg-[#30453B]" />
 
             <DetailHeading>
-              Profile visibility
+              {t('onboarding:caregiverSteps.step9.labels.visibility')}
             </DetailHeading>
 
             <View className="rounded-[12px] border p-[12px] border-care-border dark:border-[#384B43] bg-white dark:bg-[#1C2422]">
@@ -982,7 +963,7 @@ export const Step9Review: React.FC<
                 <Ionicons name="lock-closed-outline" size={23} color="#256C78" />
                 <Text className="flex-1 font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">{visibilityLabel}</Text>
               </View>
-              <Text className="mt-[8px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">Your profile stays private. You can publish services after setup.</Text>
+              <Text className="mt-[8px] font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">{t('onboarding:caregiverSteps.step9.summaries.staysPrivateBody')}</Text>
             </View>
 
           </ReviewSection>
@@ -1000,9 +981,7 @@ export const Step9Review: React.FC<
           />
 
           <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-            Your professional details are self-reported.
-            Directory visibility follows your selected
-            preference.
+            {t('onboarding:caregiverSteps.step9.summaries.selfReportedFooter')}
           </Text>
 
         </View>

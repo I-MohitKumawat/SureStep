@@ -40,6 +40,8 @@ export interface SureStepMapViewProps {
   zoom?: number;
   zones?: MapZone[];
   members?: MapMember[];
+  trail?: MapLatLng[];
+  trailColor?: string;
   isBreach?: boolean;
   interactive?: boolean;
   draggablePin?: boolean;

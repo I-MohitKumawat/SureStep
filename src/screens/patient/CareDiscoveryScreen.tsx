@@ -29,6 +29,8 @@ import {
 import {useRolePalette} from '../../theme/rolePalette';
 import {RButton,RCard,RIcon,RText} from '../../components/ui/RoleUI';
 import type { PatientStackParams, FamilyStackParams } from '../../types/navigation.types';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 
 type NavigationProp = NativeStackNavigationProp<PatientStackParams & FamilyStackParams, 'CareDiscoveryScreen'>;
 type ScreenRouteProp = RouteProp<PatientStackParams & FamilyStackParams, 'CareDiscoveryScreen'>;
@@ -51,6 +53,7 @@ const QUICK_PILLS: QuickPill[] = [
 export const CareDiscoveryScreen: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const route = useRoute<ScreenRouteProp>();
+  const { t } = useAppTranslation(['marketplace', 'common', 'errors']);
   const { user } = useAuth();
   const p=useRolePalette(user?.role==='FAMILY'?'FAMILY':'PATIENT');
 
@@ -161,8 +164,8 @@ export const CareDiscoveryScreen: React.FC = () => {
         setTotalCount(0);
         setError(
           isFamilyUser
-            ? 'You need the "Search/Request Caregivers" permission in this Care Circle to browse or request caregivers.'
-            : 'Caregiver discovery is currently managed by your Care Circle.',
+            ? t('marketplace:discoveryScreen.familyPermError')
+            : t('marketplace:discoveryScreen.patientManagedError'),
         );
         return;
       }
@@ -175,7 +178,7 @@ export const CareDiscoveryScreen: React.FC = () => {
         }
         setLoading(false);
         setCaregivers([]);
-        setError('A linked patient is required to search for caregivers. Please link a patient in your Care Circle first.');
+        setError(t('marketplace:discoveryScreen.linkedPatientError'));
         return;
       }
 
@@ -202,16 +205,12 @@ export const CareDiscoveryScreen: React.FC = () => {
         setTotalCount(result.pagination.total);
       } catch (err: any) {
         if(requestId!==requestSeq.current)return;
-        const errMsg =
-          err?.response?.data?.error?.message || err?.response?.data?.message ||
-          err?.message ||
-          'Unable to load caregivers. Please check your connection.';
-        setError(errMsg);
+        setError(translateApiError(err, t, 'marketplace:discoveryScreen.loadErrorDefault'));
       } finally {
         if(requestId===requestSeq.current){inFlight.current=false;setLoading(false);setLoadingMore(false);setRefreshing(false);}
       }
     },
-    [getEffectiveOptions, isFamilyUser, effectivePatientId, isFamilyLoading, canDiscoverCaregivers],
+    [getEffectiveOptions, isFamilyUser, effectivePatientId, isFamilyLoading, canDiscoverCaregivers, t],
   );
 
   // Debounced search / filter change trigger
@@ -265,15 +264,15 @@ export const CareDiscoveryScreen: React.FC = () => {
 
   return <ScreenContainer edges={['top','bottom','left','right']} style={{backgroundColor:p.bg,paddingHorizontal:0,paddingVertical:0}}>
     <View className="gap-3 px-4 py-3">
-      <Pressable onPress={()=>navigation.goBack()} accessibilityRole="button" accessibilityLabel="Back" className="self-start min-h-[44px] flex-row items-center gap-2"><Ionicons name="chevron-back" size={24} color={p.accent}/><RText p={p} bold color={p.accent}>Back</RText></Pressable>
-      <View className="gap-1"><RText p={p} bold size={27}>Find a caregiver</RText>{effectivePatientName?<RText p={p} muted>{isFamilyUser?`For ${effectivePatientName}`:'For yourself'}</RText>:null}</View>
-      <View className="flex-row items-center gap-2"><View className="flex-1 flex-row items-center gap-2 min-h-[54px] rounded-[14px] border px-3" style={{backgroundColor:p.surface,borderColor:p.border}}><Feather name="search" size={20} color={p.muted}/><TextInput className="flex-1 py-3 font-inter-regular text-[15px]" style={{color:p.ink}} placeholder="Name, skill or service" placeholderTextColor={p.muted} accessibilityLabel="Search caregivers" value={query} onChangeText={setQuery} autoCorrect={false}/>{query?<Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={()=>setQuery('')} className="min-h-[44px] w-10 items-center justify-center"><Ionicons name="close-circle-outline" color={p.muted} size={22}/></Pressable>:null}</View><Pressable onPress={()=>setFilterModalVisible(true)} accessibilityRole="button" accessibilityLabel="Open filters" className="h-[54px] w-[54px] rounded-[14px] items-center justify-center" style={{backgroundColor:p.soft}}><Ionicons name="options-outline" color={p.accent} size={25}/>{activeFilterCount>0?<View className="absolute top-1 right-1 rounded-full px-1" style={{backgroundColor:p.primary}}><RText p={p} color="#FFFFFF" size={10}>{activeFilterCount}</RText></View>:null}</Pressable></View>
-      {effectivePatientId?<RButton p={p} secondary icon="storefront-outline" label="Browse published services" onPress={()=>navigation.navigate('CareServicesDiscoveryScreen',{targetPatientId:effectivePatientId,targetPatientName:effectivePatientName})}/>:null}
-      {filters.city?<RText p={p} muted size={13}>Service area: {filters.city}</RText>:null}
+      <Pressable onPress={()=>navigation.goBack()} accessibilityRole="button" accessibilityLabel={t('common:actions.back')} className="self-start min-h-[44px] flex-row items-center gap-2"><Ionicons name="chevron-back" size={24} color={p.accent}/><RText p={p} bold color={p.accent}>{t('common:actions.back')}</RText></Pressable>
+      <View className="gap-1"><RText p={p} bold size={27}>{t('marketplace:discoveryScreen.findCaregiverTitle')}</RText>{effectivePatientName?<RText p={p} muted>{isFamilyUser?t('marketplace:discoveryScreen.forPatient',{name:effectivePatientName}):t('marketplace:discoveryScreen.forYourself')}</RText>:null}</View>
+      <View className="flex-row items-center gap-2"><View className="flex-1 flex-row items-center gap-2 min-h-[54px] rounded-[14px] border px-3" style={{backgroundColor:p.surface,borderColor:p.border}}><Feather name="search" size={20} color={p.muted}/><TextInput className="flex-1 py-3 font-inter-regular text-[15px]" style={{color:p.ink}} placeholder={t('marketplace:discoveryScreen.searchPlaceholderShort')} placeholderTextColor={p.muted} accessibilityLabel={t('marketplace:discoveryScreen.searchA11y')} value={query} onChangeText={setQuery} autoCorrect={false}/>{query?<Pressable accessibilityRole="button" accessibilityLabel={t('marketplace:discoveryScreen.clearSearchA11y')} onPress={()=>setQuery('')} className="min-h-[44px] w-10 items-center justify-center"><Ionicons name="close-circle-outline" color={p.muted} size={22}/></Pressable>:null}</View><Pressable onPress={()=>setFilterModalVisible(true)} accessibilityRole="button" accessibilityLabel={t('marketplace:discoveryScreen.openFiltersA11y')} className="h-[54px] w-[54px] rounded-[14px] items-center justify-center" style={{backgroundColor:p.soft}}><Ionicons name="options-outline" color={p.accent} size={25}/>{activeFilterCount>0?<View className="absolute top-1 right-1 rounded-full px-1" style={{backgroundColor:p.primary}}><RText p={p} color="#FFFFFF" size={10}>{activeFilterCount}</RText></View>:null}</Pressable></View>
+      {effectivePatientId?<RButton p={p} secondary icon="storefront-outline" label={t('marketplace:discoveryScreen.browseServicesBtn')} onPress={()=>navigation.navigate('CareServicesDiscoveryScreen',{targetPatientId:effectivePatientId,targetPatientName:effectivePatientName})}/>:null}
+      {filters.city?<RText p={p} muted size={13}>{t('marketplace:discoveryScreen.serviceAreaPrefix',{city:filters.city})}</RText>:null}
     </View>
-    <View><FlatList horizontal keyboardShouldPersistTaps="handled" data={QUICK_PILLS} keyExtractor={item=>item.key} showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:16,paddingBottom:12,gap:8}} renderItem={({item})=><Pressable accessibilityRole="button" accessibilityState={{selected:activePill===item.key}} onPress={()=>handlePillPress(item.key)} className="min-h-[44px] justify-center px-4 rounded-full border" style={{backgroundColor:activePill===item.key?p.soft:p.surface,borderColor:activePill===item.key?p.accent:p.border}}><RText p={p} bold={activePill===item.key} size={13}>{item.label}</RText></Pressable>}/></View>
-    <View className="px-4 flex-row items-center justify-between gap-2">{!loading&&!error?<RText p={p} muted size={13}>{totalCount} matching {totalCount===1?'profile':'profiles'}</RText>:<View/>}{activeFilterCount>0||query?<Pressable onPress={handleResetAll} className="min-h-[44px] justify-center"><RText p={p} color={p.accent} size={13} bold>Reset</RText></Pressable>:null}</View>
-    {loading?<View className="flex-1 items-center justify-center gap-3"><ActivityIndicator color={p.accent}/><RText p={p} muted>Finding caregivers…</RText></View>:error||caregivers.length===0?<View className="flex-1 px-4 pt-3"><RCard p={p}><RIcon p={p} icon={error?'alert-circle-outline':'search-outline'} size={52}/><RText p={p} bold size={20}>{error?'Search unavailable':'No matching caregivers'}</RText><RText p={p} muted>{error||'Try different filters or a wider service area.'}</RText><RButton p={p} secondary label={error?'Try again':'Reset search'} onPress={error?()=>void loadCaregivers(1):handleResetAll}/></RCard></View>:<FlatList keyboardShouldPersistTaps="handled" data={caregivers} keyExtractor={item=>item.id} renderItem={({item})=><CaregiverCard caregiver={item} onPress={handleSelectCaregiver} targetPatientName={effectivePatientName}/>} contentContainerStyle={{padding:16,gap:12,paddingBottom:28}} showsVerticalScrollIndicator={false} onEndReached={handleEndReached} onEndReachedThreshold={0.4} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={p.accent} colors={[p.primary]}/>} ListFooterComponent={loadingMore?<ActivityIndicator color={p.accent}/>:null}/>}
+    <View><FlatList horizontal keyboardShouldPersistTaps="handled" data={QUICK_PILLS} keyExtractor={item=>item.key} showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:16,paddingBottom:12,gap:8}} renderItem={({item})=><Pressable accessibilityRole="button" accessibilityState={{selected:activePill===item.key}} onPress={()=>handlePillPress(item.key)} className="min-h-[44px] justify-center px-4 rounded-full border" style={{backgroundColor:activePill===item.key?p.soft:p.surface,borderColor:activePill===item.key?p.accent:p.border}}><RText p={p} bold={activePill===item.key} size={13}>{t(`marketplace:discoveryScreen.pills.${item.key}` as any,{defaultValue:item.label})}</RText></Pressable>}/></View>
+    <View className="px-4 flex-row items-center justify-between gap-2">{!loading&&!error?<RText p={p} muted size={13}>{t('marketplace:discoveryScreen.matchingProfiles',{count:totalCount})}</RText>:<View/>}{activeFilterCount>0||query?<Pressable onPress={handleResetAll} className="min-h-[44px] justify-center"><RText p={p} color={p.accent} size={13} bold>{t('common:actions.reset')}</RText></Pressable>:null}</View>
+    {loading?<View className="flex-1 items-center justify-center gap-3"><ActivityIndicator color={p.accent}/><RText p={p} muted>{t('marketplace:discoveryScreen.findingLoading')}</RText></View>:error||caregivers.length===0?<View className="flex-1 px-4 pt-3"><RCard p={p}><RIcon p={p} icon={error?'alert-circle-outline':'search-outline'} size={52}/><RText p={p} bold size={20}>{error?t('marketplace:discoveryScreen.searchUnavailableTitle'):t('marketplace:discovery.emptyTitle')}</RText><RText p={p} muted>{error||t('marketplace:discoveryScreen.tryDifferentFilters')}</RText><RButton p={p} secondary label={error?t('common:actions.tryAgain'):t('marketplace:discoveryScreen.resetSearchBtn')} onPress={error?()=>void loadCaregivers(1):handleResetAll}/></RCard></View>:<FlatList keyboardShouldPersistTaps="handled" data={caregivers} keyExtractor={item=>item.id} renderItem={({item})=><CaregiverCard caregiver={item} onPress={handleSelectCaregiver} targetPatientName={effectivePatientName}/>} contentContainerStyle={{padding:16,gap:12,paddingBottom:28}} showsVerticalScrollIndicator={false} onEndReached={handleEndReached} onEndReachedThreshold={0.4} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={p.accent} colors={[p.primary]}/>} ListFooterComponent={loadingMore?<ActivityIndicator color={p.accent}/>:null}/>}
     <DiscoveryFilterModal visible={filterModalVisible} filters={filters} onClose={()=>setFilterModalVisible(false)} onApply={newFilters=>{setFilters(newFilters);setPage(1);}} onReset={()=>{setFilters(DEFAULT_FILTERS);setPage(1);}}/>
   </ScreenContainer>;
 };

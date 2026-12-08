@@ -17,6 +17,7 @@ import type {
 } from '@react-navigation/native-stack';
 
 import { useAuth } from '../../../context/AuthContext';
+import { getActiveAppLocale } from '../../../i18n';
 
 import {
   provisionUser,
@@ -42,6 +43,8 @@ import { Step2Connection } from './Step2Connection';
 import { Step3Involvement } from './Step3Involvement';
 import { Step4CareCircle } from './Step4CareCircle';
 import { Step5Review } from './Step5Review';
+import { useAppTranslation } from '../../../i18n';
+import { translateApiError } from '../../../i18n/errorMap';
 
 type Props = NativeStackScreenProps<
   AuthStackParams,
@@ -75,6 +78,7 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
     status,
     refreshUser,
   } = useAuth();
+  const { t } = useAppTranslation(['onboarding', 'errors']);
 
   const [currentStep, setCurrentStep] =
     useState<number>(returnToStep || 1);
@@ -221,7 +225,7 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
   const handleFinalSubmit = async () => {
     if (submitting) return;
     if (status === 'no_profile' && user?.role && user.role !== 'FAMILY') {
-      setSubmitError('Account role mismatch. Please sign out and sign in again.');
+      setSubmitError(t('onboarding:common.roleMismatchError'));
       return;
     }
 
@@ -245,6 +249,7 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
         role: 'FAMILY',
         phone: phone || undefined,
         preferred_language: preferredLanguage,
+        app_locale: getActiveAppLocale(),
       });
 
       const provisionedUser =
@@ -331,11 +336,11 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
             '[FAMILY_ONBOARDING] Care Circle join request submitted successfully'
           );
         } catch (inviteErr: any) {
-          const inviteMsg =
-            inviteErr?.response?.data?.error?.message ||
-            inviteErr?.response?.data?.message ||
-            inviteErr?.message ||
-            'Your Family profile was saved, but the Care Circle invitation code could not be redeemed. You can retry submitting or turn off the invite code on Step 4.';
+          const inviteMsg = translateApiError(
+            inviteErr,
+            t,
+            'onboarding:family.inviteRedeemFallback',
+          );
           setSubmitError(inviteMsg);
           return;
         }
@@ -347,7 +352,7 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
       if (sessionResult.status !== 'authenticated') {
         throw new Error(
           sessionResult.error ||
-            'Your Family profile was saved, but the server did not mark onboarding complete. Please try again.'
+            t('onboarding:family.familyIncompleteError')
         );
       }
 
@@ -361,13 +366,7 @@ export const FamilyOnboardingScreen: React.FC<Props> = ({
         err
       );
 
-      const message =
-        err.response?.data?.error?.message ||
-        err.response?.data?.message ||
-        err.message ||
-        'Failed to complete onboarding. Please try again.';
-
-      setSubmitError(message);
+      setSubmitError(translateApiError(err, t, 'onboarding:common.onboardingSubmitFailed'));
 
     } finally {
       setSubmitting(false);

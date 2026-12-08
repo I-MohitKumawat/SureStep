@@ -1,6 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { F } from '../../theme/fonts';
+import { useAppTranslation } from '../../i18n';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 
 export type AlertProgressStatus = 'new' | 'acknowledged' | 'responding' | 'resolved';
 
@@ -10,11 +12,12 @@ interface StatusProgressionProps {
 }
 
 export const StatusProgression: React.FC<StatusProgressionProps> = ({ status, themeColor }) => {
+  const { t } = useAppTranslation(['safety']);
   const steps = [
-    { key: 'new', label: 'New' },
-    { key: 'acknowledged', label: 'Acknowledged' },
-    { key: 'responding', label: 'Responding' },
-    { key: 'resolved', label: 'Resolved' },
+    { key: 'new', label: t('safety:progression.new') },
+    { key: 'acknowledged', label: t('safety:progression.acknowledged') },
+    { key: 'responding', label: t('safety:progression.responding') },
+    { key: 'resolved', label: t('safety:progression.resolved') },
   ];
 
   // Determine active step index
@@ -96,7 +99,7 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
     fontSize: 10,
-    letterSpacing: 0.1,
+    ...getIndicSafeTextStyle(10, { latinRatio: 1.4 }),
   },
   labelActive: {
     fontFamily: F.bold,

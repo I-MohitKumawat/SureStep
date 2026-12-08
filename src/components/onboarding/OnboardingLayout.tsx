@@ -20,6 +20,7 @@ import {
   CareFooterBackground,
   type CareBackgroundVariant,
 } from '../shared/CareBackground';
+import { useAppTranslation } from '../../i18n';
 
 interface OnboardingLayoutProps {
   title: string;
@@ -52,11 +53,11 @@ export const OnboardingLayout: React.FC<
   totalSteps = 9,
   onBack,
   onNext,
-  nextLabel = 'Continue',
+  nextLabel,
   isNextDisabled = false,
   isNextLoading = false,
   onSkip,
-  skipLabel = 'Skip',
+  skipLabel,
   iconName = 'sparkles',
   iconColor = '#0E7A67',
   iconBg = '#E6F4F1',
@@ -66,6 +67,9 @@ export const OnboardingLayout: React.FC<
   backgroundVariant = 'coastal',
   layoutVariant = 'default',
 }) => {
+  const { t } = useAppTranslation(['onboarding', 'common']);
+  const effectiveNextLabel = nextLabel ?? t('common:actions.continue');
+  const effectiveSkipLabel = skipLabel ?? t('common:actions.skip');
   const {mode}=useTheme();
   const p=useRolePalette(backgroundVariant==='lavender'?'FAMILY':backgroundVariant==='ocean'?'CAREGIVER':'PATIENT');
   const total = Math.max(1, Math.floor(totalSteps));
@@ -104,7 +108,7 @@ export const OnboardingLayout: React.FC<
                   onPress={onBack}
                   disabled={isNextLoading}
                   accessibilityRole="button"
-                  accessibilityLabel="Go back"
+                  accessibilityLabel={t('common:actions.goBack')}
                   accessibilityState={{
                     disabled: isNextLoading,
                   }}
@@ -140,14 +144,14 @@ export const OnboardingLayout: React.FC<
                   className="min-h-[44px] justify-center px-[8px]"
                 >
                   <Text className="font-inter-medium text-[14px] text-care-muted dark:text-[#B5C4BD]">
-                    {skipLabel}
+                    {effectiveSkipLabel}
                   </Text>
                 </Pressable>
               ) : headerRight ? (
                 headerRight
               ) : isMinimal ? (
                 <Text className="font-inter-medium text-[12px] text-care-muted dark:text-[#B5C4BD]">
-                  Step {step} of {total}
+                  {t('onboarding:common.stepOf', { current: step, total })}
                 </Text>
               ) : null}
 
@@ -158,12 +162,12 @@ export const OnboardingLayout: React.FC<
             {isMinimal && (
               <View
                 accessibilityRole="progressbar"
-                accessibilityLabel="Onboarding progress"
+                accessibilityLabel={t('onboarding:common.progressA11y')}
                 accessibilityValue={{
                   min: 0,
                   max: total,
                   now: step,
-                  text: `Step ${step} of ${total}`,
+                  text: t('onboarding:common.stepOf', { current: step, total }),
                 }}
                 className="mb-[8px] mt-[12px] h-[5px] overflow-hidden rounded-full bg-white/70 dark:bg-[#30453B]"
               >
@@ -283,12 +287,12 @@ export const OnboardingLayout: React.FC<
 
                   <View
                     accessibilityRole="progressbar"
-                    accessibilityLabel="Onboarding progress"
+                    accessibilityLabel={t('onboarding:common.progressA11y')}
                     accessibilityValue={{
                       min: 0,
                       max: total,
                       now: step,
-                      text: `Step ${step} of ${total}`,
+                      text: t('onboarding:common.stepOf', { current: step, total }),
                     }}
                     className="mb-[18px] mt-[10px] flex-row items-center justify-center gap-[6px]"
                   >
@@ -333,7 +337,7 @@ export const OnboardingLayout: React.FC<
                 onPress={onNext}
                 disabled={disabled}
                 accessibilityRole="button"
-                accessibilityLabel={nextLabel}
+                accessibilityLabel={effectiveNextLabel}
                 accessibilityState={{
                   disabled,
                   busy: isNextLoading,
@@ -389,7 +393,7 @@ export const OnboardingLayout: React.FC<
                           : '#FFFFFF',
                       }}
                     >
-                      {nextLabel}
+                      {effectiveNextLabel}
                     </Text>
 
                     <Ionicons

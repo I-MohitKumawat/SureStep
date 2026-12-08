@@ -5,6 +5,7 @@
  * Enforces that MEDICATION early completions NEVER support permanent suppression.
  */
 import { Alert } from 'react-native';
+import i18n from '../i18n';
 import { formatTimeDisplay, isEarlyOccurrenceCompletion } from './routineUtils';
 
 export interface EarlyConfirmationContext {
@@ -45,10 +46,12 @@ export async function confirmEarlyRoutineCompletionIfNeeded(
   }
 
   const timeLabel = formatTimeDisplay(occurrence.scheduled_time);
-  const title = isMedication ? 'Early medication confirmation' : 'Complete early?';
+  const title = isMedication
+    ? String(i18n.t('routines:patientCard.earlyMedTitle'))
+    : String(i18n.t('routines:patientCard.earlyRoutineTitle'));
   const message = isMedication
-    ? `"${occurrence.title}" is scheduled for ${timeLabel}. Medication confirmations cannot be muted — please confirm it has already been completed.`
-    : `"${occurrence.title}" is scheduled for ${timeLabel}. Mark it completed early?`;
+    ? String(i18n.t('routines:patientCard.earlyMedBody', { title: occurrence.title, time: timeLabel }))
+    : String(i18n.t('routines:patientCard.earlyRoutineBody', { title: occurrence.title, time: timeLabel }));
 
   return new Promise<boolean>((resolve) => {
     const buttons: Array<{
@@ -57,12 +60,12 @@ export async function confirmEarlyRoutineCompletionIfNeeded(
       onPress?: () => void;
     }> = [
       {
-        text: 'Cancel',
+        text: String(i18n.t('common:actions.cancel')),
         style: 'cancel',
         onPress: () => resolve(false),
       },
       {
-        text: 'Yes, mark done',
+        text: String(i18n.t('routines:patientCard.earlyConfirmYes')),
         onPress: () => {
           void onConfirmComplete().then(
             () => resolve(true),
@@ -74,7 +77,7 @@ export async function confirmEarlyRoutineCompletionIfNeeded(
 
     if (!isMedication && onSuppressFutureNonMedication) {
       buttons.push({
-        text: "Done & don't ask again",
+        text: String(i18n.t('routines:patientCard.earlyConfirmMute')),
         onPress: () => {
           void onSuppressFutureNonMedication().catch(() => {});
           void onConfirmComplete().then(

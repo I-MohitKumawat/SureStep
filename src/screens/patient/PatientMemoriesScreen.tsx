@@ -9,10 +9,12 @@ import { markMemoriesViewed } from '../../services/memoryService';
 import { getSocket } from '../../services/socketClient';
 import type { PatientStackParams } from '../../types/navigation.types';
 import { Action, Back, isToday, MemoryGrid, MemoryState, useMemoryColors, useMemoryPage } from '../../components/memories/MemoryUI';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'PatientMemoriesScreen'>;
 export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) => {
   const { user } = useAuth();
+  const { t } = useAppTranslation(['patient', 'common']);
   const patientId = user?.id || '';
   const focused = useIsFocused();
   const colors = useMemoryColors();
@@ -78,20 +80,20 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
           <HomeHeader patientId={patientId || null} />
           <Back colors={colors} onPress={() => navigation.goBack()} />
           <Text className="font-inter-semibold text-[27px] leading-[35px]" style={{ color: colors.text }}>
-            {personName ? `Memories with ${personName}` : 'Memories'}
+            {personName ? t('patient:memoriesScreen.titleWithPerson', { name: personName }) : t('patient:memoriesScreen.title')}
           </Text>
           {page.error && page.items.length > 0 && <MemoryState colors={colors} error empty="" retry={() => void page.reload()} />}
           {!page.items.length ? (
-            <MemoryState colors={colors} loading={page.loading} error={page.error} empty="No memories available yet." retry={() => void page.reload()} />
+            <MemoryState colors={colors} loading={page.loading} error={page.error} empty={t('patient:memoriesScreen.empty')} retry={() => void page.reload()} />
           ) : (
             <>
               {[
-                { label: 'Today', items: today },
-                { label: 'Previous memories', items: earlier },
+                { key: 'today', label: t('patient:memoriesScreen.todayGroup'), items: today },
+                { key: 'earlier', label: t('patient:memoriesScreen.earlierGroup'), items: earlier },
               ].map(
                 (group) =>
                   group.items.length > 0 && (
-                    <View key={group.label} className="gap-3">
+                    <View key={group.key} className="gap-3">
                       <Text className="font-inter-semibold text-[18px]" style={{ color: colors.text }}>
                         {group.label}
                       </Text>
@@ -114,7 +116,7 @@ export const PatientMemoriesScreen: React.FC<Props> = ({ route, navigation }) =>
           {page.hasMore && (
             <Action
               colors={colors}
-              label={page.moreLoading ? 'Loading…' : 'See more memories'}
+              label={page.moreLoading ? t('common:loading') : t('patient:memoriesScreen.seeMore')}
               disabled={page.moreLoading || page.refreshing || page.loading}
               onPress={page.loadMore}
             />

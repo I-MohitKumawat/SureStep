@@ -9,14 +9,18 @@ import React, {
   useCallback,
 } from 'react';
 
-import { BackHandler } from 'react-native';
+import { BackHandler, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { RButton, RCard, RIcon, RText } from '../../../components/ui/RoleUI';
+import { useRolePalette } from '../../../theme/rolePalette';
 
 import type {
   NativeStackScreenProps,
 } from '@react-navigation/native-stack';
 
 import { useAuth } from '../../../context/AuthContext';
+import { getActiveAppLocale } from '../../../i18n';
 
 import {
   provisionUser,
@@ -50,6 +54,8 @@ import { Step6Languages } from './Step6Languages';
 import { Step7AvailabilityArea } from './Step7AvailabilityArea';
 import { Step8PricingBio } from './Step8PricingBio';
 import { Step9Review } from './Step9Review';
+import { useAppTranslation } from '../../../i18n';
+import { translateApiError } from '../../../i18n/errorMap';
 
 type Props = NativeStackScreenProps<
   AuthStackParams,
@@ -104,7 +110,13 @@ export const CaregiverOnboardingScreen: React.FC<
     user,
     status,
     refreshUser,
+    setPostOnboardingRoute,
   } = useAuth();
+  const palette = useRolePalette('CAREGIVER');
+  const { t } = useAppTranslation(['onboarding', 'errors']);
+
+  const [onboardingCompleteChoice, setOnboardingCompleteChoice] = useState(false);
+  const [finishingRoute, setFinishingRoute] = useState<'PRIVATE' | 'LISTING' | null>(null);
 
   const [currentStep, setCurrentStep] =
     useState<number>(
@@ -284,14 +296,14 @@ export const CaregiverOnboardingScreen: React.FC<
   const handleFinalSubmit = async () => {
     if (submitting) return;
     if (status === 'no_profile' && user?.role && user.role !== 'CAREGIVER') {
-      setSubmitError('Account role mismatch. Please sign out and sign in again.');
+      setSubmitError(t('onboarding:common.roleMismatchError'));
       return;
     }
 
     // Prevent saving an unspecified professional role.
     if (!state.professionalRole.trim()) {
       setSubmitError(
-        'Please select your professional role before completing setup.'
+        t('onboarding:caregiver.selectRoleBeforeSubmit')
       );
 
       return;
@@ -318,6 +330,7 @@ export const CaregiverOnboardingScreen: React.FC<
         role: 'CAREGIVER',
         phone: phone || undefined,
         preferred_language: preferredLanguage,
+        app_locale: getActiveAppLocale(),
       });
 
       const provisionedUser =
@@ -428,22 +441,10 @@ export const CaregiverOnboardingScreen: React.FC<
       });
 
       console.log(
-        '[CAREGIVER_ONBOARDING] Caregiver profile successfully updated'
+        '[CAREGIVER_ONBOARDING] Caregiver profile saved privately; showing optional listing entry'
       );
 
-      /* 5. Refresh authenticated user from authoritative backend */
-
-      const sessionResult = await refreshUser();
-      if (sessionResult.status !== 'authenticated') {
-        throw new Error(
-          sessionResult.error ||
-            'Your caregiver profile was saved, but the server did not mark onboarding complete. Please try again.'
-        );
-      }
-
-      console.log(
-        '[CAREGIVER_ONBOARDING] Onboarding successfully completed'
-      );
+      setOnboardingCompleteChoice(true);
 
     } catch (err: any) {
       console.error(
@@ -451,18 +452,70 @@ export const CaregiverOnboardingScreen: React.FC<
         err
       );
 
-      const message =
-        err.response?.data?.error?.message ||
-        err.response?.data?.message ||
-        err.message ||
-        'Failed to complete professional onboarding. Please try again.';
-
-      setSubmitError(message);
+      setSubmitError(translateApiError(err, t, 'onboarding:caregiver.caregiverSubmitFailed'));
 
     } finally {
       setSubmitting(false);
     }
   };
+
+  const completePostOnboarding = async (choice: 'PRIVATE' | 'LISTING') => {
+    if (finishingRoute) return;
+    setFinishingRoute(choice);
+    setSubmitError(null);
+    try {
+      setPostOnboardingRoute(choice === 'LISTING' ? 'CaregiverProfileEditScreen' : null);
+      const sessionResult = await refreshUser(true);
+      if (sessionResult.status !== 'authenticated') {
+        setPostOnboardingRoute(null);
+        throw new Error(
+          sessionResult.error ||
+            t('onboarding:caregiver.sessionRefreshFailed')
+        );
+      }
+    } catch (err: any) {
+      setSubmitError(translateApiError(err, t, 'onboarding:caregiver.enterWorkspaceFailed'));
+    } finally {
+      setFinishingRoute(null);
+    }
+  };
+
+  if (onboardingCompleteChoice) {
+    return (
+      <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg, justifyContent: 'center', padding: 20 }}>
+        <RCard p={palette} tint style={{ gap: 14 }}>
+          <RIcon p={palette} icon="checkmark-circle-outline" size={56} />
+          <RText p={palette} bold size={24}>{t('onboarding:caregiver.postSavePrivateTitle')}</RText>
+          <RText p={palette} muted>
+            {t('onboarding:caregiver.postSaveDesc')}
+          </RText>
+          <RText p={palette} muted size={13}>
+            {t('onboarding:caregiver.postSaveListingNote')}
+          </RText>
+          {submitError ? <Text style={{ color: palette.danger, fontSize: 13 }}>{submitError}</Text> : null}
+          <RButton
+            p={palette}
+            label={t('onboarding:caregiver.setupListing')}
+            icon="storefront-outline"
+            busy={finishingRoute === 'LISTING'}
+            onPress={() => {
+              if (finishingRoute === null) void completePostOnboarding('LISTING');
+            }}
+          />
+          <RButton
+            p={palette}
+            secondary
+            label={t('onboarding:caregiver.continuePrivately')}
+            icon="people-outline"
+            busy={finishingRoute === 'PRIVATE'}
+            onPress={() => {
+              if (finishingRoute === null) void completePostOnboarding('PRIVATE');
+            }}
+          />
+        </RCard>
+      </SafeAreaView>
+    );
+  }
 
   /* Render onboarding steps */
 

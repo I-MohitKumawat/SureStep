@@ -28,6 +28,8 @@ import type { RoutineDefinition } from '../../services/routineService';
 import { useTheme } from '../../theme/ThemeContext';
 import { resolveEffectiveOccurrenceStatus, taskToOccurrenceView } from '../../utils/routineUtils';
 import { confirmEarlyRoutineCompletionIfNeeded } from '../../utils/routineConfirmation';
+import { useAppTranslation } from '../../i18n';
+import { translateApiError } from '../../i18n/errorMap';
 
 type ScreenTab = 'daily_flow' | 'care_plan';
 
@@ -43,9 +45,10 @@ type Props = {
 
 export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route }) => {
   const { user, suppressEarlyRoutineConfirmation, setSuppressEarlyRoutineConfirmation } = useAuth();
+  const { t } = useAppTranslation(['routines', 'common', 'errors']);
   const theme = useTheme();
   const patientId = route.params?.patientId || user?.id || '';
-  const patientName = route.params?.patientName || user?.name || 'Patient';
+  const patientName = route.params?.patientName || user?.name || t('common:roles.PATIENT');
 
   const perms = useRoutinePermissions(patientId);
   const { tasks: contextTasks, loadTasksForPatient, updateTaskStatus, undoTaskStatus } = useTasks();
@@ -136,8 +139,8 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
             await updateTaskStatus(occurrenceId, 'done');
           } catch (err: any) {
             Alert.alert(
-              'Sign-off failed',
-              err?.response?.data?.message || err?.message || 'Could not sign off this routine.',
+              t('routines:shared.signOffFailedTitle'),
+              translateApiError(err, t, 'routines:shared.signOffFailedBody'),
             );
           } finally {
             setSigningOffId(null);
@@ -150,6 +153,7 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
       perms.canSignOffOccurrence,
       setSuppressEarlyRoutineConfirmation,
       suppressEarlyRoutineConfirmation,
+      t,
       updateTaskStatus,
     ],
   );
@@ -162,14 +166,14 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
         await undoTaskStatus(occurrenceId, 'Undone from routine list');
       } catch (err: any) {
         Alert.alert(
-          'Undo failed',
-          err?.response?.data?.message || err?.message || 'Could not undo routine completion.',
+          t('routines:shared.undoFailedTitle'),
+          translateApiError(err, t, 'routines:shared.undoFailedBody'),
         );
       } finally {
         setSigningOffId(null);
       }
     },
-    [perms.canSignOffOccurrence, undoTaskStatus],
+    [perms.canSignOffOccurrence, t, undoTaskStatus],
   );
 
   const handleUndo = useCallback(
@@ -177,12 +181,12 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
       if (!perms.canSignOffOccurrence) return;
       const target = occurrences.find((o) => o.id === occurrenceId);
       Alert.alert(
-        'Undo completion?',
-        `Mark "${target?.title || 'this routine'}" as not completed yet?`,
+        t('routines:shared.undoConfirmTitle'),
+        t('routines:shared.undoConfirmBody', { title: target?.title || t('routines:shared.thisRoutineFallback') }),
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: t('common:actions.cancel'), style: 'cancel' },
           {
-            text: 'Undo completion',
+            text: t('routines:manage.undoCompletion'),
             style: 'destructive',
             onPress: () => {
               void performUndo(occurrenceId);
@@ -191,7 +195,7 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
         ],
       );
     },
-    [occurrences, perms.canSignOffOccurrence, performUndo],
+    [occurrences, perms.canSignOffOccurrence, performUndo, t],
   );
 
   const editorScreenName =
@@ -237,23 +241,25 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
       >
         <TouchableOpacity
           onPress={() => navigation.goBack()}
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common:actions.back')}
           className="p-2 rounded-xl"
         >
           <Feather name="arrow-left" size={20} color={theme.colors.textPrimary} />
         </TouchableOpacity>
-        <View className="items-center">
+        <View className="items-center flex-1 px-2">
           <Text
-            className="text-base font-bold"
+            className="text-base font-bold text-center"
             style={{ color: theme.colors.textPrimary }}
           >
-            {user?.role === 'PATIENT' ? 'My Routines' : `${patientName}'s Routines`}
+            {user?.role === 'PATIENT'
+              ? t('routines:shared.myRoutinesTitle')
+              : t('routines:shared.patientRoutinesTitle', { name: patientName })}
           </Text>
           <Text
-            className="text-[11px]"
+            className="text-[11px] text-center"
             style={{ color: theme.colors.textSecondary }}
           >
-            Daily flow & care plan
+            {t('routines:shared.dailyFlowSubtitle')}
           </Text>
         </View>
         {!perms.permissionsLoading && perms.canCreateRoutine ? (
@@ -264,7 +270,7 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
             style={{ backgroundColor: '#0E7A67' }}
           >
             <Feather name="plus" size={15} color="#FFFFFF" />
-            <Text className="text-xs font-bold text-white ml-1">Add</Text>
+            <Text className="text-xs font-bold text-white ml-1">{t('routines:shared.addButton')}</Text>
           </TouchableOpacity>
         ) : (
           <View className="w-12" />
@@ -280,8 +286,8 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
       >
         {(
           [
-            { key: 'daily_flow', label: "Today's Flow" },
-            { key: 'care_plan', label: 'Care Plan' },
+            { key: 'daily_flow', label: t('routines:shared.todayFlowTab') },
+            { key: 'care_plan', label: t('routines:shared.carePlanTab') },
           ] as const
         ).map((tab) => {
           const active = activeTab === tab.key;
@@ -326,10 +332,10 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
           >
             <View>
               <Text className="text-sm font-bold" style={{ color: '#105C49' }}>
-                Today&apos;s Progress
+                {t('routines:shared.todayProgressTitle')}
               </Text>
               <Text className="text-xs mt-0.5" style={{ color: '#0E7A67' }}>
-                {doneCount} of {totalCount} completed
+                {t('common:account.progressLabel', { done: doneCount, total: totalCount })}
               </Text>
             </View>
             <View
@@ -356,16 +362,16 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
             >
               <Feather name="sun" size={28} color="#0E7A67" />
               <Text
-                className="text-base font-bold mt-3"
+                className="text-base font-bold mt-3 text-center"
                 style={{ color: theme.colors.textPrimary }}
               >
-                All caught up for today
+                {t('routines:shared.allCaughtUpTitle')}
               </Text>
               <Text
                 className="text-xs text-center mt-1"
                 style={{ color: theme.colors.textSecondary }}
               >
-                Scheduled daily occurrences will appear here automatically.
+                {t('routines:shared.allCaughtUpSubtitle')}
               </Text>
             </View>
           ) : (
@@ -403,8 +409,8 @@ export const SharedPatientRoutinesScreen: React.FC<Props> = ({ navigation, route
           onEditRoutine={perms.canEditRoutine ? openEdit : undefined}
           onToggleActive={perms.canToggleRoutineActive ? (r) => void toggleActive(r) : undefined}
           onDeleteRoutine={perms.canDeleteRoutine ? removeRoutine : undefined}
-          emptyTitle="No routine templates yet"
-          emptyDescription="Routine templates define recurring schedules for daily care."
+          emptyTitle={t('routines:shared.emptyTemplatesTitle')}
+          emptyDescription={t('routines:shared.emptyTemplatesDesc')}
         />
       )}
     </SafeAreaView>

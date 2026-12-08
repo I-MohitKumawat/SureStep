@@ -17,6 +17,7 @@ import {
 
 import { Ionicons } from '@expo/vector-icons';
 import { OnboardingLayout } from '../../../components/onboarding/OnboardingLayout';
+import { useAppTranslation } from '../../../i18n';
 
 interface Step8Props {
   hourlyRate: string;
@@ -75,6 +76,7 @@ const SectionHeading: React.FC<
   icon,
   optional = false,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const palette = useRolePalette('CAREGIVER');
   return (
   <View className="mb-[12px] flex-row items-center gap-[10px]">
@@ -95,7 +97,7 @@ const SectionHeading: React.FC<
 
     {optional && (
       <Text className="font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
-        Optional
+        {t('shared.optional')}
       </Text>
     )}
 
@@ -122,6 +124,7 @@ const RateField: React.FC<
   value,
   onChange,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -207,7 +210,7 @@ const RateField: React.FC<
           accessibilityLiveRegion="polite"
           className="mt-[4px] font-inter-regular text-[11px] leading-[16px] text-red-600 dark:text-[#FCA5A5]"
         >
-          Enter a valid positive amount.
+          {t('caregiverSteps.step8.validAmountError')}
         </Text>
       )}
 
@@ -227,6 +230,7 @@ export const Step8PricingBio: React.FC<
   onNext,
   onBack,
 }) => {
+  const { t } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -262,8 +266,8 @@ export const Step8PricingBio: React.FC<
 
   return (
     <OnboardingLayout
-      title="Your profile preferences"
-      subtitle="Personalize your professional profile."
+      title={t('caregiverSteps.step8.title')}
+      subtitle={t('caregiverSteps.step8.subtitle')}
       currentStep={8}
       totalSteps={9}
       iconName="person-circle-outline"
@@ -293,7 +297,7 @@ export const Step8PricingBio: React.FC<
         {/* 1. Expected rates */}
 
         <SectionHeading
-          title="Expected rates"
+          title={t('caregiverSteps.step8.expectedRatesLabel')}
           icon="wallet-outline"
           optional
         />
@@ -309,8 +313,8 @@ export const Step8PricingBio: React.FC<
           {/* Hourly pricing */}
 
           <RateField
-            label="Hourly rate"
-            unit="Per hour"
+            label={t('caregiverSteps.step8.hourlyRateLabel')}
+            unit={t('caregiverSteps.step8.perHour')}
             placeholder="250"
             value={hourlyRate}
             onChange={(value) =>
@@ -323,8 +327,8 @@ export const Step8PricingBio: React.FC<
           {/* Daily pricing */}
 
           <RateField
-            label="Daily rate"
-            unit="Per day"
+            label={t('caregiverSteps.step8.dailyRateLabel')}
+            unit={t('caregiverSteps.step8.perDay')}
             placeholder="1800"
             value={dailyRate}
             onChange={(value) =>
@@ -345,8 +349,7 @@ export const Step8PricingBio: React.FC<
           />
 
           <Text className="flex-1 font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">
-            Leave blank to discuss pricing
-            directly with families.
+            {t('caregiverSteps.step8.ratesBlankNote')}
           </Text>
 
         </View>
@@ -356,7 +359,7 @@ export const Step8PricingBio: React.FC<
         {/* 2. Professional bio */}
 
         <SectionHeading
-          title="Professional bio"
+          title={t('caregiverSteps.step8.bioLabel')}
           icon="document-text-outline"
           optional
         />
@@ -369,8 +372,8 @@ export const Step8PricingBio: React.FC<
                 ? 'border-brand dark:border-[#6EE7B7]'
                 : 'border-care-border dark:border-[#384B43]'
           }`}
-          accessibilityLabel="Professional bio"
-          placeholder="Tell families about your experience and approach to care."
+          accessibilityLabel={t('caregiverSteps.step8.bioLabel')}
+          placeholder={t('caregiverSteps.step8.bioPlaceholder')}
           placeholderTextColor={stepPalette.muted}
           multiline
           numberOfLines={5}
@@ -411,10 +414,10 @@ export const Step8PricingBio: React.FC<
 
         <View className="my-[18px] h-px bg-care-border dark:bg-[#30453B]" />
 
-        <SectionHeading title="Profile visibility" icon="shield-checkmark-outline" />
+        <SectionHeading title={t('caregiverSteps.step8.visibilityHeading')} icon="shield-checkmark-outline" />
         <View className="rounded-xl border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] p-3 gap-2">
-          <Text className="font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">Private until you publish</Text>
-          <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">After setup, visit My services to create your listings and explicitly allow directory visibility. Your profile will not be listed automatically.</Text>
+          <Text className="font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">{t('caregiverSteps.step8.visibilityTitle')}</Text>
+          <Text className="font-inter-regular text-[12px] leading-[18px] text-care-muted dark:text-[#B5C4BD]">{t('caregiverSteps.step8.visibilityBody')}</Text>
         </View>
 
       </View>

@@ -9,6 +9,7 @@ import { GoogleMapsAdapter } from '../map/GoogleMapsAdapter';
 import { MapLibreAdapter } from '../map/MapLibreAdapter';
 import type {
   MapCoordinate,
+  MapLatLng,
   MapMember,
   MapProviderId,
   MapZone,
@@ -19,6 +20,7 @@ import { MapFallback } from './MapFallback';
 
 export type {
   MapCoordinate,
+  MapLatLng,
   MapZone,
   MapMember,
   MapProviderId,

@@ -31,6 +31,7 @@ import { ArmCirclesExercise } from '../../activities/workout/ArmCirclesExercise'
 import { NeckRollsExercise } from '../../activities/workout/NeckRollsExercise';
 import type { GameProps } from '../../games/gameProps';
 import type { PatientStackParams } from '../../types/navigation.types';
+import { useAppTranslation } from '../../i18n';
 
 type Props = NativeStackScreenProps<PatientStackParams, 'ActivityPlayScreen'>;
 
@@ -47,6 +48,7 @@ const GAMES: Record<string, React.ComponentType<GameProps>> = {
 };
 
 export const ActivityPlayScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { t } = useAppTranslation('patient');
   const p = useActivityPalette();
   const focused = useIsFocused();
   const { user, status } = useAuth();
@@ -208,44 +210,44 @@ export const ActivityPlayScreen: React.FC<Props> = ({ navigation, route }) => {
       style={{ backgroundColor: p.bg, paddingHorizontal: 16, paddingVertical: 8 }}
     >
       <ActivityHeader
-        title={a ? activityCopy(a).title : 'Activity'}
+        title={a ? activityCopy(a).title : t('activityPlay.fallbackTitle')}
         onBack={() => (done || !a || !Game ? navigateBackToActivities() : setExitOpen(true))}
       />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingVertical: 16, gap: 18 }}>
         {!a || !Game ? (
           <ActivityPanel>
-            <ActivityText>Activity not available.</ActivityText>
-            <ActivityButton label="Back to activities" onPress={navigateBackToActivities} />
+            <ActivityText>{t('activityPlay.unavailable')}</ActivityText>
+            <ActivityButton label={t('activityPlay.backToActivities')} onPress={navigateBackToActivities} />
           </ActivityPanel>
         ) : done ? (
           <ActivityPanel style={{ alignItems: 'center', padding: 24 }}>
             <ActivitySymbol activity={a} large />
             <ActivityText kind="title" center>
-              Well done!
+              {t('activityPlay.wellDone')}
             </ActivityText>
-            <ActivityText center>Thank you for taking some time for yourself.</ActivityText>
+            <ActivityText center>{t('activityPlay.thankYou')}</ActivityText>
             {saveStatus === 'saving' && (
               <ActivityText kind="small" center>
-                Recording activity...
+                {t('activityPlay.recording')}
               </ActivityText>
             )}
             {saveStatus === 'error' && (
               <View className="w-full gap-2">
                 <ActivityText kind="small" center>
-                  Could not save this activity to your history yet.
+                  {t('activityPlay.saveError')}
                 </ActivityText>
-                <ActivityButton label="Try saving again" secondary onPress={retrySaveCompletion} />
+                <ActivityButton label={t('activityPlay.retrySave')} secondary onPress={retrySaveCompletion} />
               </View>
             )}
             <View className="w-full gap-3">
-              <ActivityButton label="Back to activities" onPress={navigateBackToActivities} />
-              <ActivityButton label="Play again" secondary onPress={restart} />
+              <ActivityButton label={t('activityPlay.backToActivities')} onPress={navigateBackToActivities} />
+              <ActivityButton label={t('activityPlay.playAgain')} secondary onPress={restart} />
             </View>
           </ActivityPanel>
         ) : (
           <>
             <ActivityText kind="small" center>
-              Take your time. There is no time limit.
+              {t('activityPlay.noTimeLimit')}
             </ActivityText>
             <Game
               key={run}
@@ -260,7 +262,7 @@ export const ActivityPlayScreen: React.FC<Props> = ({ navigation, route }) => {
                 };
               }}
             />
-            <ActivityButton label="Finish for now" secondary onPress={() => setExitOpen(true)} />
+            <ActivityButton label={t('activityPlay.finishForNow')} secondary onPress={() => setExitOpen(true)} />
           </>
         )}
       </ScrollView>
@@ -268,11 +270,11 @@ export const ActivityPlayScreen: React.FC<Props> = ({ navigation, route }) => {
       <Modal visible={exitOpen} transparent animationType="fade" onRequestClose={() => setExitOpen(false)}>
         <View className="flex-1 justify-center p-5" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
           <ActivityPanel>
-            <ActivityText kind="title">Finish for now?</ActivityText>
-            <ActivityText>You can return to this activity whenever you like.</ActivityText>
-            <ActivityButton label="Continue activity" onPress={() => setExitOpen(false)} />
+            <ActivityText kind="title">{t('activityPlay.finishTitle')}</ActivityText>
+            <ActivityText>{t('activityPlay.finishBody')}</ActivityText>
+            <ActivityButton label={t('activityPlay.continueActivity')} onPress={() => setExitOpen(false)} />
             <ActivityButton
-              label="Back to activities"
+              label={t('activityPlay.backToActivities')}
               secondary
               onPress={leaveWithOptionalExitRecord}
             />

@@ -3,6 +3,7 @@ import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { MapFallback } from './MapFallback';
 import { resolveRasterTileFallbackConfig } from '../../utils/mapConfig';
+import i18n from '../../i18n';
 
 const LEAFLET_CSS_INTEGRITY = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
 const LEAFLET_JS_INTEGRITY = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
@@ -54,6 +55,8 @@ export interface LeafletMapViewProps {
   zoom?: number;
   zones?: LeafletZone[];
   members?: LeafletMember[];
+  trail?: Array<{ latitude: number; longitude: number }>;
+  trailColor?: string;
   isBreach?: boolean;
   interactive?: boolean;
   draggablePin?: boolean;
@@ -66,6 +69,8 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
   zoom = 15,
   zones = [],
   members = [],
+  trail = [],
+  trailColor,
   isBreach = false,
   interactive = true,
   draggablePin = false,
@@ -101,14 +106,22 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
       z.radius > 0,
   );
   const validMembers = members.filter((m) => m && isValidCoord(m.coords?.latitude, m.coords?.longitude));
+  const validTrail = Array.isArray(trail)
+    ? trail.filter((pt) => pt && isValidCoord(pt.latitude, pt.longitude))
+    : [];
 
   const zonesJson = safeJson(validZones);
   const membersJson = safeJson(validMembers);
+  const trailJson = safeJson(validTrail);
+  const trailColorJson = safeJson(trailColor || (isBreach ? '#DC2626' : '#0E7A67'));
   const centerJson = safeJson(center);
   const safeZoom = typeof zoom === 'number' && Number.isFinite(zoom) ? zoom : 15;
   const rasterCfg = resolveRasterTileFallbackConfig();
   const tileUrlJson = safeJson(rasterCfg.tileUrl);
   const tileAttrJson = safeJson(rasterCfg.attribution);
+  const memberFallbackJson = safeJson(i18n.t('caregiver:careCircleScreen.memberFallback'));
+  const coordsPrefixJson = safeJson(i18n.t('safety:safeZones.coordsPrefix', { defaultValue: 'Coords:' }));
+  const safeZoneCenterJson = safeJson(i18n.t('safety:safeZones.centerPinLabel', { defaultValue: 'Safe Zone Center' }));
 
   const htmlContent = `
 <!DOCTYPE html>
@@ -209,9 +222,18 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
       const center = ${centerJson};
       const zones = ${zonesJson};
       const members = ${membersJson};
+      const trail = ${trailJson};
+      const trailColor = ${trailColorJson};
       const isBreach = ${isBreach ? 'true' : 'false'};
       const interactive = ${interactive ? 'true' : 'false'};
       const draggablePin = ${draggablePin ? 'true' : 'false'};
+
+      if (Array.isArray(trail) && trail.length >= 2) {
+        L.polyline(
+          trail.map(function(pt) { return [pt.latitude, pt.longitude]; }),
+          { color: trailColor, weight: 3.5, opacity: 0.85, dashArray: '6, 5' }
+        ).addTo(map);
+      }
 
       function esc(val) {
         return String(val == null ? '' : val)
@@ -278,7 +300,7 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
           iconSymbol = '❤️';
         }
 
-        const safeName = String(m.name || 'Member');
+        const safeName = String(m.name || ${memberFallbackJson});
         const initials = safeName.split(' ').map(function(s){ return s[0] || ''; }).slice(0, 2).join('');
         const displayLabel = esc(safeName) + (m.subLabel ? ' (' + esc(m.subLabel) + ')' : '');
 
@@ -294,14 +316,14 @@ export const LeafletMapView: React.FC<LeafletMapViewProps> = ({
           icon: customIcon
         }).addTo(map);
 
-        marker.bindPopup('<b>' + esc(safeName) + '</b><br>' + esc(m.status || m.role) + '<br>Coords: ' + Number(m.coords.latitude).toFixed(4) + ', ' + Number(m.coords.longitude).toFixed(4));
+        marker.bindPopup('<b>' + esc(safeName) + '</b><br>' + esc(m.status || m.role) + '<br>' + esc(${coordsPrefixJson}) + ' ' + Number(m.coords.latitude).toFixed(4) + ', ' + Number(m.coords.longitude).toFixed(4));
       });
 
       // Draggable Pin for Safe Zone Editor
       if (draggablePin) {
         const pinIcon = L.divIcon({
           className: 'custom-avatar-marker',
-          html: '<div class="marker-bubble patient-bubble" style="background:#0E7A67;">📍</div><div class="marker-label">Safe Zone Center</div>',
+          html: '<div class="marker-bubble patient-bubble" style="background:#0E7A67;">📍</div><div class="marker-label">' + esc(${safeZoneCenterJson}) + '</div>',
           iconSize: [50, 50],
           iconAnchor: [25, 25]
         });

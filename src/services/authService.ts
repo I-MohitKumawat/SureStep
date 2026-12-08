@@ -9,6 +9,7 @@ export type ProvisionPayload = {
   role?: 'PATIENT' | 'CAREGIVER' | 'FAMILY' | 'DOCTOR';
   phone?: string;
   preferred_language?: string;
+  app_locale?: string;
 };
 
 export const provisionUser = (payload: ProvisionPayload) =>
@@ -22,6 +23,7 @@ export const provisionUser = (payload: ProvisionPayload) =>
         role: 'PATIENT' | 'CAREGIVER' | 'FAMILY' | 'DOCTOR';
         phone: string;
         preferred_language: string;
+        app_locale?: string;
         is_active: boolean;
       };
     };

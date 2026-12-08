@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { F } from '../../theme/fonts';
 import { AuthorizedAvatarImage } from './AuthorizedAvatarImage';
+import { useAppTranslation } from '../../i18n';
 
 const getFullPhotoUrl = (url: string | null): string | null => {
   if (!url) return null;
@@ -20,6 +21,7 @@ interface MemberMarkerProps {
 }
 
 export const MemberMarkerContent = React.memo(({ name, photoUrl, role }: MemberMarkerProps) => {
+  const { t } = useAppTranslation(['common']);
   let ringColor = '#3B82F6'; // Blue for patient
   let innerBg = '#DBEAFE';
   
@@ -46,7 +48,7 @@ export const MemberMarkerContent = React.memo(({ name, photoUrl, role }: MemberM
           <AuthorizedAvatarImage
             uri={photoUrl}
             style={styles.markerAvatarImage}
-            accessibilityLabel={`${name} profile photo`}
+            accessibilityLabel={t('common:account.profilePhoto', { name })}
             fallback={<Text style={[styles.markerInitials, { color: ringColor }]}>{initials}</Text>}
           />
         </View>

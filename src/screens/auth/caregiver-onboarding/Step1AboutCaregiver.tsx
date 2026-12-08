@@ -30,6 +30,7 @@ import {
   SUPPORTED_LANGUAGES,
   resolveLanguageCode,
 } from '../../../constants/languages';
+import { formatLocalizedDate, useAppTranslation } from '../../../i18n';
 
 interface Step1Props {
   name: string;
@@ -122,6 +123,7 @@ export const Step1AboutCaregiver: React.FC<
   onNext,
   onBack,
 }) => {
+  const { t, i18n } = useAppTranslation('onboarding');
   const stepPalette=useRolePalette('CAREGIVER');
 
 
@@ -177,12 +179,15 @@ export const Step1AboutCaregiver: React.FC<
     city.trim().length > 0;
 
   const formattedDate = dob
-    ? new Date(`${dob}T12:00:00`)
-        .toLocaleDateString('en-GB', {
+    ? formatLocalizedDate(
+        new Date(`${dob}T12:00:00`),
+        i18n.language,
+        {
           day: 'numeric',
           month: 'short',
           year: 'numeric',
-        })
+        },
+      )
     : '';
 
   /* Date selection */
@@ -213,8 +218,8 @@ export const Step1AboutCaregiver: React.FC<
 
       if (status !== 'granted') {
         Alert.alert(
-          'Permission needed',
-          'Please allow access to your photos.'
+          t('shared.permissionNeeded'),
+          t('shared.photoPermissionBody')
         );
 
         return;
@@ -239,16 +244,16 @@ export const Step1AboutCaregiver: React.FC<
       }
     } catch {
       Alert.alert(
-        'Unable to select photo',
-        'Please try again.'
+        t('shared.photoSelectError'),
+        t('shared.tryAgain')
       );
     }
   };
 
   return (
     <OnboardingLayout
-      title="Your professional profile"
-      subtitle="Start with your personal details."
+      title={t('caregiverSteps.step1.title')}
+      subtitle={t('caregiverSteps.step1.subtitle')}
       currentStep={1}
       totalSteps={9}
       iconName="person-outline"
@@ -282,8 +287,8 @@ export const Step1AboutCaregiver: React.FC<
           accessibilityRole="button"
           accessibilityLabel={
             photoUri
-              ? 'Change profile photo'
-              : 'Add optional profile photo'
+              ? t('caregiverSteps.step1.changePhotoA11y')
+              : t('caregiverSteps.step1.addPhotoA11y')
           }
           className="mb-[16px] flex-row items-center gap-[12px] active:opacity-70"
         >
@@ -318,12 +323,12 @@ export const Step1AboutCaregiver: React.FC<
           <View className="flex-1">
             <Text className="font-inter-semibold text-[14px] text-care-ink dark:text-[#F5F7F6]">
               {photoUri
-                ? 'Change profile photo'
-                : 'Add profile photo'}
+                ? t('caregiverSteps.step1.changePhotoA11y')
+                : t('caregiverSteps.step1.addPhoto')}
             </Text>
 
             <Text className="mt-[3px] font-inter-regular text-[12px] text-care-muted dark:text-[#B5C4BD]">
-              Optional
+              {t('shared.optional')}
             </Text>
           </View>
 
@@ -340,7 +345,7 @@ export const Step1AboutCaregiver: React.FC<
         {/* Full legal name */}
 
         <Text className="mb-[6px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Full legal name *
+          {t('caregiverSteps.step1.fullName')}
         </Text>
 
         <View
@@ -362,8 +367,8 @@ export const Step1AboutCaregiver: React.FC<
 
           <TextInput
             className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
-            accessibilityLabel="Full legal name"
-            placeholder="Enter your full name"
+            accessibilityLabel={t('caregiverSteps.step1.fullName')}
+            placeholder={t('caregiverSteps.step1.namePlaceholder')}
             placeholderTextColor={stepPalette.muted}
             value={name}
             onChangeText={(text) =>
@@ -386,12 +391,12 @@ export const Step1AboutCaregiver: React.FC<
         <View className="mb-[6px] flex-row items-center justify-between gap-[8px]">
 
           <Text className="font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-            Date of birth *
+            {t('caregiverSteps.step1.dobLabel')}
           </Text>
 
           {age !== null && age >= 0 && (
             <Text className="font-inter-medium text-[12px] text-brand-dark dark:text-[#9CE2D0]">
-              {age} years old
+              {t('caregiverSteps.step1.ageYears', { age })}
             </Text>
           )}
 
@@ -403,8 +408,8 @@ export const Step1AboutCaregiver: React.FC<
             setShowDatePicker(true);
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Date of birth, ${
-            formattedDate || 'not selected'
+          accessibilityLabel={`${t('caregiverSteps.step1.dobLabel')}, ${
+            formattedDate || t('shared.notSelected')
           }`}
           className="min-h-[48px] flex-row items-center gap-[10px] rounded-[12px] border border-care-border dark:border-[#384B43] bg-care-canvas dark:bg-[#121816] px-[12px] active:opacity-70"
         >
@@ -422,7 +427,7 @@ export const Step1AboutCaregiver: React.FC<
             }`}
           >
             {formattedDate ||
-              'Select date of birth'}
+              t('caregiverSteps.step1.selectDob')}
           </Text>
 
           <Ionicons
@@ -464,7 +469,7 @@ export const Step1AboutCaregiver: React.FC<
                 className="min-h-[44px] items-end justify-center"
               >
                 <Text className="font-inter-semibold text-brand dark:text-[#9CE2D0]">
-                  Done
+                  {t('shared.done')}
                 </Text>
               </Pressable>
             )}
@@ -474,14 +479,14 @@ export const Step1AboutCaregiver: React.FC<
 
         {age !== null && age < 18 && (
           <Text className="mt-[6px] font-inter-regular text-[12px] text-red-600 dark:text-[#FCA5A5]">
-            Caregivers must be at least 18 years old.
+            {t('caregiverSteps.step1.under18Error')}
           </Text>
         )}
 
         {/* Gender */}
 
         <Text className="mb-[8px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Gender *
+          {t('caregiverSteps.step1.genderLabel')}
         </Text>
 
         <View
@@ -530,7 +535,7 @@ export const Step1AboutCaregiver: React.FC<
                           : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
-                      {item}
+                      {t(`genderOptions.${item}` as any, { defaultValue: item })}
                     </Text>
 
                   </Pressable>
@@ -543,7 +548,7 @@ export const Step1AboutCaregiver: React.FC<
         {/* Primary working language */}
 
         <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Primary working language *
+          {t('caregiverSteps.step1.primaryLangLabel')}
         </Text>
 
         <Pressable
@@ -555,9 +560,10 @@ export const Step1AboutCaregiver: React.FC<
             );
           }}
           accessibilityRole="button"
-          accessibilityLabel={`Primary working language, ${
-            selectedLanguage?.name ||
-            'not selected'
+          accessibilityLabel={`${t('caregiverSteps.step1.primaryLangLabel')}, ${
+            selectedLanguage
+              ? t(`languageNames.${selectedLanguage.name}` as any, { defaultValue: selectedLanguage.name })
+              : t('shared.notSelected')
           }`}
           accessibilityState={{
             expanded: showLanguages,
@@ -582,8 +588,9 @@ export const Step1AboutCaregiver: React.FC<
                 : 'text-care-muted dark:text-[#B5C4BD]'
             }`}
           >
-            {selectedLanguage?.name ||
-              'Select language'}
+            {selectedLanguage
+              ? `${t(`languageNames.${selectedLanguage.name}` as any, { defaultValue: selectedLanguage.name })} (${selectedLanguage.nativeName})`
+              : t('shared.selectLanguage')}
           </Text>
 
           <Ionicons
@@ -643,7 +650,7 @@ export const Step1AboutCaregiver: React.FC<
                           : 'text-care-ink dark:text-[#F5F7F6]'
                       }`}
                     >
-                      {item.name}
+                      {t(`languageNames.${item.name}` as any, { defaultValue: item.name })} ({item.nativeName})
                     </Text>
 
                     {selected && (
@@ -664,7 +671,7 @@ export const Step1AboutCaregiver: React.FC<
         {/* Base city */}
 
         <Text className="mb-[6px] mt-[16px] font-inter-semibold text-[13px] text-care-ink dark:text-[#F5F7F6]">
-          Base city / locality *
+          {t('caregiverSteps.step1.cityLabel')}
         </Text>
 
         <View
@@ -682,8 +689,8 @@ export const Step1AboutCaregiver: React.FC<
 
           <TextInput
             className="min-h-[48px] flex-1 font-inter-regular text-[14px] text-care-ink dark:text-[#F5F7F6]"
-            accessibilityLabel="Base city or locality"
-            placeholder="Enter your city or locality"
+            accessibilityLabel={t('caregiverSteps.step1.cityLabel')}
+            placeholder={t('caregiverSteps.step1.cityPlaceholder')}
             placeholderTextColor={stepPalette.muted}
             value={city}
             onChangeText={(text) =>

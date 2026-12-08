@@ -17,6 +17,9 @@ import {
   formatSpecializationLabel,
 } from '../../constants/careTaxonomy';
 import type { CaregiverListing } from '../../types/caregiverListing.types';
+import { useAppTranslation } from '../../i18n';
+import { formatLocalizedCurrencyInr } from '../../i18n/formatting';
+import { getIndicSafeTextStyle } from '../../i18n/typography';
 
 interface Props {
   caregiver: CaregiverListing;
@@ -40,6 +43,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
 }) => {
   const C=useScreenColors();
   const styles=makeStyles(C);
+  const { t } = useAppTranslation(['marketplace', 'common']);
   const yearsExp =
     caregiver.yearsOfExperience ??
     caregiver.years_experience ??
@@ -84,18 +88,18 @@ export const CaregiverDetailView: React.FC<Props> = ({
   const isPending = linkStatus === 'PENDING' || linkStatus === 'REQUESTED';
 
   const ctaLabel = targetPatientName
-    ? `Request Care for ${targetPatientName}`
-    : 'Request Care';
+    ? t('marketplace:detail.requestCareFor', { name: targetPatientName })
+    : t('marketplace:detail.requestCare');
 
   return (
     <View style={styles.root}>
       {/* Top Header with Back, Title, and Persistent SOS */}
       <View style={styles.headerNav}>
-        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={14} accessibilityRole="button" accessibilityLabel="Back">
+        <Pressable onPress={onBack} style={styles.backBtn} hitSlop={14} accessibilityRole="button" accessibilityLabel={t('common:actions.back')}>
           <Ionicons name="arrow-back" size={22} color={C.textPrimary} />
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common:actions.back')}</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>Caregiver</Text>
+        <Text style={styles.headerTitle}>{t('marketplace:detail.headerTitle')}</Text>
 <View style={{width:52}}/>
       </View>
 
@@ -108,7 +112,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <View style={styles.heroAvatarWrap}>
             <AuthorizedAvatarImage
               uri={photoUrl}
-              accessibilityLabel={`${caregiver.name} profile photo`}
+              accessibilityLabel={t('common:account.profilePhoto', { name: caregiver.name })}
               style={styles.heroAvatar}
               fallback={
                 <View style={styles.heroAvatarFallback}>
@@ -132,14 +136,14 @@ export const CaregiverDetailView: React.FC<Props> = ({
             <View style={styles.heroStatItem}>
               <Feather name="clock" size={15} color={C.primary} style={{ marginRight: 6 }} />
               <Text style={styles.heroStatText}>
-                {yearsExp} {yearsExp === 1 ? 'Year' : 'Years'} Total Exp
+                {t('marketplace:detail.totalExpLine', { count: yearsExp })}
               </Text>
             </View>
             {dementiaExp > 0 && (
               <View style={styles.heroStatItem}>
                 <MaterialCommunityIcons name="brain" size={16} color={C.primary} style={{ marginRight: 6 }} />
                 <Text style={styles.heroStatText}>
-                  {dementiaExp} {dementiaExp === 1 ? 'Year' : 'Years'} Dementia
+                  {t('marketplace:detail.dementiaExpLine', { count: dementiaExp })}
                 </Text>
               </View>
             )}
@@ -150,7 +154,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
             <View style={styles.heroLangRow}>
               <Ionicons name="chatbubble-ellipses-outline" size={14} color={C.textSecondary} style={{ marginRight: 6 }} />
               <Text style={styles.heroLangText}>
-                Speaks: <Text style={{ fontFamily: F.semiBold }}>{languages.join(', ')}</Text>
+                {t('marketplace:discovery.speaksLanguages', { languages: languages.join(', ') })}
               </Text>
             </View>
           )}
@@ -159,31 +163,31 @@ export const CaregiverDetailView: React.FC<Props> = ({
         {/* Pricing & Service Ribbon */}
         <View style={styles.pricingRibbon}>
           <View style={styles.pricingCard}>
-            <Text style={styles.pricingLabel}>HOURLY RATE</Text>
+            <Text style={styles.pricingLabel}>{t('marketplace:detail.hourlyRateCap')}</Text>
             <Text style={styles.pricingValue}>
-              {hourlyRate != null && hourlyRate > 0 ? `₹${Math.round(hourlyRate)}` : 'Not listed'}
+              {hourlyRate != null && hourlyRate > 0 ? formatLocalizedCurrencyInr(Math.round(hourlyRate)) : t('marketplace:detail.notListed')}
             </Text>
-            <Text style={styles.pricingSub}>per hour</Text>
+            <Text style={styles.pricingSub}>{t('marketplace:detail.perHour')}</Text>
           </View>
 
           <View style={styles.pricingDivider} />
 
           <View style={styles.pricingCard}>
-            <Text style={styles.pricingLabel}>DAILY RATE</Text>
+            <Text style={styles.pricingLabel}>{t('marketplace:detail.dailyRateCap')}</Text>
             <Text style={styles.pricingValue}>
-              {dailyRate != null && dailyRate > 0 ? `₹${Math.round(dailyRate)}` : 'Not listed'}
+              {dailyRate != null && dailyRate > 0 ? formatLocalizedCurrencyInr(Math.round(dailyRate)) : t('marketplace:detail.notListed')}
             </Text>
-            <Text style={styles.pricingSub}>per day</Text>
+            <Text style={styles.pricingSub}>{t('marketplace:detail.perDay')}</Text>
           </View>
 
           <View style={styles.pricingDivider} />
 
           <View style={styles.pricingCard}>
-            <Text style={styles.pricingLabel}>SERVICE AREA</Text>
-            <Text style={styles.pricingValue} numberOfLines={1}>
-              {city || 'Not listed'}
+            <Text style={styles.pricingLabel}>{t('marketplace:detail.serviceAreaCap')}</Text>
+            <Text style={styles.pricingValue} numberOfLines={2}>
+              {city || t('marketplace:detail.notListed')}
             </Text>
-            <Text style={styles.pricingSub}>{radius!=null?`${radius} km radius`:'Radius not listed'}</Text>
+            <Text style={styles.pricingSub}>{radius != null ? t('marketplace:detail.kmRadiusLabel', { km: radius }) : t('marketplace:detail.radiusNotListed')}</Text>
           </View>
         </View>
 
@@ -192,7 +196,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <View style={styles.sectionCard}>
             <View style={styles.sectionHeaderRow}>
               <MaterialCommunityIcons name="hand-heart" size={20} color={C.primary} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Care Capabilities</Text>
+              <Text style={styles.sectionTitle}>{t('marketplace:detail.careCapabilitiesHeading')}</Text>
             </View>
             <View style={styles.capabilitiesList}>
               {capabilities.map((cap, idx) => (
@@ -210,7 +214,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <View style={styles.sectionCard}>
             <View style={styles.sectionHeaderRow}>
               <MaterialCommunityIcons name="medical-bag" size={20} color={C.primary} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Condition Specializations</Text>
+              <Text style={styles.sectionTitle}>{t('marketplace:detail.specializationsHeading')}</Text>
             </View>
             <View style={styles.tagsWrap}>
               {specializations.map((spec, idx) => (
@@ -226,10 +230,10 @@ export const CaregiverDetailView: React.FC<Props> = ({
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
             <Feather name="info" size={18} color={C.primary} style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>About Me & Care Philosophy</Text>
+            <Text style={styles.sectionTitle}>{t('marketplace:detail.aboutCareHeading')}</Text>
           </View>
           <Text style={styles.bioText}>
-            {bio ? bio : 'No personalized care statement provided by this caregiver.'}
+            {bio ? bio : t('marketplace:detail.noBioProvided')}
           </Text>
         </View>
 
@@ -237,7 +241,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
             <Feather name="book-open" size={18} color={C.primary} style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>Qualifications & Training (Self-reported)</Text>
+            <Text style={styles.sectionTitle}>{t('marketplace:detail.qualificationsHeading')}</Text>
           </View>
 
           {hasTraining && (
@@ -246,8 +250,8 @@ export const CaregiverDetailView: React.FC<Props> = ({
                 <Feather name="book-open" size={16} color={C.primary} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.qualName}>Dementia Care Training</Text>
-                <Text style={styles.qualIssuer}>Reported by caregiver</Text>
+                <Text style={styles.qualName}>{t('marketplace:detail.dementiaTrainingTitle')}</Text>
+                <Text style={styles.qualIssuer}>{t('marketplace:detail.reportedByCaregiver')}</Text>
               </View>
             </View>
           )}
@@ -276,7 +280,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
             })
           ) : !hasTraining ? (
             <Text style={styles.emptyNote}>
-              No formal certificates or credentials listed.
+              {t('marketplace:detail.noCertsListed')}
             </Text>
           ) : null}
         </View>
@@ -286,7 +290,7 @@ export const CaregiverDetailView: React.FC<Props> = ({
           <View style={styles.sectionCard}>
             <View style={styles.sectionHeaderRow}>
               <Feather name="calendar" size={18} color={C.primary} style={{ marginRight: 8 }} />
-              <Text style={styles.sectionTitle}>Accepted Shift Schedules</Text>
+              <Text style={styles.sectionTitle}>{t('marketplace:detail.acceptedShiftsHeading')}</Text>
             </View>
             <View style={styles.tagsWrap}>
               {availability.map((shift, idx) => (
@@ -303,13 +307,13 @@ export const CaregiverDetailView: React.FC<Props> = ({
         <View style={styles.sectionCard}>
           <View style={styles.sectionHeaderRow}>
             <Feather name="map-pin" size={18} color={C.primary} style={{ marginRight: 8 }} />
-            <Text style={styles.sectionTitle}>Operating Area & Travel Radius</Text>
+            <Text style={styles.sectionTitle}>{t('marketplace:detail.operatingAreaHeading')}</Text>
           </View>
           <Text style={styles.areaText}>
-            Serving patients across{' '}
+            {t('marketplace:detail.servingAcrossPrefix')}
             <Text style={{ fontFamily: F.bold, color: C.textPrimary }}>
-              {city || 'an unspecified service area'}
-            </Text>{radius!=null?` within a ${radius} km travel radius.`:'. Travel radius not specified.'}
+              {city || t('marketplace:detail.unspecifiedArea')}
+            </Text>{radius != null ? t('marketplace:detail.withinKmSuffix', { km: radius }) : t('marketplace:detail.radiusUnspecifiedSuffix')}
           </Text>
         </View>
 
@@ -324,19 +328,19 @@ export const CaregiverDetailView: React.FC<Props> = ({
         <View style={styles.privacyReassurance}>
           <Feather name="lock" size={12} color="#059669" style={{ marginRight: 4 }} />
           <Text style={styles.privacyText}>
-            Care requests do not grant access to patient records
+            {t('marketplace:detail.privacyNote')}
           </Text>
         </View>
 
         {isLinked ? (
           <View style={styles.activeLinkedBanner}>
             <Ionicons name="checkmark-circle" size={18} color="#065F46" style={{ marginRight: 6 }} />
-            <Text style={styles.activeLinkedText}>Currently in your Care Team</Text>
+            <Text style={styles.activeLinkedText}>{t('marketplace:detail.inCareTeamBanner')}</Text>
           </View>
         ) : isPending ? (
           <View style={styles.pendingBanner}>
             <Ionicons name="time-outline" size={18} color="#92400E" style={{ marginRight: 6 }} />
-            <Text style={styles.pendingText}>Care Request Pending Confirmation</Text>
+            <Text style={styles.pendingText}>{t('marketplace:detail.pendingRequestBanner')}</Text>
           </View>
         ) : canRequest ? (
           <Pressable
@@ -548,13 +552,16 @@ const makeStyles = (C:ScreenColors) => StyleSheet.create({
     fontFamily: F.bold,
     fontSize: 10,
     color: C.textSecondary,
-    letterSpacing: 0.6,
+    textAlign: 'center',
+    ...getIndicSafeTextStyle(10, { latinRatio: 1.4 }),
   },
   pricingValue: {
     fontFamily: F.bold,
     fontSize: 15,
     color: C.textPrimary,
     marginTop: 3,
+    textAlign: 'center',
+    ...getIndicSafeTextStyle(15, { latinRatio: 1.35 }),
   },
   pricingSub: {
     fontFamily: F.regular,

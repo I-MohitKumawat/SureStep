@@ -19,12 +19,13 @@
  *   No provider wrapper needed at this level — Firebase is initialized by the
  *   singleton in src/config/firebase.ts, which AuthContext imports directly.
  */
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Appearance, StatusBar, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { DarkTheme, DefaultTheme, NavigationContainer } from '@react-navigation/native';
 
+import { initAppI18n }          from './i18n';
 import { ThemeProvider, useTheme } from './theme/ThemeContext';
 import { AuthProvider }         from './context/AuthContext';
 import { CaregiverProvider }    from './context/CaregiverContext';
@@ -80,9 +81,22 @@ const AppShellInner: React.FC = () => {
 
 const AppShell: React.FC = () => {
   const fontsLoaded = useInterFonts();
+  const [i18nReady, setI18nReady] = useState(false);
 
-  // Block render until Inter is loaded to prevent FOUT (Flash of Unstyled Text)
-  if (!fontsLoaded) {
+  useEffect(() => {
+    let active = true;
+    void initAppI18n()
+      .catch(() => undefined)
+      .finally(() => {
+        if (active) setI18nReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Block render until fonts and i18n locale bundle are ready (prevents FOUT and wrong-language flash)
+  if (!fontsLoaded || !i18nReady) {
     const systemDark = Appearance.getColorScheme() === 'dark';
     return (
       <View style={[s.splash, { backgroundColor: systemDark ? '#121816' : C.bg }]}>

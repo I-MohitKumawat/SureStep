@@ -40,6 +40,8 @@ import {
   serializeRoutineForm,
   validateRoutineForm,
 } from '../utils/routineUtils';
+import i18n from '../i18n';
+import { translateApiError } from '../i18n/errorMap';
 
 export interface UseRoutineEditorOptions {
   patientId: string;
@@ -234,13 +236,13 @@ export function useRoutineEditor({
     (targetIdx: number, hhmm: string): boolean => {
       const valid = parseStrictHHMM(hhmm);
       if (!valid) {
-        setErrorMessage('Enter a valid time in 24-hour HH:MM format (00:00–23:59).');
+        setErrorMessage(i18n.t('routines:editor.invalidTime24h'));
         return false;
       }
 
       const duplicate = form.times.some((existing, idx) => existing === valid && idx !== targetIdx);
       if (duplicate) {
-        setErrorMessage(`Time ${valid} is already scheduled.`);
+        setErrorMessage(i18n.t('routines:editor.duplicateTime', { time: valid }));
         return false;
       }
 
@@ -355,7 +357,10 @@ export function useRoutineEditor({
     async (stepId: string, asset: StepPendingImageAsset) => {
       const canModify = mode === 'create' ? canCreate : canEdit;
       if (!canModify) {
-        Alert.alert('Access restricted', 'You do not have permission to attach images to this routine.');
+        Alert.alert(
+          i18n.t('routines:editor.accessRestrictedTitle'),
+          i18n.t('routines:editor.attachImageDenied'),
+        );
         return;
       }
 
@@ -395,11 +400,7 @@ export function useRoutineEditor({
         });
       } catch (err: any) {
         if (stepUploadSeqRef.current[stepId] !== seq) return;
-        const msg =
-          err?.response?.data?.error?.message ||
-          err?.response?.data?.message ||
-          err?.message ||
-          'Upload failed. Please try again.';
+        const msg = translateApiError(err, i18n.t.bind(i18n), 'routines:editor.uploadFailed');
         patchStepById(stepId, {
           uploadStatus: 'error',
           uploadProgress: 0,
@@ -416,8 +417,8 @@ export function useRoutineEditor({
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (permission.status !== 'granted') {
         Alert.alert(
-          'Photo access required',
-          'Please allow photo library access in your device settings to attach an instruction image.',
+          i18n.t('routines:editor.photoAccessRequiredTitle'),
+          i18n.t('routines:editor.photoAccessRequiredBody'),
         );
         return;
       }
@@ -481,14 +482,14 @@ export function useRoutineEditor({
   const submit = useCallback(async (): Promise<boolean> => {
     const canProceed = mode === 'create' ? canCreate : canEdit;
     if (!canProceed) {
-      const deniedMsg = 'You do not have permission to manage routines for this patient.';
+      const deniedMsg = i18n.t('routines:editor.manageDenied');
       setErrorMessage(deniedMsg);
       return false;
     }
 
     const validation = validateRoutineForm(form);
     if (!validation.valid) {
-      setErrorMessage(validation.message || 'Please check routine details.');
+      setErrorMessage(validation.message || i18n.t('routines:editor.checkDetailsFallback'));
       return false;
     }
 
@@ -512,7 +513,7 @@ export function useRoutineEditor({
         onSuccess?.('updated');
       } else {
         if (!payload.category) {
-          setErrorMessage('Please select a routine category.');
+          setErrorMessage(i18n.t('routines:editor.selectCategoryError'));
           return false;
         }
         await createRoutineDefinition(patientId, {
@@ -531,10 +532,7 @@ export function useRoutineEditor({
       }
       return true;
     } catch (err: any) {
-      const serverMsg =
-        err?.response?.data?.error?.message ||
-        err?.response?.data?.message ||
-        'Could not save routine. Please try again.';
+      const serverMsg = translateApiError(err, i18n.t.bind(i18n), 'routines:editor.saveFailedFallback');
       setErrorMessage(serverMsg);
       return false;
     } finally {
@@ -545,12 +543,14 @@ export function useRoutineEditor({
   const confirmDelete = useCallback(() => {
     if (mode !== 'edit' || !routine?.id || !canDelete) return;
     Alert.alert(
-      'Delete routine',
-      `Are you sure you want to remove "${routine.title || 'this routine'}"?`,
+      i18n.t('routines:editor.deleteConfirmTitle'),
+      i18n.t('routines:editor.deleteConfirmBody', {
+        title: routine.title || i18n.t('routines:shared.thisRoutineFallback'),
+      }),
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: i18n.t('common:actions.cancel'), style: 'cancel' },
         {
-          text: 'Delete',
+          text: i18n.t('common:actions.delete'),
           style: 'destructive',
           onPress: async () => {
             setDeleting(true);
@@ -558,10 +558,7 @@ export function useRoutineEditor({
               await deleteRoutineDefinition(patientId, routine.id!);
               onSuccess?.('deleted');
             } catch (err: any) {
-              const msg =
-                err?.response?.data?.error?.message ||
-                err?.response?.data?.message ||
-                'Could not delete routine.';
+              const msg = translateApiError(err, i18n.t.bind(i18n), 'routines:editor.deleteFailedFallback');
               setErrorMessage(msg);
             } finally {
               setDeleting(false);
